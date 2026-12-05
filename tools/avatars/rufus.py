@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Скинпак «Руфус»: мультяшная морда пса по фото — песочно-палевый стафф-метис: широкая голова и щёки,
 чёрно-серая «маска» на морде, тёмный дымчатый лоб с морщинками, светлые брови-пятнышки, янтарные глаза с тёмной обводкой,
-маленькие уши-«розочки» с розовым изнанкой, большой чёрный нос и широкая улыбка. 8 состояний × 4 анимации, GIF 160×160 с прозрачным фоном.
+маленькие уши-«розочки» с розовой изнанкой, большой чёрный нос и широкая улыбка.
+Целиком: сидит анфас — грудь со светлым пятном, ошейник, лапы, бёдра, хвост виляет (сильнее — от радости, опущен — от грусти). 8 состояний × 4 анимации, GIF 160×160 с прозрачным фоном.
 Рисуется векторно (SVG → cairosvg), без чужих картинок.
   python3 rufus.py OUT_DIR [--hat santa|snow]"""
 import math, os, sys
@@ -125,7 +126,7 @@ def mouth(p):
 # ---------------------------------------------------------------- реквизит
 def book(page):
     # раскрытая книга внизу, как у смайлика по умолчанию; page 0..1 — переворот страницы
-    s = [f'<g transform="translate(80 128)">',
+    s = [f'<g transform="translate(80 134) scale(0.9)">',
          f'<path d="M -30 -10 L 0 -6 L 30 -10 L 30 12 L 0 16 L -30 12 Z" fill="#3e5fb0" stroke="{C["line"]}" stroke-width="2.6" stroke-linejoin="round"/>',
          f'<path d="M -28 -12 Q -14 -16 0 -9 L 0 13 Q -14 6 -28 10 Z" fill="#fbf7ef" stroke="{C["line"]}" stroke-width="2.2"/>',
          f'<path d="M 28 -12 Q 14 -16 0 -9 L 0 13 Q 14 6 28 10 Z" fill="#fbf7ef" stroke="{C["line"]}" stroke-width="2.2"/>']
@@ -173,7 +174,47 @@ def sniff_lines(op):
 def sweat(op):
     return f'<path d="M 118 52 Q 123 60 118 64 Q 113 60 118 52 Z" fill="#8fc6ee" stroke="#2f6aa0" stroke-width="1.2" opacity="{op:.2f}"/>'
 
-# ---------------------------------------------------------------- вся морда
+# ---------------------------------------------------------------- тело (сидит анфас, как на фото в одуванчиках)
+HEAD_K, HEAD_Y = 0.64, 54   # голова уменьшена и поднята: центр морды (80, 80) → (80, HEAD_Y)
+
+def body(p):
+    wag = p.get('wag', 0.0)       # хвост: градусы от «вбок-вверх»
+    tail_low = p.get('tailLow', 0.0)  # 0 — бодро, 1 — опущен
+    up = p.get('bodyUp', 0.0)     # лёгкое подпрыгивание тела
+    lw = 'stroke="#2b1d14" stroke-width="2.8" stroke-linejoin="round"'
+    s = [f'<g transform="translate(0 {up:.2f})">']
+    # хвост: из-за правого бедра, тёмный к кончику
+    ang = -35 + 70 * tail_low + wag
+    s.append(f'<g transform="rotate({ang:.2f} 110 134)">'
+             f'<path d="M 108 136 C 120 134 130 128 138 118 C 140 122 136 130 128 136 C 122 140 114 141 108 140 Z" fill="{C["furShade"]}" {lw}/>'
+             f'<path d="M 128 125 C 132 122 136 120 138 118 C 140 122 137 128 131 133 Z" fill="{C["maskSoft"]}"/>'
+             f'</g>')
+    # бёдра (сидит) и задние лапки по бокам
+    s.append(f'<ellipse cx="50" cy="126" rx="21" ry="18" fill="{C["furShade"]}" {lw}/>')
+    s.append(f'<ellipse cx="110" cy="126" rx="21" ry="18" fill="{C["furShade"]}" {lw}/>')
+    s.append(f'<ellipse cx="40" cy="144" rx="12" ry="6" fill="{C["furLight"]}" {lw}/>')
+    s.append(f'<ellipse cx="120" cy="144" rx="12" ry="6" fill="{C["furLight"]}" {lw}/>')
+    # туловище — округлая грудь «бочонком»
+    s.append(f'<path d="M 61 70 C 45 90 44 120 57 140 L 103 140 C 116 120 115 90 99 70 Z" fill="{C["fur"]}" {lw}/>')
+    s.append(f'<path d="M 61 74 C 50 92 49 116 58 136" fill="none" stroke="{C["furShade"]}" stroke-width="5" opacity="0.6" stroke-linecap="round"/>')
+    s.append(f'<path d="M 99 74 C 110 92 111 116 102 136" fill="none" stroke="{C["furShade"]}" stroke-width="5" opacity="0.6" stroke-linecap="round"/>')
+    # светлая грудь и тёмное пятно на горле
+    s.append(f'<path d="M 68 80 C 62 98 66 114 80 122 C 94 114 98 98 92 80 Z" fill="{C["cream"]}" opacity="0.85"/>')
+    s.append(f'<path d="M 70 78 Q 80 98 90 78 Z" fill="{C["maskSoft"]}" opacity="0.55"/>')
+    # передние лапы: мягкие, без жёсткой обводки внутри
+    for x0, sh in ((66, -1), (94, 1)):
+        s.append(f'<path d="M {x0 - 8} 106 C {x0 - 10} 122 {x0 - 9} 134 {x0 - 8} 143 L {x0 + 8} 143 C {x0 + 9} 132 {x0 + 9} 120 {x0 + 7} 106 Z" fill="{C["fur"]}"/>')
+        s.append(f'<path d="M {x0 - 8} 108 C {x0 - 10} 122 {x0 - 9} 134 {x0 - 8} 142" fill="none" stroke="#2b1d14" stroke-width="2.6" stroke-linecap="round"/>')
+        s.append(f'<path d="M {x0 + 7} 108 C {x0 + 9} 120 {x0 + 9} 132 {x0 + 8} 142" fill="none" stroke="#2b1d14" stroke-width="2.6" stroke-linecap="round"/>')
+        s.append(f'<ellipse cx="{x0}" cy="145" rx="10.5" ry="6" fill="{C["cream"]}" {lw}/>')
+        s.append(f'<path d="M {x0 - 3.5} 142 L {x0 - 3.5} 147 M {x0 + 3.5} 142 L {x0 + 3.5} 147" stroke="#7a6250" stroke-width="1.3" stroke-linecap="round"/>')
+    # ошейник (коричневый, как на фото)
+    s.append(f'<path d="M 62 72 Q 80 82 98 72 L 99 78 Q 80 88 61 78 Z" fill="#6b4226" {lw}/>')
+    s.append(f'<circle cx="80" cy="84" r="3.2" fill="none" stroke="#c9c2b6" stroke-width="2"/>')
+    s.append('</g>')
+    return ''.join(s)
+
+# ---------------------------------------------------------------- вся собака
 def dog(p):
     bob = p.get('bob', 0.0)
     tilt = p.get('tilt', 0.0)
@@ -181,10 +222,13 @@ def dog(p):
     nose = p.get('nose', 1.0)
     bl_dy, bl_a = p.get('browL', (0.0, 0.0))
     br_dy, br_a = p.get('browR', (0.0, 0.0))
-    shadow_k = 1 - bob * 0.012
+    shadow_k = 1 - p.get('bodyUp', 0.0) * -0.01
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{W}" viewBox="0 0 {W} {W}">',
-         f'<ellipse cx="80" cy="147" rx="{34 * shadow_k:.2f}" ry="{5.2 * shadow_k:.2f}" fill="#000" opacity="0.45"/>',
-         f'<g transform="translate({p.get("dx", 0.0):.2f} {bob:.2f}) rotate({tilt:.2f} 80 118)">']
+         f'<ellipse cx="80" cy="150" rx="{50 * shadow_k:.2f}" ry="{5 * shadow_k:.2f}" fill="#000" opacity="0.45"/>',
+         body(p)]
+    head_tf = (f'translate({p.get("dx", 0.0):.2f} {bob * HEAD_K + p.get("bodyUp", 0.0):.2f}) '
+               f'translate(80 {HEAD_Y}) scale({HEAD_K}) translate(-80 -80)')
+    s.append(f'<g transform="{head_tf}"><g transform="rotate({tilt:.2f} 80 120)">')
     s.append(ear(-1, earL, p.get('foldL', 1.0)))
     s.append(ear(1, earR, p.get('foldR', 1.0)))
     s.append(f'<defs><clipPath id="hc"><path d="{HEAD}"/></clipPath></defs>')
@@ -232,7 +276,10 @@ def dog(p):
     if HAT:
         s.append(hats.hat(HAT, t=p.get('t', 0.0), swing=p.get('swing', 0.0)))
     s.append('</g>')
-    for extra in p.get('props', []):
+    for extra in p.get('props', []):   # лупа, письмо, «?», искорки — рядом с мордой
+        s.append(extra)
+    s.append('</g>')
+    for extra in p.get('bodyProps', []):  # книга — в лапах
         s.append(extra)
     s.append('</svg>')
     return ''.join(s)
@@ -298,7 +345,7 @@ def sad(v, t):
 def read(v, t):
     x = -3 + 6 * ((t * 2) % 1) if v != 3 else 2.5 * wave(t)
     p = dict(look=(x, 3.2), bob=0.8 * wave(t), tilt=-2 if v == 4 else 0, browL=(-1, 0), browR=(-1, 0),
-             props=[book(((t - 0.55) / 0.3) if v == 2 and 0.55 < t < 0.85 else 0)], swing=1.2 * wave(t))
+             bodyProps=[book(((t - 0.55) / 0.3) if v == 2 and 0.55 < t < 0.85 else 0)], swing=1.2 * wave(t))
     if v == 3:
         p['bob'] = 2.4 * abs(wave(t, 2))  # кивает
     if v == 4:
@@ -347,10 +394,24 @@ def curious(v, t):
         p.update(foldL=1.8 * k + 0.6, props=[qmark(30, 28, 0.5 + 0.5 * q, q)])
     return p
 
+# хвост и тело по состояниям: виляет от радости, опущен от грусти
+def with_body(name, fn):
+    def f(v, t):
+        p = fn(v, t)
+        wag = {'idle': 10 * wave(t, 2), 'talk': 8 * wave(t, 3), 'laugh': 24 * wave(t, 4), 'sad': 3 * wave(t),
+               'read': 4 * wave(t), 'search': 12 * wave(t, 3), 'mail': 20 * wave(t, 4), 'curious': 6 * wave(t, 2)}[name]
+        p.setdefault('wag', wag)
+        p.setdefault('tailLow', 1.0 if name == 'sad' else 0.0)
+        if name == 'laugh':
+            p.setdefault('bodyUp', -1.6 * abs(wave(t, 2)))
+        return p
+    return f
+
 STATES = {  # имя: (функция, кадров, мс на кадр)
     'idle': (idle, 24, 85), 'talk': (talk, 20, 90), 'laugh': (laugh, 16, 65), 'sad': (sad, 24, 95),
     'read': (read, 24, 90), 'search': (search, 24, 75), 'mail': (mail, 20, 80), 'curious': (curious, 24, 80),
 }
+STATES = {k: (with_body(k, fn), n, ms) for k, (fn, n, ms) in STATES.items()}
 
 def build():
     os.makedirs(OUT, exist_ok=True)

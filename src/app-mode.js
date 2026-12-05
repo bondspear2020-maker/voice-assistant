@@ -1157,7 +1157,7 @@ async function llmStatus() {
   let models = [];
   if (version) { try { models = await ollama.models(); } catch (_) {} }
   const hw = llmHardware();
-  return { version, models, hw, recommended: localLlm.recommend(hw), catalog: localLlm.MODELS, ...llmConfig(), job: llmJob && { kind: llmJob.kind, model: llmJob.model, percent: llmJob.percent, text: llmJob.text, error: llmJob.error } };
+  return { version, models, hw, recommended: localLlm.recommend(hw), catalog: localLlm.MODELS, ...llmConfig(), job: llmJob && { kind: llmJob.kind, model: llmJob.model, percent: llmJob.percent, text: llmJob.text, error: llmJob.error, done: llmJob.done } };
 }
 async function llmInstall() {
   if (llmJob && !llmJob.done && !llmJob.error) return false;

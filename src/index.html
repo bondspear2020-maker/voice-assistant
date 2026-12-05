@@ -2230,7 +2230,7 @@ async function renderLlm() {
   const st = llmSt;
   const hw = st.hw || {};
   $('llmHw').textContent = `Ваш компьютер: оперативной памяти ${hw.ramGb || '?'} ГБ` + (hw.gpu ? `, видеокарта ${hw.gpu}` + (hw.vramGb ? ` (${hw.vramGb} ГБ)` : '') : ', видеокарта не определена') +
-    `. Рекомендую ${st.recommended}.`;
+    `. Рекомендую ${st.recommended}` + ((hw.vramGb || 0) < 6 ? ' — видеокарта слабая для моделей, модель будет работать на процессоре (ответ — несколько секунд).' : '.');
   $('llmOllama').textContent = st.version ? `✓ Ollama ${st.version} работает` : 'Ollama не установлена или не запущена';
   $('btnLlmInstall').hidden = !!st.version;
   const have = new Set((st.models || []).map((m) => m.id));
@@ -2246,7 +2246,7 @@ async function renderLlm() {
   }
   sel.value = list.some((m) => m.id === keep) ? keep : st.recommended;
   llmButtons();
-  if (st.job) onLlmProgress(st.job);
+  if (st.job) onLlmProgress({ ...st.job, fromStatus: true });
 }
 function llmButtons() {
   const st = llmSt; if (!st) return;
@@ -2271,8 +2271,11 @@ function onLlmProgress(j) {
   $('llmProgText').textContent = j.error || j.text || '';
   $('llmProgText').style.color = j.error ? 'var(--rec)' : '';
   $('btnLlmCancel').hidden = !!(j.done || j.error);
-  if (j.done) setTimeout(renderLlm, 300);
-  else llmButtons();
+  llmButtons();
+  if (j.done && !j.fromStatus) setTimeout(renderLlm, 300);
+  // успешно законченное — полоса прогресса уходит через несколько секунд, текст остаётся до следующего открытия
+  clearTimeout(onLlmProgress.t);
+  if (j.done && !j.error) onLlmProgress.t = setTimeout(() => $('llmProg').classList.add('hide'), j.fromStatus ? 0 : 6000);
 }
 window.api.onLlmProgress(onLlmProgress);
 $('btnLlmInstall').onclick = () => window.api.llmInstall();

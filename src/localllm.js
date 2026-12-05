@@ -13,8 +13,8 @@ const DOWNLOAD_PAGE = 'https://ollama.com/download/windows';
 
 // Модели на выбор (размер — как в каталоге Ollama).
 const MODELS = [
-  { id: 'qwen3:4b', label: 'Qwen3 4B — 2,5 ГБ (слабый компьютер, простые вопросы)', gb: 2.5, needGb: 4 },
-  { id: 'qwen3:8b', label: 'Qwen3 8B — 5,2 ГБ (рекомендуется)', gb: 5.2, needGb: 7 },
+  { id: 'qwen3:4b', label: 'Qwen3 4B — 2,5 ГБ (без мощной видеокарты — быстрее всего)', gb: 2.5, needGb: 4 },
+  { id: 'qwen3:8b', label: 'Qwen3 8B — 5,2 ГБ (видеокарта от 6 ГБ)', gb: 5.2, needGb: 7 },
   { id: 'qwen3:14b', label: 'Qwen3 14B — 9,3 ГБ (видеокарта от 12 ГБ)', gb: 9.3, needGb: 11 }
 ];
 
@@ -40,9 +40,10 @@ function hardware(exec = cp.execFileSync) {
   return { ramGb, gpu, vramGb };
 }
 
-function recommend({ ramGb = 0, vramGb = 0 } = {}) {
+// Без видеокарты от 6 ГБ модель работает на процессоре — там 8B отвечает слишком долго для голоса, берём 4B.
+function recommend({ vramGb = 0 } = {}) {
   if (vramGb >= 12) return 'qwen3:14b';
-  if (vramGb >= 6 || ramGb >= 16) return 'qwen3:8b';
+  if (vramGb >= 6) return 'qwen3:8b';
   return 'qwen3:4b';
 }
 

@@ -4,7 +4,7 @@ const APP = process.argv[2];
 const L = require(APP + '/src/localllm.js');
 
 assert.strictEqual(L.recommend({ ramGb: 8, vramGb: 0 }), 'qwen3:4b');
-assert.strictEqual(L.recommend({ ramGb: 16, vramGb: 0 }), 'qwen3:8b');
+assert.strictEqual(L.recommend({ ramGb: 16, vramGb: 2 }), 'qwen3:4b'); // GTX 650 — работает на процессоре
 assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 8 }), 'qwen3:8b');
 assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 16 }), 'qwen3:14b');
 for (const a of ['CLAUDE', 'claude.', ' CLAUDE ', '', 'Это нужно сделать через CLAUDE']) assert.ok(L.isPass(a), a);

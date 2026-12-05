@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Скинпак «Руфус»: мультяшная морда пса (рыже-подпалый метис овчарки, тёмная «маска» на лбу и кончике морды,
-полустоячие уши с заломом, светлые брови-пятнышки). 8 состояний × 4 анимации, GIF 160×160 с прозрачным фоном.
+"""Скинпак «Руфус»: мультяшная морда пса по фото — песочно-палевый стафф-метис: широкая голова и щёки,
+чёрно-серая «маска» на морде, тёмный дымчатый лоб с морщинками, светлые брови-пятнышки, янтарные глаза с тёмной обводкой,
+маленькие уши-«розочки» с розовым изнанкой, большой чёрный нос и широкая улыбка. 8 состояний × 4 анимации, GIF 160×160 с прозрачным фоном.
 Рисуется векторно (SVG → cairosvg), без чужих картинок.
   python3 rufus.py OUT_DIR [--hat santa|snow]"""
 import math, os, sys
@@ -13,8 +14,9 @@ OUT = sys.argv[1]
 HAT = sys.argv[sys.argv.index('--hat') + 1] if '--hat' in sys.argv and len(sys.argv) > sys.argv.index('--hat') + 1 and not sys.argv[sys.argv.index('--hat') + 1].startswith('--') else ('santa' if '--hat' in sys.argv else None)
 
 C = dict(
-    line='#2b1d14', fur='#c98a4e', furLight='#e3b47c', cream='#f0d2a4', dark='#56392a', darker='#3b281d',
-    earIn='#8f5c3c', nose='#1d1511', iris='#7a4522', pupil='#1a100b', tongue='#ec7b83', tongueDark='#c85a64',
+    line='#2b1d14', fur='#c99d66', furShade='#b48654', furLight='#e3c393', cream='#ecd3a8', dark='#56392a', darker='#3b281d',
+    soot='#86684b', mask='#352b26', maskSoft='#5a4a40', brow='#ead09f', earOut='#a87e54', earTip='#7a5b3e', earIn='#e2a6a2',
+    nose='#16110e', iris='#a3642a', pupil='#1a100b', tongue='#ec7b83', tongueDark='#c85a64',
     mouth='#5a2226', blush='#e8957a', red='#d8332f', redDark='#a62420', white='#f6f2ec', whiteShade='#d8d1c6',
 )
 
@@ -35,30 +37,26 @@ def blink_at(t, starts, length=0.12):
 
 # ---------------------------------------------------------------- части
 def ear(side, angle, fold=1.0):
-    """Ухо: основание у макушки, кончик с заломом. side=-1 левое, +1 правое. angle — поворот (градусы, + наружу)."""
-    bx, by = 80 + side * 30, 52
-    a = (angle + 14) * side  # уши Руфуса чуть разведены в стороны
-    fold = fold * 1.5
-    tipx, tipy = 80 + side * 44, 14
-    # внешняя часть
-    outer = (f'M {80 + side * 16} {50} '
-             f'Q {80 + side * 22} {22} {tipx} {tipy} '
-             f'Q {80 + side * 52} {34} {80 + side * 46} {62} Z')
-    inner = (f'M {80 + side * 22} {50} '
-             f'Q {80 + side * 26} {30} {tipx - side * 1} {tipy + 9} '
-             f'Q {80 + side * 44} {38} {80 + side * 40} {58} Z')
-    # залом кончика (полустоячие уши): маленький треугольник, загнутый наружу-вперёд
-    fx, fy = tipx, tipy
-    flap = (f'M {fx - side * 8} {fy + 11} '
-            f'Q {fx + side * (2 + 6 * fold)} {fy + 8 + 6 * fold} {fx + side * (5 + 5 * fold)} {fy + 16 + 7 * fold} '
-            f'Q {fx + side * 2} {fy + 17} {fx - side * 2} {fy + 15} Z')
+    """Ухо-«розочка»: небольшое, отогнуто в сторону, видна розовая изнанка. side=-1 левое, +1 правое.
+    angle — поворот вокруг основания (градусы): + опускается вниз-наружу (грусть), − приподнимается (любопытство)."""
+    x = lambda dx: 80 + side * dx
+    bx, by = x(36), 50
+    a = angle * side
+    # отогнутый в сторону лоскут: от макушки наружу, кончик загибается вниз
+    outer = (f'M {x(30)} 46 C {x(40)} 33 {x(56)} 29 {x(65)} 36 '
+             f'C {x(70)} 43 {x(66)} 56 {x(57)} 63 C {x(50)} 60 {x(41)} 55 {x(33)} 52 Z')
+    inner = (f'M {x(35)} 46 C {x(43)} 38 {x(54)} 35 {x(61)} 40 '
+             f'C {x(58)} 46 {x(50)} 51 {x(40)} 51 Z')
+    tip = (f'M {x(62)} 37 C {x(68)} 42 {x(66)} 54 {x(58)} 62 C {x(59)} 54 {x(61)} 46 {x(58)} 40 Z')
+    crease = f'M {x(36)} 42 Q {x(50)} 33 {x(63)} 38'
     return (f'<g transform="rotate({a:.2f} {bx} {by})">'
-            f'<path d="{outer}" fill="{C["dark"]}" stroke="{C["line"]}" stroke-width="3" stroke-linejoin="round"/>'
+            f'<path d="{outer}" fill="{C["earOut"]}" stroke="{C["line"]}" stroke-width="3" stroke-linejoin="round"/>'
             f'<path d="{inner}" fill="{C["earIn"]}"/>'
-            f'<path d="{flap}" fill="{C["darker"]}" stroke="{C["line"]}" stroke-width="2.4" stroke-linejoin="round"/>'
+            f'<path d="{tip}" fill="{C["earTip"]}"/>'
+            f'<path d="{crease}" fill="none" stroke="{C["earTip"]}" stroke-width="2" stroke-linecap="round" opacity="0.8"/>'
             f'</g>')
 
-HEAD = 'M 80 34 C 113 34 128 57 127 83 C 126 108 108 124 80 124 C 52 124 34 108 33 83 C 32 57 47 34 80 34 Z'
+HEAD = 'M 80 36 C 116 36 132 58 131 84 C 130 107 112 125 80 125 C 48 125 30 107 29 84 C 28 58 44 36 80 36 Z'
 
 def eye(cx, cy, p, side):
     sc = p.get('eyeScale', 1.0)
@@ -77,7 +75,8 @@ def eye(cx, cy, p, side):
     dx, dy = p.get('look', (0, 0))
     k = ry2 / ry
     out = [f'<g transform="translate({cx} {cy}) scale(1 {k:.3f})">',
-           f'<ellipse cx="0" cy="0" rx="{rx:.2f}" ry="{ry:.2f}" fill="{C["iris"]}" stroke="{C["line"]}" stroke-width="2.2"/>',
+           f'<ellipse cx="0" cy="0" rx="{rx + 1.6:.2f}" ry="{ry + 1.2:.2f}" fill="{C["mask"]}"/>',
+           f'<ellipse cx="0" cy="0" rx="{rx:.2f}" ry="{ry:.2f}" fill="{C["iris"]}" stroke="#1c1410" stroke-width="2.4"/>',
            f'<ellipse cx="{dx:.2f}" cy="{dy:.2f}" rx="{4.6 * sc:.2f}" ry="{5.2 * sc:.2f}" fill="{C["pupil"]}"/>',
            f'<circle cx="{dx - 2.3:.2f}" cy="{dy - 2.8:.2f}" r="{2.3 * sc:.2f}" fill="#fff"/>',
            f'<circle cx="{dx + 2.4:.2f}" cy="{dy + 2.2:.2f}" r="{1.0 * sc:.2f}" fill="#fff" opacity="0.8"/>']
@@ -87,7 +86,7 @@ def eye(cx, cy, p, side):
     return ''.join(out)
 
 def brow(cx, cy, dy, ang):
-    return (f'<ellipse cx="{cx}" cy="{cy + dy:.2f}" rx="5.2" ry="3.4" fill="{C["furLight"]}" '
+    return (f'<ellipse cx="{cx}" cy="{cy + dy:.2f}" rx="5.6" ry="3.4" fill="{C["brow"]}" '
             f'transform="rotate({ang:.1f} {cx} {cy + dy:.2f})"/>')
 
 def mouth(p):
@@ -95,28 +94,31 @@ def mouth(p):
     o = p.get('open', 0.0)
     s = []
     # фильтрум (линия от носа вниз)
-    s.append(f'<path d="M 80 99 L 80 {104 + 2 * o:.2f}" stroke="{C["line"]}" stroke-width="2.6" stroke-linecap="round"/>')
+    s.append(f'<path d="M 80 99 L 80 {104 + 2 * o:.2f}" stroke="#0c0907" stroke-width="2.6" stroke-linecap="round"/>')
     if kind == 'smile' and o < 0.05:
-        s.append(f'<path d="M 67 104 Q 73 111 80 104 Q 87 111 93 104" fill="none" stroke="{C["line"]}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>')
+        smile = 'M 62 103 Q 71 113 80 104 Q 89 113 98 103'
+        s.append(f'<path d="{smile}" fill="none" stroke="#7d6a5c" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>')
+        s.append(f'<path d="{smile}" fill="none" stroke="#0c0907" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+        s.append('<path d="M 60 100 Q 61 103 63 104 M 100 100 Q 99 103 97 104" fill="none" stroke="#0c0907" stroke-width="2.4" stroke-linecap="round"/>')
         if p.get('tongue', 0) > 0:
             t = p['tongue']
-            s.append(f'<path d="M 75 107 Q 75 {113 + 6 * t:.2f} 80 {113 + 6 * t:.2f} Q 85 {113 + 6 * t:.2f} 85 107 Z" fill="{C["tongue"]}" stroke="{C["line"]}" stroke-width="2"/>')
+            s.append(f'<path d="M 75 107 Q 75 {113 + 6 * t:.2f} 80 {113 + 6 * t:.2f} Q 85 {113 + 6 * t:.2f} 85 107 Z" fill="{C["tongue"]}" stroke="#0c0907" stroke-width="2"/>')
     elif kind == 'frown':
-        s.append(f'<path d="M 69 112 Q 80 {103 - 2 * o:.2f} 91 112" fill="none" stroke="{C["line"]}" stroke-width="2.8" stroke-linecap="round"/>')
+        s.append(f'<path d="M 69 112 Q 80 {103 - 2 * o:.2f} 91 112" fill="none" stroke="#0c0907" stroke-width="2.8" stroke-linecap="round"/>')
     elif kind == 'o':
         r = 3 + 3 * o
-        s.append(f'<ellipse cx="80" cy="{109 + o:.2f}" rx="{r * 0.8:.2f}" ry="{r:.2f}" fill="{C["mouth"]}" stroke="{C["line"]}" stroke-width="2.4"/>')
+        s.append(f'<ellipse cx="80" cy="{109 + o:.2f}" rx="{r * 0.8:.2f}" ry="{r:.2f}" fill="{C["mouth"]}" stroke="#0c0907" stroke-width="2.4"/>')
     else:  # open / wide — открытая пасть с языком
-        w = 13 if kind == 'open' else 17
+        w = 15 if kind == 'open' else 21
         h = 3 + 10 * o if kind == 'open' else 6 + 11 * o
         top = 104
         s.append(f'<path d="M {80 - w} {top} Q 80 {top + 3} {80 + w} {top} Q {80 + w * 0.8} {top + h:.2f} 80 {top + h + 2:.2f} '
-                 f'Q {80 - w * 0.8} {top + h:.2f} {80 - w} {top} Z" fill="{C["mouth"]}" stroke="{C["line"]}" stroke-width="2.6" stroke-linejoin="round"/>')
+                 f'Q {80 - w * 0.8} {top + h:.2f} {80 - w} {top} Z" fill="{C["mouth"]}" stroke="#0c0907" stroke-width="2.6" stroke-linejoin="round"/>')
         tl = p.get('tongue', 0.6 if kind == 'wide' else 0.4)
         ty = top + h * 0.45
         s.append(f'<path d="M {80 - w * 0.55:.2f} {ty + 2:.2f} Q {80 - w * 0.6:.2f} {ty + 6 + 10 * tl:.2f} 80 {ty + 7 + 10 * tl:.2f} '
                  f'Q {80 + w * 0.6:.2f} {ty + 6 + 10 * tl:.2f} {80 + w * 0.55:.2f} {ty + 2:.2f} Q 80 {ty - 2:.2f} {80 - w * 0.55:.2f} {ty + 2:.2f} Z" '
-                 f'fill="{C["tongue"]}" stroke="{C["line"]}" stroke-width="2"/>')
+                 f'fill="{C["tongue"]}" stroke="#0c0907" stroke-width="2"/>')
         s.append(f'<path d="M 80 {ty + 1:.2f} L 80 {ty + 4 + 7 * tl:.2f}" stroke="{C["tongueDark"]}" stroke-width="1.6" stroke-linecap="round"/>')
     return ''.join(s)
 
@@ -188,17 +190,23 @@ def dog(p):
     s.append(f'<defs><clipPath id="hc"><path d="{HEAD}"/></clipPath></defs>')
     s.append(f'<path d="{HEAD}" fill="{C["fur"]}"/>')
     s.append('<g clip-path="url(#hc)">')
-    # светлые щёки и морда
-    s.append(f'<ellipse cx="80" cy="106" rx="34" ry="22" fill="{C["furLight"]}"/>')
-    s.append(f'<ellipse cx="80" cy="104" rx="23" ry="17" fill="{C["cream"]}"/>')
-    # тёмная «маска»: седло на макушке, полоса по лбу до носа
-    s.append(f'<path d="M 30 30 L 130 30 L 130 48 C 116 46 104 52 96 62 C 90 70 87 80 86 90 L 74 90 C 73 80 70 70 64 62 C 56 52 44 46 30 48 Z" fill="{C["dark"]}"/>')
-    s.append(f'<path d="M 74 88 L 86 88 L 88 96 L 72 96 Z" fill="{C["dark"]}"/>')
-    # тёмный кончик морды
-    s.append(f'<ellipse cx="80" cy="97" rx="15" ry="10.5" fill="#3d2c22"/>')
-    # мягкая тень под глазами (маска)
-    s.append(f'<ellipse cx="60" cy="79" rx="11" ry="9" fill="{C["dark"]}" opacity="0.35"/>')
-    s.append(f'<ellipse cx="100" cy="79" rx="11" ry="9" fill="{C["dark"]}" opacity="0.35"/>')
+    # затенение к краям головы
+    s.append(f'<ellipse cx="80" cy="84" rx="60" ry="52" fill="none" stroke="{C["furShade"]}" stroke-width="14" opacity="0.45"/>')
+    # дымчатый лоб и полоса между глаз
+    s.append(f'<ellipse cx="80" cy="46" rx="30" ry="16" fill="{C["soot"]}" opacity="0.55"/>')
+    s.append(f'<path d="M 71 46 C 74 60 76 70 77.5 80 L 82.5 80 C 84 70 86 60 89 46 Z" fill="{C["soot"]}" opacity="0.7"/>')
+    # морщинки на лбу
+    for d in ('M 73 63 Q 76.5 60.5 80 62', 'M 80 62 Q 83.5 60.5 87 63'):
+        s.append(f'<path d="{d}" fill="none" stroke="#5e4834" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>')
+    # светлые щёки
+    s.append(f'<ellipse cx="53" cy="100" rx="19" ry="13" fill="{C["furLight"]}" opacity="0.55"/>')
+    s.append(f'<ellipse cx="107" cy="100" rx="19" ry="13" fill="{C["furLight"]}" opacity="0.55"/>')
+    # чёрно-серая маска морды (поднимается по переносице)
+    s.append(f'<path d="M 70 82 C 73 76 87 76 90 82 L 96 96 L 64 96 Z" fill="{C["maskSoft"]}"/>')
+    s.append(f'<ellipse cx="80" cy="102" rx="27" ry="18" fill="{C["maskSoft"]}"/>')
+    s.append(f'<ellipse cx="80" cy="99" rx="19" ry="13" fill="{C["mask"]}"/>')
+    # тёмный подбородок
+    s.append(f'<ellipse cx="80" cy="122" rx="18" ry="6" fill="{C["mask"]}" opacity="0.45"/>')
     s.append('</g>')
     s.append(f'<path d="{HEAD}" fill="none" stroke="{C["line"]}" stroke-width="3.2"/>')
     # брови-пятнышки
@@ -215,8 +223,9 @@ def dog(p):
     s.append(mouth(p))
     # нос
     s.append(f'<g transform="translate(80 93) scale({nose:.3f}) translate(-80 -93)">'
-             f'<path d="M 70 89 Q 80 83 90 89 Q 91 97 80 100 Q 69 97 70 89 Z" fill="{C["nose"]}" stroke="{C["line"]}" stroke-width="1.6"/>'
-             f'<ellipse cx="76" cy="88.5" rx="3.6" ry="2" fill="#6b5b53"/>'
+             f'<path d="M 67 88 Q 80 80 93 88 Q 94 98 80 101 Q 66 98 67 88 Z" fill="{C["nose"]}" stroke="#0b0806" stroke-width="1.6"/>'
+             f'<path d="M 74 95 Q 77 97 79 95 M 81 95 Q 83 97 86 95" fill="none" stroke="#3a302b" stroke-width="1.4" stroke-linecap="round"/>'
+             f'<ellipse cx="75" cy="87.5" rx="4.4" ry="2.2" fill="#6e625b"/>'
              f'</g>')
     for extra in p.get('onFace', []):
         s.append(extra)

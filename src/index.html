@@ -11,7 +11,9 @@
   #app { display:flex; flex-direction:column; height:100%; position:relative; }
   /* живой фон чата по погоде (weather-fx.js) — под всем, клики проходят насквозь */
   #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
-  #app > :not(#fx):not(#settings) { position:relative; z-index:1; }
+  /* конфетти и блёстки (confetti-fx.js) — над погодным фоном, под сообщениями */
+  #confetti { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+  #app > :not(#fx):not(#confetti):not(#settings) { position:relative; z-index:1; }
   form#chat { background:linear-gradient(to top, rgba(20,22,26,0.85), rgba(20,22,26,0.55)); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
@@ -300,6 +302,7 @@
 <body>
 <div id="app">
   <canvas id="fx" aria-hidden="true"></canvas>
+  <canvas id="confetti" aria-hidden="true"></canvas>
   <header>
     <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
     <span class="btns">
@@ -496,8 +499,9 @@
               <option value="3">Сильно</option>
             </select>
           </div>
+          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие)</label>
           <small id="fxNow" aria-live="polite"></small>
-          <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон стоит на месте.</small>
+          <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон и конфетти стоят на месте.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
@@ -817,6 +821,7 @@
 </div>
 
 <script src="weather-fx.js"></script>
+<script src="confetti-fx.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const log = $('log');
@@ -1427,6 +1432,16 @@ async function fxRefresh() {
 WeatherFx.start($('fx'));
 fxRefresh();
 setInterval(fxRefresh, FX_EVERY);
+// конфетти в чате: включено по умолчанию, выбор запоминается на этом компьютере
+let confettiOn = true;
+try { confettiOn = localStorage.getItem('va.confetti') !== '0'; } catch (_) {}
+ConfettiFx.start($('confetti'));
+ConfettiFx.set(confettiOn);
+$('confettiOn').checked = confettiOn;
+$('confettiOn').addEventListener('change', () => {
+  ConfettiFx.set($('confettiOn').checked);
+  try { localStorage.setItem('va.confetti', $('confettiOn').checked ? '1' : '0'); } catch (_) {}
+});
 for (const id of ['fxMode', 'fxStrength']) $(id).addEventListener('change', async () => {
   await window.api.fxSet({ mode: $('fxMode').value, strength: Number($('fxStrength').value) });
   fxRefresh();

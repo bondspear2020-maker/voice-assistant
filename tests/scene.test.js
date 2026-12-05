@@ -1,0 +1,11 @@
+const a = require('assert');
+const w = require(process.argv[2] + '/src/weather.js');
+const sc = (o) => w.sceneOf({ t: 5, code: 0, wind: 2, windDir: 270, isDay: true, ...o });
+a.strictEqual(sc({ code: 73, t: -2 }).scene, 'snow'); a.strictEqual(sc({ code: 75 }).intensity, 3); a.strictEqual(sc({ code: 71 }).intensity, 1);
+a.strictEqual(sc({ code: 63 }).scene, 'rain'); a.strictEqual(sc({ code: 61, t: -1 }).scene, 'snow'); a.strictEqual(sc({ code: 66, t: -1 }).scene, 'rain');
+a.strictEqual(sc({ code: 95 }).scene, 'storm'); a.strictEqual(sc({ code: 45 }).scene, 'fog'); a.strictEqual(sc({ code: 3, wind: 11 }).scene, 'wind');
+a.strictEqual(sc({ code: 0, t: 30 }).scene, 'heat'); a.strictEqual(sc({ code: 0, t: 15 }).scene, 'sun'); a.strictEqual(sc({ code: 0, isDay: false }).scene, 'night');
+a.strictEqual(sc({ code: 0, t: -8 }).scene, 'frost'); a.strictEqual(sc({ code: 3, t: -5 }).scene, 'frost'); a.strictEqual(sc({ code: 3, t: 4 }).scene, 'clouds');
+a.strictEqual(sc({ code: 3, wind: 4, gusts: 16 }).scene, 'wind');
+a.strictEqual(w.seasonScene(new Date('2026-12-05T12:00')).scene, 'snow');
+console.log('sceneOf: ок');

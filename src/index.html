@@ -152,7 +152,12 @@
   .avrow em { font-style:normal; font-size:11px; color:var(--muted); }
   /* Версии */
   #verList { display:flex; flex-direction:column; gap:18px; }
-  #updBox { margin-bottom:22px; }
+  #updBox, #devBox { margin-bottom:22px; }
+  .devlist { display:flex; flex-direction:column; gap:8px; }
+  .devlist:empty::before { content:'Пока не было ни одной доработки.'; color:var(--muted); font-size:13px; }
+  .devitem { display:flex; flex-direction:column; gap:3px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .devitem .dh { display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--muted); }
+  .devitem .dn { color:#f1c46b; font-size:12px; }
   .updcur { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; }
   .updcur em { font-style:normal; font-weight:500; }
   .updcur em:empty { display:none; }
@@ -788,6 +793,11 @@
           </div>
           <label class="check"><input type="checkbox" id="updAuto"> Обновлять автоматически при запуске</label>
           <small id="updNote"></small>
+        </div>
+        <div class="group" id="devBox">
+          <div class="ghead"><b>Доработки голосом</b><span>Скажите «Доработка: …» — задачу получит Claude, доработает программу, и она обновится сама</span></div>
+          <div id="devList" class="devlist"></div>
+          <small>Например: «Доработка: добавь кнопку погоды в шапку чата». Помощник переспросит и отправит задачу письмом на вашу же почту Gmail (тема «[VoiceAssistant] Доработка …»). Claude проверяет такие письма раз в час: дорабатывает, проверяет и выпускает новую версию — после обновления помощник расскажет, что нового. Если что-то неясно или не получилось — скажет об этом здесь и голосом.</small>
         </div>
         <div id="verList"></div>
       </section>
@@ -1443,8 +1453,25 @@ $('btnUpdCheck').onclick = () => updAction(() => window.api.updateCheck(), 'Пр
 $('updAuto').addEventListener('change', async () => renderUpdate(await window.api.updateSetAuto($('updAuto').checked)));
 window.api.onUpdateStatus((u) => renderUpdate(u));
 
+const DEV_PILL = { sent: ['', 'отправлено'], working: ['warn', 'в работе'], done: ['ok', 'готово'], declined: ['bad', 'отклонено'], question: ['warn', 'нужен ответ'], failed: ['bad', 'не получилось'] };
+function renderDev(list) {
+  const box = $('devList'); if (!box) return; box.innerHTML = '';
+  for (const it of (list || []).slice(0, 20)) {
+    const row = mk('div', 'devitem');
+    const h = mk('div', 'dh');
+    const [cls, txt] = DEV_PILL[it.status] || ['', it.status];
+    const pill = mk('span', 'pill' + (cls ? ' ' + cls : ''), txt + (it.status === 'done' && it.doneIn ? ' в ' + it.doneIn : ''));
+    h.append(pill, mk('span', null, new Date(it.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + it.id));
+    row.append(h, mk('div', null, it.text));
+    if (it.note) row.appendChild(mk('div', 'dn', it.note));
+    box.appendChild(row);
+  }
+}
+window.api.onDevChanged((l) => renderDev(l));
+
 async function renderVersions() {
   window.api.updateInfo().then(renderUpdate);
+  window.api.devList().then(renderDev);
   const { version, log } = await window.api.getChangelog();
   const box = $('verList'); box.innerHTML = '';
   for (const v of log) {

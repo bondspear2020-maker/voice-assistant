@@ -4,3 +4,6 @@ README.md export-ignore
 .gitignore export-ignore
 .gitattributes export-ignore
 tools/** export-ignore
+tests/** export-ignore
+dev/** export-ignore
+CLAUDE.md export-ignore

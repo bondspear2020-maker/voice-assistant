@@ -35,6 +35,7 @@ const { UsageLog } = require('./usage');
 const watchLib = require('./watch');
 const runtime = require('./runtime');
 const { Updater } = require('./updater');
+const { DevRequests, STATUS_TEXT } = require('./devrequests');
 const { CommandCache } = require('./command-cache');
 const tools = require('./tools');
 
@@ -549,6 +550,30 @@ function idleForUpdate() {
   return !win || !win.isVisible() || win.isMinimized() || away;
 }
 let applyTimer = null;
+// ---------- Доработки голосом (см. devrequests.js) ----------
+let devObj = null;
+const devReq = () => devObj || (devObj = new DevRequests(path.join(app.getPath('userData'), 'dev-requests.json')));
+const devChanged = () => send('dev:changed', devReq().list());
+// Статусы задач из репозитория: отказ, вопрос или неудачу — говорим; «готово» — расскажет само обновление.
+async function devStatuses() {
+  const repo = updater().repo, branch = updater().branch;
+  if (!repo || !devReq().list().some((x) => !['done', 'declined'].includes(x.status))) return;
+  let map = null;
+  try {
+    const res = await fetch(`https://raw.githubusercontent.com/${repo}/${branch}/dev/requests.json?t=${Date.now()}`, { headers: { 'user-agent': 'VoiceAssistant' }, signal: AbortSignal.timeout(15000) });
+    if (res.ok) map = await res.json();
+  } catch (_) { return; }
+  const changed = devReq().applyStatuses(map);
+  if (!changed.length) return;
+  devChanged();
+  for (const it of changed) {
+    if (it.status === 'done' || it.status === 'working') continue;
+    const short = it.text.replace(/\s+/g, ' ').slice(0, 70);
+    const text = `Доработка «${short}»: ${STATUS_TEXT[it.status]}.${it.note ? ' ' + it.note : ''}`;
+    send('agent:event', { type: 'info', text });
+    speak(text, { cache: false }).catch(() => {});
+  }
+}
 // Скачанное обновление ставим «на лету»: ждём простоя (проверяем раз в минуту) и перезапускаемся в том же виде — окно скрыто, если было скрыто.
 function applyWhenIdle() {
   if (applyTimer) return;
@@ -606,6 +631,7 @@ async function backgroundUpdate() {
   if (!autoUpdate() || !updater().repo) return;
   const before = updater().last && updater().last.status;
   const r = await updateNow();
+  devStatuses().catch(() => {});
   if (r.status === 'ready') {
     applyWhenIdle();
   }
@@ -1055,7 +1081,7 @@ async function speak(text, { cache = true } = {}) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggester.suggestNow(src), watch: watchApi, getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggester.suggestNow(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Исполнение команды из кэша: те же инструменты с теми же параметрами, сохранённый ответ Claude.
@@ -1428,6 +1454,7 @@ function registerIpc() {
   });
   // Обновления
   ipcMain.handle('update:info', () => updateInfo());
+  ipcMain.handle('dev:list', () => devReq().list());
   ipcMain.handle('update:check', async () => { await updateNow({ install: false }); return updateInfo(); });
   ipcMain.handle('update:install', async () => { await updateNow({ install: true }); return updateInfo(); });
   ipcMain.handle('update:restart', () => { restartApp({ hidden: false }); return true; });
@@ -1763,6 +1790,7 @@ function init() {
       const newsText = updatedFrom ? `${fem() ? 'Я обновилась' : 'Я обновился'} до версии ${app.getVersion()}.${news ? ' Что нового: ' + news : ''}` : '';
       // приветствие — первым сообщением; после обновления — сразу рассказ о новом (одной фразой голосом)
       if (getSecret('apiKey')) greet({ silent: quiet || !!updatedFrom });
+      setTimeout(() => devStatuses().catch(() => {}), 20000);
       if (updatedFrom) {
         send('agent:event', { type: 'info', text: newsText + ' Подробно — Настройки (⚙) → «Версии».' });
         speak(quiet ? newsText : greetingText() + ' ' + newsText, { cache: false }).catch(() => {});

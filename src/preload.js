@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('api', {
   onYouTubeChanged: (cb) => ipcRenderer.on('youtube:changed', () => cb()),
   weatherNow: (city) => ipcRenderer.invoke('weather:now', city),
   twitchTest: (p) => ipcRenderer.invoke('twitch:test', p),
+  devList: () => ipcRenderer.invoke('dev:list'),
+  onDevChanged: (cb) => ipcRenderer.on('dev:changed', (_e, l) => cb(l)),
   fxGet: () => ipcRenderer.invoke('fx:get'),
   fxSet: (v) => ipcRenderer.invoke('fx:set', v),
   updateInfo: () => ipcRenderer.invoke('update:info'),

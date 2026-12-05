@@ -9,6 +9,10 @@
   * { box-sizing: border-box; }
   html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
   #app { display:flex; flex-direction:column; height:100%; position:relative; }
+  /* живой фон чата по погоде (weather-fx.js) — под всем, клики проходят насквозь */
+  #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+  #app > :not(#fx):not(#settings) { position:relative; z-index:1; }
+  form#chat { background:linear-gradient(to top, rgba(20,22,26,0.85), rgba(20,22,26,0.55)); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
   header .btns button { margin-left:6px; }
@@ -290,6 +294,7 @@
 </head>
 <body>
 <div id="app">
+  <canvas id="fx" aria-hidden="true"></canvas>
   <header>
     <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
     <span class="btns">
@@ -460,6 +465,34 @@
             </select>
           </div>
           <small>Какую анимацию показать (радуюсь, грущу, интересуюсь…), Claude решает сам по смыслу ответа; вариант 1–4 выбирается случайно.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Фон чата</b><span>Живой фон: за окном снег — в чате идёт снег, дождь — дождь, ветер, солнце, жара, туман, звёзды</span></div>
+          <label for="fxMode">Что показывать</label>
+          <select id="fxMode">
+            <option value="auto">По погоде за окном</option>
+            <option value="snow">Снегопад</option>
+            <option value="rain">Дождь</option>
+            <option value="storm">Гроза</option>
+            <option value="wind">Ветер</option>
+            <option value="sun">Солнце</option>
+            <option value="heat">Жара</option>
+            <option value="clouds">Облака</option>
+            <option value="fog">Туман</option>
+            <option value="night">Звёздная ночь</option>
+            <option value="frost">Мороз</option>
+            <option value="none">Без фона</option>
+          </select>
+          <div class="meal">
+            <label style="flex:1;margin:0" for="fxStrength">Сила эффекта</label>
+            <select id="fxStrength" style="width:auto;flex:none">
+              <option value="1">Слабо</option>
+              <option value="2">Средне</option>
+              <option value="3">Сильно</option>
+            </select>
+          </div>
+          <small id="fxNow" aria-live="polite"></small>
+          <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон стоит на месте.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
@@ -767,6 +800,7 @@
   </div>
 </div>
 
+<script src="weather-fx.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const log = $('log');
@@ -1355,6 +1389,33 @@ $('btnBrowserTest').onclick = async () => {
 
 // ---------- Версии ----------
 const VER_TYPE = { new: 'Новое', change: 'Изменено', fix: 'Исправлено', remove: 'Удалено' };
+// ---------- Фон чата по погоде ----------
+const FX_EVERY = 20 * 60 * 1000;
+function fxDescribe(r) {
+  if (!r) return '';
+  const sc = r.scene || {};
+  if (r.mode !== 'auto') return 'Выбрано вручную: ' + (sc.label || '') + '.';
+  if (r.weather && r.weather.ok) {
+    const w = r.weather, t = Math.round(w.t);
+    return `Сейчас ${w.city}: ${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}°, ${w.describe}, ветер ${Math.round(w.wind)} м/с → ${sc.label}.`;
+  }
+  return r.weather && r.weather.text ? `Погода недоступна (${r.weather.text}) — фон по времени года: ${sc.label}.` : `Город не указан — фон по времени года: ${sc.label}.`;
+}
+async function fxRefresh() {
+  const r = await window.api.fxGet();
+  if (!r) return;
+  WeatherFx.set(r.scene, r.strength);
+  if ($('fxNow')) $('fxNow').textContent = fxDescribe(r);
+  if ($('fxMode')) { $('fxMode').value = r.mode; $('fxStrength').value = String(r.strength); }
+}
+WeatherFx.start($('fx'));
+fxRefresh();
+setInterval(fxRefresh, FX_EVERY);
+for (const id of ['fxMode', 'fxStrength']) $(id).addEventListener('change', async () => {
+  await window.api.fxSet({ mode: $('fxMode').value, strength: Number($('fxStrength').value) });
+  fxRefresh();
+});
+
 // ---------- Обновления ----------
 const UPD_PILL = { none: ['ok', 'последняя'], ready: ['warn', 'скачано'], available: ['warn', 'есть новее'], incompatible: ['warn', 'нужен установщик'], error: ['bad', 'ошибка'], bad: ['bad', 'отключено'] };
 function renderUpdate(u) {

@@ -130,4 +130,54 @@ async function getWeather({ city, country = 'UA', day = 'today', fetchImpl = fet
   } catch (e) { return { ok: false, text: e.message }; }
 }
 
-module.exports = { getCurrentTemp, getWeather, describe, temp, inCity, feelWord, advice };
+// ---------- Фон чата по погоде ----------
+// Сейчас за окном: код погоды, температура, ветер (м/с, откуда дует), день/ночь.
+async function getConditions({ city, country = 'UA', fetchImpl = fetch } = {}) {
+  city = String(city || '').trim();
+  if (!city) return { ok: false, text: 'Город для погоды не указан.' };
+  try {
+    const g = await geocode(city, country, fetchImpl);
+    const j = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}` +
+      '&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,is_day' +
+      '&wind_speed_unit=ms&timezone=auto', fetchImpl);
+    const c = j.current || {};
+    return {
+      ok: true, city: g.name, t: c.temperature_2m, code: c.weather_code, wind: c.wind_speed_10m || 0, gusts: c.wind_gusts_10m || 0,
+      windDir: c.wind_direction_10m || 0, precip: c.precipitation || 0, cloud: c.cloud_cover || 0, isDay: c.is_day !== 0
+    };
+  } catch (e) { return { ok: false, text: e.message }; }
+}
+
+const SCENE_NAME = {
+  snow: 'снегопад', rain: 'дождь', storm: 'гроза', wind: 'ветер', sun: 'солнце', heat: 'жара', clouds: 'облака',
+  fog: 'туман', night: 'звёздная ночь', frost: 'мороз', none: 'без фона'
+};
+// Погода → сцена фона. intensity: 1 — слабо, 2 — средне, 3 — сильно.
+function sceneOf(c) {
+  const code = Number(c.code) || 0, t = Number(c.t), wind = Math.max(Number(c.wind) || 0, (Number(c.gusts) || 0) * 0.6);
+  const base = { wind, windDir: Number(c.windDir) || 0, isDay: c.isDay !== false, t };
+  const lvl = (light, heavy) => (heavy.includes(code) ? 3 : light.includes(code) ? 1 : 2);
+  let scene, intensity = 2;
+  if (code >= 95) { scene = 'storm'; intensity = code === 95 ? 2 : 3; }
+  else if (SNOW.includes(code)) { scene = 'snow'; intensity = lvl([71, 77, 85], [75, 86]); }
+  else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    // при морозе осадки рисуем снегом
+    scene = t <= 0 && ![66, 67].includes(code) ? 'snow' : 'rain';
+    intensity = lvl([51, 56, 61, 80], [55, 57, 65, 67, 82]);
+  }
+  else if (code === 45 || code === 48) scene = 'fog';
+  else if (wind >= 9) { scene = 'wind'; intensity = wind >= 14 ? 3 : 2; }
+  else if (code <= 1 && t <= -3) scene = 'frost';
+  else if (code <= 1) scene = !base.isDay ? 'night' : t >= 27 ? 'heat' : 'sun';
+  else scene = !base.isDay && code === 2 ? 'night' : 'clouds';
+  if (scene === 'clouds' && t <= -3) scene = 'frost';
+  return { ...base, scene, intensity, label: SCENE_NAME[scene] };
+}
+// Без города — по времени года.
+function seasonScene(d = new Date()) {
+  const m = d.getMonth();
+  const scene = m === 11 || m <= 1 ? 'snow' : m >= 5 && m <= 7 ? 'sun' : 'clouds';
+  return { scene, intensity: 1, wind: 2, windDir: 270, isDay: d.getHours() >= 7 && d.getHours() < 18, t: null, label: SCENE_NAME[scene] };
+}
+
+module.exports = { getCurrentTemp, getWeather, getConditions, sceneOf, seasonScene, SCENE_NAME, describe, temp, inCity, feelWord, advice };

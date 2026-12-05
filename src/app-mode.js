@@ -418,6 +418,7 @@ function initProactive() {
 // ---------- Предложения (популярное на YouTube и Twitch) ----------
 // ---------- Погода ----------
 const weatherLib = require('./weather');
+let fxCache = null; // погода для фона чата
 const weatherConfig = () => { const s = loadSettings(); return { on: s.weatherOn !== false, city: String(s.weatherCity || '') }; };
 
 const SUG_DEFAULT = { on: true, yt: true, tw: false, twId: '', freq: 'few', dailyLimit: SUG_LIMIT, quietFrom: '22:00', quietTo: '09:00', langs: ['ru'], skipShorts: true };
@@ -1471,6 +1472,27 @@ function registerIpc() {
   ipcMain.handle('watch:remove', (_e, ref) => { const r = watchF().remove(ref); send('watch:changed'); return !!r; });
   ipcMain.handle('watch:info', () => ({ shown: watchF().shownCount() }));
   ipcMain.handle('watch:resetShown', () => { watchF().resetShown(); return true; });
+  // Фон чата по погоде: сцена из текущей погоды (кэш 15 минут) или выбранная вручную
+  ipcMain.handle('fx:get', async () => {
+    const s = loadSettings();
+    const fx = { mode: (s.fx && s.fx.mode) || 'auto', strength: (s.fx && s.fx.strength) || 2 };
+    if (fx.mode !== 'auto') return { ...fx, scene: { scene: fx.mode, intensity: 2, wind: 3, windDir: 270, isDay: true, t: 0, label: weatherLib.SCENE_NAME[fx.mode] || '' } };
+    const city = weatherConfig().city;
+    let w = null;
+    if (city) {
+      if (fxCache && fxCache.city === city && Date.now() - fxCache.at < 15 * 60 * 1000) w = fxCache.w;
+      else { w = await weatherLib.getConditions({ city }); if (w.ok) fxCache = { city, at: Date.now(), w }; }
+    }
+    const scene = w && w.ok ? weatherLib.sceneOf(w) : weatherLib.seasonScene();
+    return { ...fx, scene, weather: w ? { ...w, describe: w.ok ? weatherLib.describe(w.code) : '' } : null };
+  });
+  ipcMain.handle('fx:set', (_e, v) => {
+    const s = loadSettings();
+    const modes = ['auto', ...Object.keys(weatherLib.SCENE_NAME)];
+    s.fx = { mode: modes.includes(v && v.mode) ? v.mode : 'auto', strength: [1, 2, 3].includes(v && v.strength) ? v.strength : 2 };
+    saveSettings(s);
+    return true;
+  });
   ipcMain.handle('weather:now', async (_e, city) => {
     const r = await weatherLib.getWeather({ city: String(city || '').trim() || weatherConfig().city });
     if (r.ok) {

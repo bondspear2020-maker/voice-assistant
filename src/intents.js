@@ -51,10 +51,13 @@ function nameVariants(w) {
 
 // ---------- Разбор фразы ----------
 // Слова с номером исходного токена — чтобы текст письма взять из фразы как есть (с регистром и знаками).
+// Звуки-паузы из речи: «э-э-э», «эм», «ммм» — не слова, пропускаем.
+const FILLER = /^(э+|э(-э)+|эм+|м+|м(-м)+|а(-а)+|ааа+|кхм)$/;
+const FILLER_G = /(^|\s)(э+|э(-э)+|эм+|мм+|м(-м)+|а(-а)+|ааа+|кхм)[,.…]*(?=\s|$)/gi;
 function tokens(text) {
   const raw = String(text || '').trim().split(/\s+/).filter(Boolean);
   const out = [];
-  raw.forEach((t, i) => words(t).forEach((w) => out.push({ w, i })));
+  raw.forEach((t, i) => words(t).forEach((w) => { if (!FILLER.test(w)) out.push({ w, i }); }));
   return { raw, out };
 }
 const tailFrom = (raw, i) => raw.slice(i).join(' ').replace(/^[,:;—\-]+\s*/, '').trim();
@@ -64,7 +67,7 @@ const LEAD_VERB = ['напиши', 'напишите', 'скажи', 'скажи
 const LEAD_PRON = ['ей', 'ему', 'им', 'ему,', 'ей,'];
 const LEAD_CONJ = ['что', 'чтобы', 'текст', 'текстом', 'сообщением', 'следующее'];
 function cleanBody(text) {
-  let t = String(text || '').trim().replace(/^[\s,:;—\-]+/, '');
+  let t = String(text || '').replace(FILLER_G, ' ').replace(/\s+([,.!?…])/g, '$1').replace(/\s{2,}/g, ' ').trim().replace(/^[\s,:;—\-]+/, '');
   for (let k = 0; k < 6; k++) {
     const m = t.match(/^([^\s,:;.!?—]+)[,:;.!?—]*\s*/);
     if (!m || m[0].length >= t.length) break;
@@ -90,13 +93,23 @@ function parse(text, dict = DICT) {
     if (a < 0) continue;
     const o = ws.findIndex((w, i) => i !== a && Math.abs(i - a) <= (it.objectNear ?? 3) && hasStem(w, it.object.stems, it.object.except));
     if (o < 0) continue;
-    // Текст письма — после слова-маркера («что», «текст»…), стоящего после действия и объекта.
-    let m = -1;
-    for (let i = Math.max(a, o) + 1; i < ws.length; i++) if (it.textMarkers.includes(ws[i])) { m = i; break; }
-    const end = m < 0 ? ws.length : m;
+    // Где начинается текст письма (по силе признака):
+    //  1) кавычки «…» после команды; 2) двоеточие сразу после имени; 3) слово-маркер («что», «текст», «скажи»…) —
+    //     только рядом с получателем (до 4 слов после команды), иначе «потому что» внутри текста резало бы письмо.
+    const head = Math.max(a, o), headRaw = out[head].i;
+    let bodyRaw = -1, quoted = false, m = -1;
+    for (let r = headRaw + 1; r < raw.length; r++) if (/^[«"“„]/.test(raw[r])) { bodyRaw = r; quoted = true; break; }
+    if (bodyRaw < 0) for (let r = headRaw; r < Math.min(raw.length - 1, headRaw + 5); r++) if (/:$/.test(raw[r])) { bodyRaw = r + 1; break; }
+    if (bodyRaw < 0) {
+      for (let i = head + 1; i < Math.min(ws.length, head + 5); i++) if (it.textMarkers.includes(ws[i])) { m = i; break; }
+      if (m >= 0 && m + 1 < out.length) bodyRaw = out[m + 1].i;
+    }
+    let end = ws.length;
+    if (m >= 0) end = m;
+    else if (bodyRaw >= 0) { end = out.findIndex((t) => t.i >= bodyRaw); if (end < 0) end = ws.length; }
     // Стоп-слова («ответь», «перешли», «это письмо»…) смотрим только в самой команде, до текста письма:
     // «…приглашаю её на вот это всё» в тексте команду не отменяет.
-    const cmdEnd = m >= 0 ? m : Math.min(ws.length, Math.max(a, o) + 3);
+    const cmdEnd = bodyRaw >= 0 ? end : Math.min(ws.length, head + 3);
     if ((it.block || []).some((bk) => ws.slice(0, cmdEnd).some((w) => w === bk || (bk.length >= 5 && w.startsWith(bk))))) continue;
     const recipient = [];
     let email = '';
@@ -107,14 +120,16 @@ function parse(text, dict = DICT) {
       if (it.skip.includes(w) || hasStem(w, it.object.stems, it.object.except)) continue;
       recipient.push({ w, i: out[i].i });
     }
-    const body = m >= 0 && m + 1 < out.length ? cleanBody(tailFrom(raw, out[m + 1].i)) : '';
+    let body = bodyRaw >= 0 ? tailFrom(raw, bodyRaw) : '';
+    if (quoted) body = body.replace(/^[«"“„]\s*/, '').replace(/\s*[»"”]+([.!?…]*)\s*$/, '$1');
+    body = cleanBody(body);
     return {
       intent: it.id,
       recipient: recipient.map((r) => r.w),
       email,
       text: body,
       // для разбора без маркера: исходные токены каждого слова получателя
-      cut: m < 0 ? recipient.map((r) => r.i) : null,
+      cut: bodyRaw < 0 ? recipient.map((r) => r.i) : null,
       raw
     };
   }

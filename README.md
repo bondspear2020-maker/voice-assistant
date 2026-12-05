@@ -2,21 +2,21 @@
 
 Голосовой помощник для Windows на Electron и Claude: голосовые команды (Vosk офлайн или WhisPaste), озвучка ElevenLabs, Gmail, напоминания, погода, YouTube и Twitch, «Что посмотреть?».
 
-## Обновления
+## Как приходят обновления
 
-Каждая версия — релиз `vX.Y.Z` с файлами:
+Версия — это метка (тег) `vX.Y.Z` в этом репозитории. Программа при запуске и раз в 6 часов:
 
-- `app-X.Y.Z.tar.gz` — код программы (`package.json` и `src/` без модели речи);
-- `app-X.Y.Z.json` — описание: версия, Electron, библиотеки, размер и sha256 архива;
-- `VoiceAssistant-Setup-X_Y_Z.zip` — полный установщик (для нового компьютера или когда меняется Electron/библиотеки).
+1. смотрит список меток и берёт самую новую;
+2. читает `package.json` этой метки — версия, Electron, библиотеки;
+3. если совместимо с установленной программой — скачивает архив метки (его собирает сам GitHub), берёт `package.json` и `src/`,
+   кладёт в `%APPDATA%\VoiceAssistant\updates\X.Y.Z\` и перезапускается на новой версии (`src/runtime.js`, `src/updater.js`).
 
-Программа проверяет последний релиз при запуске и раз в 6 часов, скачивает код в `%APPDATA%\VoiceAssistant\updates\X.Y.Z\` и запускает его вместо установленного (см. `src/runtime.js`, `src/updater.js`). Если новая версия не запустилась дважды подряд — откат к прежней.
+Если новая версия не запустилась дважды подряд, программа возвращается к предыдущей рабочей.
+Если нужна другая версия Electron или изменились библиотеки (`dependencies`), сама не ставится — нужен полный установщик.
 
-Выпуск версии: поднять `version` в `package.json`, добавить запись в `src/changelog.js`, затем
+## Выпуск версии
 
-```
-node tools/release.js dist
-gh release create vX.Y.Z dist/app-X.Y.Z.tar.gz dist/app-X.Y.Z.json --title X.Y.Z --notes-file dist/notes-X.Y.Z.md
-```
+1. Поднять `version` в `package.json`, добавить запись в `src/changelog.js`.
+2. `git commit`, затем `git tag vX.Y.Z` и `git push origin main --tags`.
 
 В репозитории нет `node_modules` и модели речи `src/models/vosk-model-small-ru-0.4.tar.gz` — они входят в полный установщик.

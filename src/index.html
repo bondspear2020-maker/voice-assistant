@@ -1368,9 +1368,9 @@ function renderUpdate(u) {
   const act = $('btnUpdAction'); act.hidden = true; act.onclick = null;
   if (l && l.status === 'available') { act.hidden = false; act.textContent = `Установить ${l.latest}`; act.onclick = () => updAction(() => window.api.updateInstall(), 'Скачиваю…'); }
   if (l && l.status === 'ready') { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
-  if (l && l.status === 'incompatible' && (l.setupUrl || l.url)) { act.hidden = false; act.textContent = 'Скачать установщик'; act.onclick = () => window.api.openUrl(l.setupUrl || l.url); }
+  if (l && l.status === 'incompatible' && l.url) { act.hidden = false; act.textContent = 'Открыть на GitHub'; act.onclick = () => window.api.openUrl(l.url); }
   $('updAuto').checked = !!u.auto;
-  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}. ` : '') + 'Проверка — при запуске и раз в 6 часов. Скачивается только код программы (несколько МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
+  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}. ` : '') + 'Проверка — при запуске и раз в 6 часов. Скачивается только код программы (2–3 МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
     (u.updated ? ` Установлена с диска версия ${u.base}, работает обновлённая ${u.current}.` : '');
 }
 async function updAction(fn, busyText) {

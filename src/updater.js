@@ -1,37 +1,44 @@
 'use strict';
-// Обновление программы с GitHub. Каждая версия — релиз в репозитории (тег v1.48.0) с двумя файлами:
-//   app-1.48.0.json   — описание: версия, Electron, библиотеки, размер и sha256 архива;
-//   app-1.48.0.tar.gz — код программы (src без модели речи, package.json).
-// Скачанная версия распаковывается в %APPDATA%\<программа>\updates\1.48.0 и включается со следующего запуска
-// (см. runtime.js). Если новой версии нужна другая оболочка Electron или другие библиотеки — сама не ставится,
-// предлагаем скачать полный установщик из того же релиза.
+// Обновление программы с GitHub. Версия = метка (тег) в репозитории: v1.48.0, v1.49.0 …
+// Программа смотрит список меток, берёт самую новую, читает её package.json (версия, Electron, библиотеки)
+// и скачивает архив кода этой метки, который GitHub собирает сам (codeload.github.com). Из архива берутся
+// только package.json и src/ (модель речи и библиотеки — из установленной программы).
+// Скачанная версия распаковывается в %APPDATA%\VoiceAssistant\updates\1.48.0 и включается со следующего запуска
+// (см. runtime.js). Если новой версии нужна другая оболочка Electron или другие библиотеки — сама не ставится:
+// нужен полный установщик.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const crypto = require('crypto');
 const runtime = require('./runtime');
 
 const UA = 'VoiceAssistant-Updater';
 const MAX_SIZE = 100 * 1024 * 1024;
+const TAG = /^v(\d+\.\d+\.\d+)$/;
 
-// ---------- tar (ustar) — своя маленькая распаковка, без сторонних библиотек ----------
+// ---------- tar — своя маленькая распаковка, без сторонних библиотек (ustar + pax/GNU длинные имена) ----------
 function untar(buf) {
   const files = [];
   const str = (b, s, l) => b.toString('utf8', s, s + l).replace(/\0[\s\S]*$/, '');
+  let nextPath = null;
   for (let off = 0; off + 512 <= buf.length;) {
     const h = buf.subarray(off, off + 512);
     if (h.every((x) => x === 0)) break;
-    const name = str(h, 0, 100), prefix = str(h, 345, 155);
-    const size = parseInt(str(h, 124, 12).trim() || '0', 8);
-    const type = String.fromCharCode(h[156] || 48);
-    // контрольная сумма заголовка
     let sum = 0; for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : h[i];
     if (sum !== parseInt(str(h, 148, 8).trim(), 8)) throw new Error('архив повреждён');
-    const full = (prefix ? prefix + '/' : '') + name;
-    off += 512;
-    if (type === '0' || type === '\0') files.push({ name: full, data: buf.subarray(off, off + size) });
-    else if (type === '5') files.push({ name: full, dir: true });
-    off += Math.ceil(size / 512) * 512;
+    const size = parseInt(str(h, 124, 12).trim() || '0', 8);
+    const type = String.fromCharCode(h[156] || 48);
+    const data = buf.subarray(off + 512, off + 512 + size);
+    const name = nextPath || ((str(h, 345, 155) ? str(h, 345, 155) + '/' : '') + str(h, 0, 100));
+    off += 512 + Math.ceil(size / 512) * 512;
+    if (type === 'x') { // pax: длинное имя следующего файла
+      const m = data.toString('utf8').match(/(?:^|\n)\d+ path=([^\n]*)\n/);
+      nextPath = m ? m[1] : null; continue;
+    }
+    if (type === 'L') { nextPath = data.toString('utf8').replace(/\0[\s\S]*$/, ''); continue; } // GNU длинное имя
+    nextPath = null;
+    if (type === 'g') continue; // pax global (git archive кладёт туда id коммита)
+    if (type === '0' || type === '\0') files.push({ name, data });
+    else if (type === '5') files.push({ name, dir: true });
   }
   return files;
 }
@@ -40,6 +47,12 @@ function safeRel(name) {
   if (!rel || rel === '.' || rel.startsWith('..') || path.isAbsolute(rel) || /^[a-z]:/i.test(rel)) return null;
   return rel;
 }
+// Из package.json метки — то, что нужно для проверки совместимости.
+const manifestOf = (pkg) => ({
+  version: pkg.version,
+  electron: String((pkg.devDependencies && pkg.devDependencies.electron) || '').replace(/^[^\d]*/, '').split('.')[0],
+  deps: pkg.dependencies || {}
+});
 
 class Updater {
   constructor({ repo, userData, rt, fetchImpl, electronVersion } = {}) {
@@ -66,41 +79,41 @@ class Updater {
     return as === 'json' ? res.json() : Buffer.from(await res.arrayBuffer());
   }
 
-  // Есть ли новая версия. Ничего не скачивает, кроме описания.
+  // Есть ли новая версия. Ничего не скачивает, кроме списка меток и package.json.
   async check() {
     if (!this.repo) return (this.last = { status: 'off', current: this.current, text: 'Репозиторий обновлений не задан.' });
-    let rel;
-    try { rel = await this._get(`https://api.github.com/repos/${this.repo}/releases/latest`); } catch (e) {
-      if (e.notFound) return (this.last = { status: 'none', current: this.current, text: 'Выпущенных версий пока нет.' });
-      throw e;
-    }
-    const latest = String(rel.tag_name || '').replace(/^v/i, '');
-    const base = { current: this.current, latest, url: rel.html_url, notes: String(rel.body || '').slice(0, 2000), checkedAt: Date.now() };
-    if (!/^\d+\.\d+\.\d+$/.test(latest) || runtime.cmp(latest, this.current) <= 0) return (this.last = { ...base, status: 'none', text: `Установлена последняя версия (${this.current}).` });
+    const tags = await this._get(`https://api.github.com/repos/${this.repo}/tags?per_page=100`);
+    const versions = (Array.isArray(tags) ? tags : []).map((t) => (String(t && t.name).match(TAG) || [])[1]).filter(Boolean).sort((a, b) => runtime.cmp(b, a));
+    const latest = versions[0];
+    const base = { current: this.current, latest: latest || null, url: `https://github.com/${this.repo}`, checkedAt: Date.now() };
+    if (!latest) return (this.last = { ...base, status: 'none', text: 'Выпущенных версий пока нет.' });
+    if (runtime.cmp(latest, this.current) <= 0) return (this.last = { ...base, status: 'none', text: `Установлена последняя версия (${this.current}).` });
     const st = runtime.loadState(this.userData);
     if (st.active === latest && fs.existsSync(path.join(this.dir(), latest, 'src', 'app-mode.js'))) return (this.last = { ...base, status: 'ready', text: `Версия ${latest} скачана — применится после перезапуска.` });
-    const asset = (n) => (rel.assets || []).find((a) => a && a.name === n);
-    const mfA = asset(`app-${latest}.json`), pkA = asset(`app-${latest}.tar.gz`);
-    const setup = (rel.assets || []).find((a) => a && /setup.*\.(zip|exe)$/i.test(a.name));
-    if (!mfA || !pkA) return (this.last = { ...base, status: 'incompatible', setupUrl: setup && setup.browser_download_url, text: `Есть версия ${latest}, но её нужно ставить полным установщиком.` });
-    const manifest = await this._get(mfA.browser_download_url);
-    const comp = runtime.compatible(manifest, this.electron);
-    if (!comp.ok) return (this.last = { ...base, status: 'incompatible', why: comp.why, setupUrl: setup && setup.browser_download_url, text: `Есть версия ${latest}: ${comp.why} — нужен полный установщик.` });
     if (st.bad.includes(latest)) return (this.last = { ...base, status: 'bad', text: `Версия ${latest} не запустилась на этом компьютере и отключена.` });
-    return (this.last = { ...base, status: 'available', manifest, packageUrl: pkA.browser_download_url, text: `Доступна версия ${latest}.` });
+    const pkg = await this._get(`https://raw.githubusercontent.com/${this.repo}/v${latest}/package.json`);
+    const manifest = manifestOf(pkg || {});
+    if (manifest.version !== latest) return (this.last = { ...base, status: 'error', text: `Метка v${latest} не совпадает с версией в package.json (${manifest.version}).` });
+    const comp = runtime.compatible(manifest, this.electron);
+    if (!comp.ok) return (this.last = { ...base, status: 'incompatible', why: comp.why, text: `Есть версия ${latest}: ${comp.why} — её нужно поставить полным установщиком.` });
+    return (this.last = { ...base, status: 'available', manifest, packageUrl: `https://codeload.github.com/${this.repo}/tar.gz/refs/tags/v${latest}`, text: `Доступна версия ${latest}.` });
   }
 
   // Скачать, проверить и подготовить. Включится со следующего запуска.
   async install(info = this.last) {
     if (!info || info.status !== 'available') throw new Error('Нечего устанавливать.');
     const v = info.latest, mf = info.manifest || {};
-    if (mf.version !== v) throw new Error('Описание версии не совпадает с релизом.');
-    if (!(mf.size > 0 && mf.size <= MAX_SIZE)) throw new Error('Странный размер обновления.');
+    if (mf.version !== v) throw new Error('Описание версии не совпадает.');
     const tgz = await this._get(info.packageUrl, 'buffer', 120000);
-    if (tgz.length !== mf.size) throw new Error('Обновление скачалось не полностью.');
-    const sha = crypto.createHash('sha256').update(tgz).digest('hex');
-    if (sha !== String(mf.sha256).toLowerCase()) throw new Error('Контрольная сумма обновления не сходится — не устанавливаю.');
-    const files = untar(zlib.gunzipSync(tgz));
+    if (!tgz.length || tgz.length > MAX_SIZE) throw new Error('Странный размер обновления.');
+    let all;
+    try { all = untar(zlib.gunzipSync(tgz)); } catch (e) { throw new Error('Архив обновления повреждён: ' + e.message); }
+    // GitHub кладёт всё в папку «репозиторий-коммит/» — снимаем её; берём только package.json и src/
+    const files = [];
+    for (const f of all) {
+      const rel = String(f.name).split('/').slice(1).join('/');
+      if (rel === 'package.json' || (rel.startsWith('src/') && !rel.startsWith('src/models/'))) files.push({ ...f, name: rel });
+    }
 
     const root = this.dir();
     const target = path.join(root, v), tmp = path.join(root, v + '.part');
@@ -119,7 +132,9 @@ class Updater {
       fs.rmSync(tmp, { recursive: true, force: true });
       throw new Error('В обновлении не хватает файлов — не устанавливаю.');
     }
-    fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(mf, null, 2));
+    const comp = runtime.compatible(manifestOf(pkg), this.electron);
+    if (!comp.ok) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error(comp.why + ' — нужен полный установщик.'); }
+    fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(manifestOf(pkg), null, 2));
     fs.rmSync(target, { recursive: true, force: true });
     fs.renameSync(tmp, target);
     runtime.activate(this.userData, v);
@@ -142,4 +157,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater, untar, safeRel };
+module.exports = { Updater, untar, safeRel, manifestOf };

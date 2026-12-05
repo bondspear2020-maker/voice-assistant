@@ -1,0 +1,5 @@
+# В архив обновления (его собирает GitHub по метке) попадают только package.json и src/
+avatars/** export-ignore
+README.md export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore

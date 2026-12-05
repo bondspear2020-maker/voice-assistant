@@ -1,0 +1,68 @@
+// Локальная LLM: общение с Ollama по HTTP (подменный сервер), рекомендация модели, «CLAUDE» — передать дальше.
+const assert = require('assert'); const http = require('http'); const fs = require('fs'); const os = require('os'); const path = require('path');
+const APP = process.argv[2];
+const L = require(APP + '/src/localllm.js');
+
+assert.strictEqual(L.recommend({ ramGb: 8, vramGb: 0 }), 'qwen3:4b');
+assert.strictEqual(L.recommend({ ramGb: 16, vramGb: 0 }), 'qwen3:8b');
+assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 8 }), 'qwen3:8b');
+assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 16 }), 'qwen3:14b');
+for (const a of ['CLAUDE', 'claude.', ' CLAUDE ', '', 'Это нужно сделать через CLAUDE']) assert.ok(L.isPass(a), a);
+for (const a of ['Столица Франции — Париж.', 'Claude Моне — французский художник.']) assert.ok(!L.isPass(a), a);
+assert.match(L.systemPrompt({ gender: 'female' }), /женском/);
+assert.deepStrictEqual(L.hardware(() => 'NVIDIA GeForce RTX 4060, 8188\n').vramGb, 8);
+
+let installed = new Set(['qwen3:4b']), lastChat = null;
+const srv = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => {
+    const j = body ? JSON.parse(body) : {};
+    if (req.url === '/api/version') return res.end(JSON.stringify({ version: '0.40.12' }));
+    if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [...installed].map((name) => ({ name, size: 2.5e9 })) }));
+    if (req.url === '/api/pull') {
+      if (j.model === 'nope') { res.statusCode = 500; return res.end(JSON.stringify({ error: 'pull model manifest: file does not exist' })); }
+      res.write(JSON.stringify({ status: 'pulling manifest' }) + '\n');
+      for (const c of [1e9, 3e9, 5.2e9]) res.write(JSON.stringify({ status: 'pulling abc', total: 5.2e9, completed: c }) + '\n');
+      installed.add(j.model);
+      return res.end(JSON.stringify({ status: 'success' }) + '\n');
+    }
+    if (req.url === '/api/delete') { installed.delete(j.model); return res.end(); }
+    if (req.url === '/api/chat') {
+      lastChat = j;
+      const q = j.messages[j.messages.length - 1].content;
+      const content = /погод|открой/i.test(q) ? 'CLAUDE' : '<think>\n</think>\nПариж.';
+      return res.end(JSON.stringify({ message: { role: 'assistant', content } }));
+    }
+    res.statusCode = 404; res.end('{}');
+  });
+});
+
+srv.listen(0, '127.0.0.1', async () => {
+  try {
+    const o = new L.Ollama({ host: `http://127.0.0.1:${srv.address().port}` });
+    assert.strictEqual(await o.version(), '0.40.12');
+    assert.deepStrictEqual((await o.models()).map((m) => m.id), ['qwen3:4b']);
+    const prog = [];
+    await o.pull('qwen3:8b', (p) => prog.push(p));
+    assert.deepStrictEqual(prog.filter((p) => p.percent != null).map((p) => p.percent), [19, 57, 100]);
+    assert.ok((await o.models()).some((m) => m.id === 'qwen3:8b'));
+    await assert.rejects(o.pull('nope'), /does not exist/);
+    assert.strictEqual(await o.chat('qwen3:8b', [{ role: 'user', content: 'Столица Франции?' }]), 'Париж.');
+    assert.strictEqual(lastChat.think, false); assert.strictEqual(lastChat.stream, false);
+    assert.ok(L.isPass(await o.chat('qwen3:8b', [{ role: 'user', content: 'Какая погода?' }])));
+    await o.remove('qwen3:8b');
+    assert.ok(!(await o.models()).some((m) => m.id === 'qwen3:8b'));
+    assert.strictEqual(await new L.Ollama({ host: 'http://127.0.0.1:9' }).version(), null); // не запущена
+
+    // установщик: скачивание с прогрессом
+    const big = Buffer.alloc(3e6, 1);
+    const fakeFetch = async () => new Response(big, { headers: { 'content-length': String(big.length) } });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oll-'));
+    const pcts = [];
+    const file = await L.downloadInstaller((p) => pcts.push(p), { fetchImpl: fakeFetch, dir });
+    assert.strictEqual(fs.statSync(file).size, big.length); assert.strictEqual(pcts[pcts.length - 1], 100);
+    console.log('llm: ok');
+    srv.close();
+  } catch (e) { console.error(e); process.exit(1); }
+});

@@ -33,6 +33,7 @@ const blacklist = require('./mail-blacklist');
 const { TelegramService } = require('./telegram');
 const { UsageLog } = require('./usage');
 const watchLib = require('./watch');
+const localLlm = require('./localllm');
 const runtime = require('./runtime');
 const { Updater } = require('./updater');
 const { DevRequests, STATUS_TEXT, fireRoutine, ROUTINE_URL, ROUTINE_TOKEN } = require('./devrequests');
@@ -1135,6 +1136,84 @@ async function speak(text, { cache = true } = {}) {
   return false;
 }
 
+// ---------- Локальная LLM (Ollama, src/localllm.js) ----------
+const ollama = new localLlm.Ollama();
+const llmConfig = () => { const l = loadSettings().llm || {}; return { enabled: !!l.enabled, model: l.model || '' }; };
+const llmEnabled = () => { const c = llmConfig(); return c.enabled && !!c.model; };
+function setLlmConfig(patch) {
+  const s = loadSettings();
+  s.llm = { ...llmConfig(), ...patch };
+  saveSettings(s);
+}
+let llmHw = null;
+const llmHardware = () => llmHw || (llmHw = localLlm.hardware());
+let llmJob = null; // { kind: 'install' | 'pull', model, percent, text, error, abort }
+function llmProgress(patch) {
+  llmJob = patch ? { ...(llmJob || {}), ...patch } : null;
+  send('llm:progress', llmJob && { kind: llmJob.kind, model: llmJob.model, percent: llmJob.percent, text: llmJob.text, error: llmJob.error, done: llmJob.done });
+}
+async function llmStatus() {
+  const version = await ollama.version();
+  let models = [];
+  if (version) { try { models = await ollama.models(); } catch (_) {} }
+  const hw = llmHardware();
+  return { version, models, hw, recommended: localLlm.recommend(hw), catalog: localLlm.MODELS, ...llmConfig(), job: llmJob && { kind: llmJob.kind, model: llmJob.model, percent: llmJob.percent, text: llmJob.text, error: llmJob.error } };
+}
+async function llmInstall() {
+  if (llmJob && !llmJob.done && !llmJob.error) return false;
+  if (await ollama.version()) { llmProgress({ kind: 'install', percent: 100, text: 'Ollama уже установлена и запущена.', done: true }); return true; }
+  const ac = new AbortController();
+  llmProgress({ kind: 'install', percent: 0, text: 'Скачиваю установщик Ollama…', error: '', done: false, abort: ac });
+  try {
+    const file = await localLlm.downloadInstaller((pct, mb) => llmProgress({ percent: pct, text: `Скачиваю установщик Ollama… ${pct != null ? pct + '%' : Math.round(mb) + ' МБ'}` }), { signal: ac.signal });
+    llmProgress({ percent: 100, text: 'Открыла установщик Ollama — нажмите в нём «Install». Права администратора не нужны.' });
+    localLlm.runInstaller(file);
+    for (let i = 0; i < 200; i++) { // до 10 минут ждём, пока Ollama запустится
+      await new Promise((r) => setTimeout(r, 3000));
+      if (ac.signal.aborted) throw Object.assign(new Error('Отменено.'), { name: 'AbortError' });
+      const v = await ollama.version();
+      if (v) { llmProgress({ text: `Ollama ${v} установлена и работает. Теперь скачайте модель.`, done: true }); return true; }
+    }
+    throw new Error('Ollama так и не запустилась. Запустите её из меню «Пуск» и нажмите «Проверить».');
+  } catch (e) {
+    llmProgress({ error: e.name === 'AbortError' ? 'Отменено.' : e.message, done: true });
+    return false;
+  }
+}
+async function llmPull(model) {
+  if (llmJob && !llmJob.done && !llmJob.error) return false;
+  if (!(await ollama.version())) { llmProgress({ kind: 'pull', model, error: 'Ollama не запущена. Сначала установите или запустите её.', done: true }); return false; }
+  const ac = new AbortController();
+  llmProgress({ kind: 'pull', model, percent: 0, text: `Скачиваю ${model}…`, error: '', done: false, abort: ac });
+  try {
+    let lastSent = 0;
+    await ollama.pull(model, (p) => {
+      const now = Date.now();
+      if (now - lastSent < 400 && p.status !== 'success') return;
+      lastSent = now;
+      const txt = p.totalGb ? `Скачиваю ${model}: ${p.doneGb.toFixed(1).replace('.', ',')} из ${p.totalGb.toFixed(1).replace('.', ',')} ГБ` : (p.status === 'success' ? 'Готово' : `${model}: ${p.status}`);
+      llmProgress({ percent: p.percent, text: txt });
+    }, ac.signal);
+    if (!llmConfig().model) setLlmConfig({ model });
+    llmProgress({ percent: 100, text: `Модель ${model} скачана.`, done: true });
+    return true;
+  } catch (e) {
+    llmProgress({ error: e.name === 'AbortError' ? 'Загрузка остановлена. Нажмите «Скачать» ещё раз — продолжится с того же места.' : 'Модель не скачалась: ' + e.message, done: true });
+    return false;
+  }
+}
+// Спросить локальную модель. → строка-ответ или null («это не мне — пусть решает Claude»)
+let llmHistory = [];
+async function askLocalLlm(text) {
+  const { model } = llmConfig();
+  const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: text }];
+  const answer = await ollama.chat(model, messages);
+  if (localLlm.isPass(answer)) return null;
+  llmHistory.push({ role: 'user', content: text }, { role: 'assistant', content: answer });
+  llmHistory = llmHistory.slice(-6);
+  return answer;
+}
+
 // ---------- Локальный обработчик команд (src/intents.js) ----------
 const localIntentsEnabled = () => loadSettings().localIntents !== false;
 let intentH = null;
@@ -1268,6 +1347,35 @@ async function runRequest(text, source, heard) {
     }
   }
 
+  // 1.5. Локальная языковая модель (Ollama): вопросы на знания, тексты, советы — бесплатно.
+  //      Если ей нужно действие или свежие данные, она отвечает «CLAUDE», и запрос идёт дальше.
+  if (!untrusted && llmEnabled()) {
+    pipe('llm', 'active', { note: llmConfig().model });
+    let ans = null, err = null;
+    try { ans = await askLocalLlm(text); } catch (e) { err = e; }
+    if (ans) {
+      pipe('llm', 'done', { note: llmConfig().model });
+      send('agent:event', { type: 'text', text: ans });
+      send('agent:event', { type: 'done', cost: 0, llm: llmConfig().model });
+      agent.appendExchange(text, ans);
+      speak(ans).catch(() => {});
+      if (!windowVisible() && Notification.isSupported()) new Notification({ title: 'Голосовой помощник', body: ans.slice(0, 240) }).show();
+      agentBusy = false;
+      updateTray();
+      setTimeout(processMailQueue, 300);
+      return;
+    }
+    pipe('llm', err ? 'fail' : 'miss', { note: err ? 'Локальная модель: ' + err.message : 'нужно действие или свежие данные — передаю Claude' });
+    if (!getSecret('apiKey')) {
+      const msg = err ? 'Локальная модель не ответила: ' + err.message : 'Это нужно делать через Claude, а ключ Claude не указан (⚙ → Аккаунты).';
+      send('agent:event', { type: 'error', message: msg });
+      speak(msg).catch(() => {});
+      agentBusy = false;
+      updateTray();
+      return;
+    }
+  }
+
   // 2. Нет в кэше — спрашиваем Claude и запоминаем, что он сделал.
   const calls = [];
   const zp = zoho && zoho.active(); // проект, с которым работаем в этом запросе
@@ -1377,7 +1485,7 @@ function initVosk() {
 async function startVoice() {
   if (micState !== 'idle') return;
   if (agentBusy) { inform('Подождите: предыдущий запрос ещё выполняется.'); return; }
-  if (!getSecret('apiKey')) return needSettings('Нужен ключ Claude. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:claude');
+  if (!getSecret('apiKey') && !llmEnabled()) return needSettings('Нужен ключ Claude. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:claude');
   const engine = getEngine();
   const token = engine === 'whispaste' ? getSecret('whispasteToken') : '';
   if (engine === 'whispaste' && !token) return needSettings('Для WhisPaste нужен токен. Укажите его в настройках (⚙ → Аккаунты) или выберите встроенное распознавание.', 'accounts:whispaste');
@@ -1633,6 +1741,24 @@ function registerIpc() {
     try { const it = await suggester.suggestNow(source); return { ok: true, item: it }; } catch (e) { return { ok: false, text: e.message }; }
   });
   // «Что посмотреть?»
+  ipcMain.handle('llm:status', () => llmStatus());
+  ipcMain.handle('llm:install', () => { llmInstall(); return true; });
+  ipcMain.handle('llm:pull', (_e, model) => { llmPull(String(model || '')); return true; });
+  ipcMain.handle('llm:cancel', () => { if (llmJob && llmJob.abort) llmJob.abort.abort(); return true; });
+  ipcMain.handle('llm:remove', async (_e, model) => {
+    await ollama.remove(String(model));
+    if (llmConfig().model === model) setLlmConfig({ model: '', enabled: false });
+    return llmStatus();
+  });
+  ipcMain.handle('llm:set', (_e, patch) => {
+    const p = {};
+    if (typeof patch.enabled === 'boolean') p.enabled = patch.enabled;
+    if (typeof patch.model === 'string') p.model = patch.model;
+    setLlmConfig(p);
+    llmHistory = [];
+    return llmConfig();
+  });
+  ipcMain.handle('llm:openPage', () => shell.openExternal(localLlm.DOWNLOAD_PAGE));
   ipcMain.handle('watch:meta', () => ({ genres: watchLib.GENRES.map(({ id, label }) => ({ id, label })), categories: watchLib.CATEGORIES, counts: watchLib.COUNTS }));
   ipcMain.handle('watch:now', async (_e, filters) => {
     try {

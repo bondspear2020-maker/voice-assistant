@@ -1,0 +1,155 @@
+'use strict';
+// Локальная языковая модель через Ollama (ollama.com): бесплатно, без интернета, на этом компьютере.
+// Ollama — отдельная программа; общаемся с ней по HTTP на 127.0.0.1:11434 — новых библиотек не нужно.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+
+const HOST = process.env.VA_OLLAMA_HOST || 'http://127.0.0.1:11434';
+const INSTALLER_URL = 'https://ollama.com/download/OllamaSetup.exe';
+const DOWNLOAD_PAGE = 'https://ollama.com/download/windows';
+
+// Модели на выбор (размер — как в каталоге Ollama).
+const MODELS = [
+  { id: 'qwen3:4b', label: 'Qwen3 4B — 2,5 ГБ (слабый компьютер, простые вопросы)', gb: 2.5, needGb: 4 },
+  { id: 'qwen3:8b', label: 'Qwen3 8B — 5,2 ГБ (рекомендуется)', gb: 5.2, needGb: 7 },
+  { id: 'qwen3:14b', label: 'Qwen3 14B — 9,3 ГБ (видеокарта от 12 ГБ)', gb: 9.3, needGb: 11 }
+];
+
+// Что умеет компьютер: оперативная память и видеокарта.
+function hardware(exec = cp.execFileSync) {
+  const ramGb = Math.round(os.totalmem() / 1073741824);
+  let gpu = '', vramGb = 0;
+  try { // NVIDIA: точный объём памяти
+    const out = String(exec('nvidia-smi', ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits'], { timeout: 5000, windowsHide: true })).trim().split('\n')[0];
+    const [name, mb] = out.split(',').map((s) => s.trim());
+    if (name) { gpu = name; vramGb = Math.round(Number(mb) / 1024) || 0; }
+  } catch (_) {}
+  if (!gpu && process.platform === 'win32') {
+    try {
+      const out = String(exec('powershell', ['-NoProfile', '-Command',
+        'Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -Descending | Select-Object -First 1 | ForEach-Object { $_.Name + "|" + $_.AdapterRAM }'],
+      { timeout: 8000, windowsHide: true })).trim();
+      const [name, bytes] = out.split('|');
+      gpu = (name || '').trim();
+      vramGb = Math.round(Number(bytes) / 1073741824) || 0; // Windows показывает не больше 4 ГБ — это нижняя оценка
+    } catch (_) {}
+  }
+  return { ramGb, gpu, vramGb };
+}
+
+function recommend({ ramGb = 0, vramGb = 0 } = {}) {
+  if (vramGb >= 12) return 'qwen3:14b';
+  if (vramGb >= 6 || ramGb >= 16) return 'qwen3:8b';
+  return 'qwen3:4b';
+}
+
+class Ollama {
+  constructor({ host = HOST, fetchImpl = globalThis.fetch } = {}) { this.host = host; this.fetch = fetchImpl; }
+
+  async req(p, opts = {}, timeout = 5000) {
+    const r = await this.fetch(this.host + p, { ...opts, signal: opts.signal || (timeout ? AbortSignal.timeout(timeout) : undefined) });
+    if (!r.ok) {
+      let msg = '';
+      try { msg = (await r.json()).error || ''; } catch (_) {}
+      throw new Error(msg || `Ollama ответила ${r.status}`);
+    }
+    return r;
+  }
+
+  // null — Ollama не запущена или не установлена
+  async version() {
+    try { return (await (await this.req('/api/version', {}, 2500)).json()).version || '?'; } catch (_) { return null; }
+  }
+
+  async models() {
+    const j = await (await this.req('/api/tags')).json();
+    return (j.models || []).map((m) => ({ id: m.name, gb: Math.round((m.size || 0) / 1e8) / 10 }));
+  }
+
+  // Скачать модель; onProgress({ status, percent, doneGb, totalGb })
+  async pull(model, onProgress = () => {}, signal) {
+    const r = await this.req('/api/pull', { method: 'POST', body: JSON.stringify({ model, stream: true }), signal }, 0);
+    const dec = new TextDecoder();
+    let buf = '', last = null;
+    for await (const chunk of r.body) {
+      buf += dec.decode(chunk, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const j = JSON.parse(line);
+        if (j.error) throw new Error(j.error);
+        last = j;
+        const percent = j.total ? Math.floor((j.completed || 0) * 100 / j.total) : null;
+        onProgress({ status: j.status, percent, doneGb: j.completed ? j.completed / 1e9 : 0, totalGb: j.total ? j.total / 1e9 : 0 });
+      }
+    }
+    if (!last || last.status !== 'success') throw new Error('Загрузка модели прервалась.');
+    return true;
+  }
+
+  async remove(model) {
+    await this.req('/api/delete', { method: 'DELETE', body: JSON.stringify({ model }) });
+    return true;
+  }
+
+  async chat(model, messages, { signal, timeout = 120000 } = {}) {
+    const body = { model, messages, stream: false, think: false, keep_alive: '30m', options: { temperature: 0.4, num_ctx: 4096 } };
+    const r = await this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal: signal || AbortSignal.timeout(timeout) });
+    const j = await r.json();
+    return String((j.message && j.message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  }
+}
+
+// Скачать установщик Ollama и запустить его (права администратора не нужны). onProgress(percent)
+async function downloadInstaller(onProgress = () => {}, { fetchImpl = globalThis.fetch, dir = os.tmpdir(), url = INSTALLER_URL, signal } = {}) {
+  const r = await fetchImpl(url, { signal, redirect: 'follow' });
+  if (!r.ok) throw new Error(`Не удалось скачать установщик Ollama (${r.status}).`);
+  const total = Number(r.headers.get('content-length')) || 0;
+  const file = path.join(dir, 'OllamaSetup.exe');
+  const out = fs.createWriteStream(file);
+  let done = 0, lastPct = -1;
+  try {
+    for await (const chunk of r.body) {
+      done += chunk.length;
+      if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+      const pct = total ? Math.floor(done * 100 / total) : null;
+      if (pct !== lastPct) { lastPct = pct; onProgress(pct, done / 1e6); }
+    }
+  } finally {
+    await new Promise((res) => out.end(res));
+  }
+  if (done < 1e6) throw new Error('Установщик Ollama скачался не полностью.');
+  return file;
+}
+
+function runInstaller(file) {
+  const child = cp.spawn(file, [], { detached: true, stdio: 'ignore' });
+  child.unref();
+}
+
+// Подсказка для локальной модели: отвечает сама только на то, что не требует действий и свежих данных.
+const PASS = 'CLAUDE';
+function systemPrompt({ gender = 'female', now = new Date() } = {}) {
+  const f = gender === 'female';
+  return [
+    `Ты — голосовой помощник на компьютере пользователя, говоришь по-русски, о себе — в ${f ? 'женском' : 'мужском'} роде.`,
+    `Сейчас ${now.toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
+    'Отвечай коротко: 1–3 предложения, без markdown, без списков и эмодзи — ответ прочитают вслух.',
+    `Если для ответа нужно что-то СДЕЛАТЬ (открыть программу или сайт, отправить или прочитать письмо, напомнить, включить музыку, найти файл,`,
+    `поменять настройку, запустить что-то) или нужны свежие данные (погода, курс, новости, расписание, цены, поиск в интернете), или ты не уверен в ответе —`,
+    `ответь ровно одним словом: ${PASS}. Ничего больше не пиши.`,
+    'Иначе (вопросы на знания, объяснить, посчитать, перевести, придумать текст, поздравление, совет, поболтать) — ответь сам.'
+  ].join('\n');
+}
+// «CLAUDE» целиком (в любом регистре), или заглавными в начале/конце ответа. «Клод Моне…» — обычный ответ.
+const isPass = (answer) => {
+  const t = String(answer || '').trim();
+  const P = '[\\s.,!?:;«»"\'()*`\\-]*'; // знаки вокруг (\W не годится — кириллица для него тоже «не буква»)
+  return !t || new RegExp('^' + P + 'claude' + P + '$', 'i').test(t) || new RegExp('^' + P + 'CLAUDE(?![A-Za-zА-Яа-я])').test(t) || new RegExp('(?<![A-Za-zА-Яа-я])CLAUDE' + P + '$').test(t);
+};
+
+module.exports = { Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };

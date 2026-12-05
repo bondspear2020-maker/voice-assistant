@@ -353,7 +353,7 @@
       <button type="button" role="tab" id="tab-accounts" data-tab="accounts" aria-controls="pane-accounts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg><span class="tl">Аккаунты</span><i class="tdot" id="accDot" hidden title="Есть ошибка"></i></button>
       <div class="tgroup" role="presentation"><span>Система</span></div>
       <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
-      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tl">Аватар</span></button>
+      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1" title="Внешний вид: аватар, фон и украшения чата"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="tl">UI</span></button>
       <button type="button" role="tab" id="tab-cache" data-tab="cache" aria-controls="pane-cache" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="tl">Кэш</span></button>
       <button type="button" role="tab" id="tab-versions" data-tab="versions" aria-controls="pane-versions" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tl">Версии</span></button>
     </nav>
@@ -512,11 +512,14 @@
               <option value="3">Сильно</option>
             </select>
           </div>
-          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие) — то же, что кнопка 🎉 вверху</label>
-          <label class="check"><input type="checkbox" id="tinselOn"> Дождик по краям чата (синие, зелёные и белые блёстки)</label>
-          <label class="check"><input type="checkbox" id="treeOn"> Ёлочка рядом с аватаром (с другой стороны)</label>
           <small id="fxNow" aria-live="polite"></small>
           <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон и конфетти стоят на месте.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Украшения чата</b><span>Включаются и выключаются сразу, выбор запоминается</span></div>
+          <label class="check"><input type="checkbox" id="tinselOn"> Пушистый дождик по контуру чата (синий и зелёный, с блёстками)</label>
+          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие) — то же, что кнопка 🎉 вверху</label>
+          <label class="check"><input type="checkbox" id="treeOn"> Ёлочка рядом с аватаром (с другой стороны)</label>
         </div>
         <div class="group">
           <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
@@ -1044,7 +1047,7 @@ window.api.onMailBlacklistChanged && window.api.onMailBlacklistChanged(async () 
   if ($('settings').classList.contains('open') && document.activeElement !== $('blInput')) renderBlacklist((await window.api.getSettings()).mailBlacklist || []);
 });
 
-// ---------- Вкладка «Аватар» ----------
+// ---------- Вкладка «UI» (аватар, фон и украшения чата) ----------
 const AV_NAMES = { idle: 'По умолчанию', talk: 'Говорю', laugh: 'Смеюсь', sad: 'Грущу', read: 'Читаю', search: 'Ищу', mail: 'Отправил email', curious: 'Интересуюсь' };
 async function fillAvatar(a) {
   $('avOn').checked = a.on !== false; $('avPos').value = a.pos || 'top-right'; $('avSize').value = a.size || 'm';

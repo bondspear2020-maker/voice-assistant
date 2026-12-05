@@ -503,7 +503,7 @@ async function processSuggest({ item }) {
 
 // ---------- YouTube ----------
 // ---------- Обновления с GitHub (см. updater.js и runtime.js) ----------
-const UPDATE_EVERY = 10 * 60 * 1000; // проверка репозитория, пока программа работает
+const UPDATE_EVERY = 2 * 60 * 1000; // проверка репозитория, пока программа работает (простой запрос к GitHub)
 const AFTER_UPDATE = process.argv.includes('--after-update');
 let updaterObj = null;
 const rtInfo = () => global.__vaRuntime || { updated: false, version: getVersion(), baseVersion: getVersion() };
@@ -554,6 +554,18 @@ let applyTimer = null;
 let devObj = null;
 const devReq = () => devObj || (devObj = new DevRequests(path.join(app.getPath('userData'), 'dev-requests.json')));
 const devChanged = () => send('dev:changed', devReq().list());
+// Ключевое слово — «доработка» в начале фразы: «Доработка, сделай …», «доработка: добавь …».
+const DEV_RE = /^\s*доработка[\s,:.\-—!]+([\s\S]{3,})$/i;
+async function sendDevRequest(text) {
+  const cfg = mailConfig();
+  if (!cfg.email || !cfg.password) throw new Error('нужна почта Gmail — Настройки → Аккаунты → Gmail.');
+  const t = String(text).trim().replace(/^[а-яё]/, (c) => c.toUpperCase());
+  const m = devReq().compose(t, getVersion());
+  await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text });
+  devReq().add(m.id, t, getVersion());
+  devChanged();
+  return m.id;
+}
 // Статусы задач из репозитория: отказ, вопрос или неудачу — говорим; «готово» — расскажет само обновление.
 async function devStatuses() {
   const repo = updater().repo, branch = updater().branch;
@@ -1116,6 +1128,25 @@ async function runRequest(text, source, heard) {
   send('agent:event', { type: 'user', text, source, heard });
   let answer = '';
   const gender = getGender();
+
+  // 0. «Доработка …» — задача разработчику: уходит сразу, без Claude и без вопросов.
+  const dev = !untrusted && text.match(DEV_RE);
+  if (dev) {
+    try {
+      const id = await sendDevRequest(dev[1]);
+      const reply = `${gender === 'female' ? 'Приняла' : 'Принял'} доработку и ${gender === 'female' ? 'отправила' : 'отправил'} разработчику. Новая версия придёт сама.`;
+      send('agent:event', { type: 'text', text: reply + ` (задача ${id})` });
+      send('agent:event', { type: 'done', cost: 0 });
+      speak(reply).catch(() => {});
+    } catch (e) {
+      send('agent:event', { type: 'error', message: 'Доработка не отправлена: ' + e.message });
+      speak('Доработку отправить не получилось. ' + e.message).catch(() => {});
+    }
+    agentBusy = false;
+    updateTray();
+    setTimeout(processMailQueue, 300);
+    return;
+  }
 
   // 1. Сначала ищем команду в локальном кэше.
   if (!untrusted && cacheEnabled()) {

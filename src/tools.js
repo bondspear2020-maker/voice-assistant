@@ -597,27 +597,6 @@ const tools = [
     }
   },
   {
-    name: 'dev_request',
-    description:
-      'Отправить задачу на доработку САМОЙ ПРОГРАММЫ (голосового помощника) разработчику — Claude. Только когда пользователь явно начинает с ключевой фразы: ' +
-      '«доработка: …», «доработай программу: …», «передай разработчику: …». text — задача своими словами пользователя, подробно и понятно, без ключевой фразы; ' +
-      'не додумывай, если неясно — сначала уточни. Задача уходит письмом, Claude забирает её в течение часа, дорабатывает, выпускает новую версию — программа обновится сама и расскажет, что нового. ' +
-      'Не для обычных просьб («открой», «напомни») — только изменения в самой программе.',
-    input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-    confirm: true,
-    confirmText: (i = {}) => `Отправить задачу на доработку программы?\n\n${i.text || ''}`,
-    run: async (i = {}, ctx = {}) => {
-      if (!ctx.devRequests) throw new Error('Доработки сейчас недоступны.');
-      const cfg = ctx.mailConfig ? ctx.mailConfig() : {};
-      if (!cfg.email || !cfg.password) throw new Error('Для доработок нужна почта Gmail: Настройки → Аккаунты → Gmail.');
-      const m = ctx.devRequests.compose(i.text, ctx.appVersion ? ctx.appVersion() : '');
-      await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text });
-      ctx.devRequests.add(m.id, i.text, ctx.appVersion ? ctx.appVersion() : '');
-      if (ctx.devChanged) ctx.devChanged();
-      return `Задача ${m.id} отправлена разработчику. Обычно её берут в работу в течение часа; когда будет готово, программа обновится сама и расскажет, что нового. Скажи об этом одной короткой фразой.`;
-    }
-  },
-  {
     name: 'what_to_watch',
     safeWhenUntrusted: true,
     taints: true,

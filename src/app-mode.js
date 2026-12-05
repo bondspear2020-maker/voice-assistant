@@ -66,7 +66,7 @@ const recentYt = [];
 const AV_DEFAULT = { on: true, pack: 'default', pos: 'top-right', size: 'm' };
 const avConfig = () => ({ ...AV_DEFAULT, ...(loadSettings().avatar || {}) });
 let avPacksObj = null;
-const avPacks = () => avPacksObj || (avPacksObj = new AvatarPacks(runtime.resolve(global.__vaRuntime, 'avatars'), path.join(app.getPath('userData'), 'avatars')));
+const avPacks = () => avPacksObj || (avPacksObj = new AvatarPacks([runtime.resolve(global.__vaRuntime, 'avatars'), path.join(__dirname, 'avatar-packs')], path.join(app.getPath('userData'), 'avatars')));
 // Сменить скинпак (голосом, кликом по аватару): id или 'next' — следующий по кругу. Сохраняем и сразу применяем в окне.
 function setAvatarPack(want) {
   const packs = avPacks().list();
@@ -501,7 +501,8 @@ async function processSuggest({ item }) {
 
 // ---------- YouTube ----------
 // ---------- Обновления с GitHub (см. updater.js и runtime.js) ----------
-const UPDATE_EVERY = 6 * 3600 * 1000;
+const UPDATE_EVERY = 10 * 60 * 1000; // проверка репозитория, пока программа работает
+const AFTER_UPDATE = process.argv.includes('--after-update');
 let updaterObj = null;
 const rtInfo = () => global.__vaRuntime || { updated: false, version: getVersion(), baseVersion: getVersion() };
 const updater = () => updaterObj || (updaterObj = new Updater({ repo: require('../package.json').updateRepo, branch: require('../package.json').updateBranch || 'release', userData: app.getPath('userData'), rt: rtInfo() }));
@@ -511,7 +512,32 @@ function updateInfo() {
   const rt = rtInfo();
   return { current: getVersion(), base: rt.baseVersion || getVersion(), updated: !!rt.updated, repo: updater().repo || '', auto: autoUpdate(), last: updater().last && { ...updater().last, manifest: undefined } };
 }
-function restartApp() { quitting = true; app.relaunch(); app.quit(); }
+function restartApp({ hidden = false } = {}) {
+  quitting = true;
+  const args = process.argv.slice(1).filter((a) => a !== '--after-update' && a !== '--hidden');
+  args.push('--after-update'); if (hidden) args.push('--hidden');
+  app.relaunch({ args });
+  app.quit();
+}
+// Можно ли перезапуститься незаметно: никто не говорит с помощником и окно не на виду (или человек отошёл).
+function idleForUpdate() {
+  if (agentBusy || micState !== 'idle' || mailBusy) return false;
+  const away = powerMonitor.getSystemIdleTime() >= 120;
+  return !win || !win.isVisible() || win.isMinimized() || away;
+}
+let applyTimer = null;
+// Скачанное обновление ставим «на лету»: ждём простоя (проверяем раз в минуту) и перезапускаемся в том же виде — окно скрыто, если было скрыто.
+function applyWhenIdle() {
+  if (applyTimer) return;
+  const tryNow = () => {
+    if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; return; }
+    if (!autoUpdate() || !idleForUpdate()) return;
+    clearInterval(applyTimer); applyTimer = null;
+    restartApp({ hidden: !win || !win.isVisible() || win.isMinimized() });
+  };
+  applyTimer = setInterval(tryNow, 60 * 1000);
+  tryNow();
+}
 // Защита от вечного перезапуска: при запуске перезапускаемся ради обновления не чаще раза в 3 минуты.
 function mayRestartForUpdate() {
   const s = loadSettings();
@@ -551,12 +577,15 @@ async function startupUpdate() {
   sendUpdate();
   return false;
 }
-// Пока программа работает (обычно днями в трее) — проверяем раз в 6 часов и готовим обновление к следующему запуску.
+// Пока программа работает (обычно днями в трее) — проверяем раз в 10 минут; новую версию скачиваем и ставим, как только программа простаивает.
 async function backgroundUpdate() {
   if (!autoUpdate() || !updater().repo) return;
   const before = updater().last && updater().last.status;
   const r = await updateNow();
-  if (r.status === 'ready' && before !== 'ready') send('agent:event', { type: 'info', text: `Скачана новая версия ${r.latest}. Применится при следующем запуске — или Настройки (⚙) → «Версии» → «Перезапустить».` });
+  if (r.status === 'ready') {
+    if (before !== 'ready') send('agent:event', { type: 'info', text: `Скачана новая версия ${r.latest}. Поставлю её, когда вы не будете со мной разговаривать (или сейчас: Настройки → «Версии» → «Перезапустить»).` });
+    applyWhenIdle();
+  }
   if (r.status === 'incompatible' && before !== 'incompatible') send('agent:event', { type: 'info', text: `Вышла версия ${r.latest}, её нужно поставить полным установщиком — Настройки (⚙) → «Версии».` });
 }
 
@@ -1378,7 +1407,7 @@ function registerIpc() {
   ipcMain.handle('update:info', () => updateInfo());
   ipcMain.handle('update:check', async () => { await updateNow({ install: false }); return updateInfo(); });
   ipcMain.handle('update:install', async () => { await updateNow({ install: true }); return updateInfo(); });
-  ipcMain.handle('update:restart', () => { restartApp(); return true; });
+  ipcMain.handle('update:restart', () => { restartApp({ hidden: false }); return true; });
   ipcMain.handle('update:setAuto', (_e, on) => { const s = loadSettings(); s.autoUpdate = !!on; saveSettings(s); return updateInfo(); });
   ipcMain.handle('app:changelog', () => ({ version: app.getVersion(), log: require('./changelog') }));
   ipcMain.handle('avatar:packs', () => avPacks().list());
@@ -1643,11 +1672,11 @@ function greetingText(d = new Date(), gender = getGender()) {
 }
 
 // При запуске — только приветствие, и оно первое в чате: ничего не ждём (погоду, почту, ютуб и твич не проверяем).
-function greet() {
+function greet({ silent = false } = {}) {
   const text = greetingText();
   send('agent:event', { type: 'text', text });
   send('agent:event', { type: 'done' });
-  speak(text).catch(() => {});
+  if (!silent) speak(text).catch(() => {});
 }
 
 function createTray() {
@@ -1676,13 +1705,14 @@ function init() {
   createTray();
   // При запуске (в том числе с Windows) сразу открываем основное окно и здороваемся.
   win.once('ready-to-show', () => {
-    showWindow();
+    const quiet = AFTER_UPDATE; // перезапуск ради обновления: без голоса, окно — как было
+    if (!(quiet && process.argv.includes('--hidden'))) showWindow();
     setTimeout(async () => {
-      if (await startupUpdate()) return; // ставится новая версия — сейчас перезапустимся
+      if (!quiet && await startupUpdate()) return; // ставится новая версия — сейчас перезапустимся
       // Скачанная версия запустилась — больше её не откатываем.
       if (rtInfo().updated) setTimeout(() => runtime.confirm(app.getPath('userData'), rtInfo().version), 15000);
       setInterval(() => backgroundUpdate().catch(() => {}), UPDATE_EVERY);
-      if (getSecret('apiKey')) greet(); // приветствие — первым сообщением
+      if (getSecret('apiKey')) greet({ silent: quiet }); // приветствие — первым сообщением
       // После обновления — одна строка в чате (уже после приветствия), где смотреть, что нового.
       const s = loadSettings();
       if (s.lastSeenVersion !== app.getVersion()) {

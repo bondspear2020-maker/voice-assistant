@@ -1,5 +1,5 @@
 // Скинпаки аватара.
-// Встроенный — папка <app>/avatars/default. Остальные — ZIP-файлы в папке пользователя (<userData>/avatars: не трогается при обновлении).
+// Встроенные — папки <app>/avatars/default и src/avatar-packs/* (эти приходят с обновлениями программы). Остальные — ZIP-файлы в папке пользователя (<userData>/avatars: не трогается при обновлении).
 // Внутри ZIP — GIF «<состояние>_<1..4>.gif» (можно в одной вложенной папке) и необязательный pack.json. Ничего не распаковывается на диск.
 const fs = require('fs');
 const path = require('path');
@@ -100,12 +100,16 @@ function scanZips(root) {
 
 class AvatarPacks {
   constructor(builtinRoot, userRoot) {
-    this.builtinRoot = builtinRoot;
+    this.builtinRoots = Array.isArray(builtinRoot) ? builtinRoot : [builtinRoot];
     this.userRoot = userRoot;
     try { fs.mkdirSync(userRoot, { recursive: true }); } catch (_) {}
   }
 
-  _all() { return [...scanBuiltin(this.builtinRoot), ...scanZips(this.userRoot)]; }
+  _all() {
+    const seen = new Set();
+    const builtin = this.builtinRoots.flatMap((r) => scanBuiltin(r)).filter((p) => !seen.has(p.id) && seen.add(p.id));
+    return [...builtin, ...scanZips(this.userRoot)];
+  }
 
   list() {
     return this._all()

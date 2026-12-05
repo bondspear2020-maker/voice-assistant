@@ -36,6 +36,7 @@ const watchLib = require('./watch');
 const runtime = require('./runtime');
 const { Updater } = require('./updater');
 const { DevRequests, STATUS_TEXT, fireRoutine, ROUTINE_URL, ROUTINE_TOKEN } = require('./devrequests');
+const { IntentHandler } = require('./intents');
 const { CommandCache } = require('./command-cache');
 const tools = require('./tools');
 
@@ -1129,6 +1130,23 @@ async function speak(text, { cache = true } = {}) {
   return false;
 }
 
+// ---------- Локальный обработчик команд (src/intents.js) ----------
+const localIntentsEnabled = () => loadSettings().localIntents !== false;
+let intentH = null;
+const intentHandler = () => intentH || (intentH = new IntentHandler({
+  contacts: loadContacts,
+  mailReady: mailConfigured,
+  gender: getGender,
+  findContact: async (variants) => {
+    for (const v of variants) {
+      const r = await mail.findContact(mailConfig(), v);
+      if (r.length) return r;
+    }
+    return [];
+  },
+  sendEmail: (m) => mail.sendEmail(mailConfig(), m)
+}));
+
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
@@ -1188,6 +1206,23 @@ async function runRequest(text, source, heard) {
     updateTray();
     setTimeout(processMailQueue, 300);
     return;
+  }
+
+  // 0.5. Локальный обработчик команд (без Claude): «отправь письмо маме …» и его уточняющие вопросы.
+  //      Если он узнал команду — Claude её не получает.
+  if (!untrusted && localIntentsEnabled()) {
+    let r = null;
+    try { r = await intentHandler().handle(text); } catch (e) { r = { reply: 'Ошибка обработчика: ' + e.message, done: true, error: true }; }
+    if (r) {
+      if (r.error) send('agent:event', { type: 'error', message: r.reply });
+      else send('agent:event', { type: 'text', text: r.reply });
+      send('agent:event', { type: 'done', cost: 0, local: true });
+      speak(r.reply, { cache: !r.sent }).catch(() => {});
+      agentBusy = false;
+      updateTray();
+      setTimeout(processMailQueue, 300);
+      return;
+    }
   }
 
   // 1. Сначала ищем команду в локальном кэше.
@@ -1421,6 +1456,7 @@ function registerIpc() {
       ...tg.status()
     },
     commandCache: cacheEnabled(),
+    localIntents: localIntentsEnabled(),
     ttsCache: ttsCacheEnabled(),
     ytWatch: ytWatchEnabled(),
     twWatch: twWatchEnabled(),
@@ -1436,7 +1472,7 @@ function registerIpc() {
     version: getVersion(),
     encrypted: safeStorage.isEncryptionAvailable()
   }));
-  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
+  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, localIntents: localIn, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
     if (apiKey) setSecret('apiKey', apiKey.trim());
     if (elevenKey) setSecret('elevenKey', elevenKey.trim());
     if (mailPassword) setSecret('mailPassword', mailPassword.replace(/\s+/g, ''));
@@ -1461,6 +1497,7 @@ function registerIpc() {
     if (mailNotify === 'summary' || mailNotify === 'headers') s.mailNotify = mailNotify;
     if (typeof mailPrimaryOnly === 'boolean') s.mailPrimaryOnly = mailPrimaryOnly;
     if (typeof cmdCacheOn === 'boolean') s.commandCache = cmdCacheOn;
+    if (typeof localIn === 'boolean') { s.localIntents = localIn; if (!localIn && intentH) intentH.reset(); }
     if (typeof ttsCacheOn === 'boolean') s.ttsCache = ttsCacheOn;
     const ytWas = s.ytWatch !== false;
     const twWas = s.twWatch !== false;

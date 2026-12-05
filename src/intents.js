@@ -1,0 +1,281 @@
+'use strict';
+// Локальный обработчик команд — без Claude и без оплаты.
+// Дерево решений по основам слов: слово-действие («отправ-») → объект («письм-») → команда «отправить письмо».
+// Потом заполняются слоты (получатель, текст), недостающее переспрашивается, перед отправкой — подтверждение.
+// Если команда распознана, Claude её больше не видит.
+
+const DICT = require('./intents.json');
+
+// ---------- Слова ----------
+function words(text) {
+  return String(text || '').toLowerCase().replace(/ё/g, 'е')
+    .replace(/[^a-zа-я0-9@._+\-\s]/g, ' ').replace(/[.\-]+(\s|$)/g, ' ')
+    .split(/\s+/).filter(Boolean);
+}
+const EMAIL_RE = /^[a-z0-9._+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)+$/;
+
+// Слово подходит к основе, если начинается с неё и не попало в исключения.
+const hasStem = (w, stems, except = []) =>
+  stems.some((s) => w.startsWith(s)) && !except.some((e) => w === e || (e.length > 4 && w.startsWith(e)));
+
+// Лёгкий стеммер для имён: Татьяне/Татьяну/Татьяной → татьян, маме → мам, Игорю → игор.
+const ENDINGS = ['ами', 'ями', 'ого', 'его', 'ому', 'ему', 'ой', 'ей', 'ою', 'ею', 'ом', 'ем', 'ам', 'ям', 'ах', 'ях', 'ов', 'ев', 'ий', 'ый',
+  'а', 'я', 'у', 'ю', 'е', 'и', 'ы', 'о', 'ь', 'й'];
+function nameStem(w) {
+  w = String(w || '').toLowerCase().replace(/ё/g, 'е');
+  if (!/[а-я]/.test(w)) return w;
+  for (const e of ENDINGS) if (w.length - e.length >= 3 && w.endsWith(e)) return w.slice(0, -e.length);
+  return w;
+}
+// Совпадение двух форм имени (с учётом беглой гласной: Павел → Павлу).
+function sameName(a, b) {
+  const lo = (w) => String(w || '').toLowerCase().replace(/ё/g, 'е');
+  const A = [lo(a), nameStem(a)], B = [lo(b), nameStem(b)];
+  for (const x of A) for (const y of B) {
+    if (x === y) return true;
+    let p = 0;
+    while (p < x.length && p < y.length && x[p] === y[p]) p++;
+    if (p >= 3 && p >= Math.min(x.length, y.length) - 1 && Math.abs(x.length - y.length) <= 1) return true;
+  }
+  return false;
+}
+
+// Возможные именительные формы для поиска в Gmail (поиск там по целым словам): Татьяне → татьяна, татьян…
+function nameVariants(w) {
+  w = String(w || '').toLowerCase().replace(/ё/g, 'е');
+  const st = nameStem(w);
+  if (!/[а-я]/.test(w)) return [w];
+  const v = w.endsWith('ю') ? [st + 'ь', st + 'я', st] : w.endsWith('у') ? [st, st + 'а'] : [st + 'а', st + 'я', st];
+  return [...new Set(v)].slice(0, 3);
+}
+
+// ---------- Разбор фразы ----------
+// Слова с номером исходного токена — чтобы текст письма взять из фразы как есть (с регистром и знаками).
+function tokens(text) {
+  const raw = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const out = [];
+  raw.forEach((t, i) => words(t).forEach((w) => out.push({ w, i })));
+  return { raw, out };
+}
+const tailFrom = (raw, i) => raw.slice(i).join(' ').replace(/^[,:;—\-]+\s*/, '').trim();
+
+// → null или { intent, recipient: ['маме'], email, text, free }
+// free — слова после получателя без маркера («отправь письмо маме я задержусь»): кто из них имя, а что текст,
+// решает обработчик по алиасам (splitFree).
+function parse(text, dict = DICT) {
+  const { raw, out } = tokens(text);
+  const ws = out.map((t) => t.w);
+  for (const it of dict.intents) {
+    const a = ws.findIndex((w) => hasStem(w, it.action.stems, it.action.except));
+    if (a < 0) continue;
+    const o = ws.findIndex((w, i) => i !== a && hasStem(w, it.object.stems, it.object.except));
+    if (o < 0) continue;
+    if ((it.block || []).some((b) => ws.some((w) => w === b || (b.length >= 5 && w.startsWith(b))))) continue;
+    // Текст письма — после слова-маркера («что», «текст»…), стоящего после действия и объекта.
+    let m = -1;
+    for (let i = Math.max(a, o) + 1; i < ws.length; i++) if (it.textMarkers.includes(ws[i])) { m = i; break; }
+    const end = m < 0 ? ws.length : m;
+    const recipient = [];
+    let email = '';
+    for (let i = Math.min(a, o); i < end; i++) {
+      const w = ws[i];
+      if (i === a || i === o) continue;
+      if (EMAIL_RE.test(w)) { email = w; continue; }
+      if (it.skip.includes(w) || hasStem(w, it.object.stems, it.object.except)) continue;
+      recipient.push({ w, i: out[i].i });
+    }
+    const body = m >= 0 && m + 1 < out.length ? tailFrom(raw, out[m + 1].i) : '';
+    return {
+      intent: it.id,
+      recipient: recipient.map((r) => r.w),
+      email,
+      text: body,
+      // для разбора без маркера: исходные токены каждого слова получателя
+      cut: m < 0 ? recipient.map((r) => r.i) : null,
+      raw
+    };
+  }
+  return null;
+}
+// Без маркера: первые k слов — получатель, остальное — текст письма. Если email указан прямо — все слова текст.
+function splitFree(p, k) {
+  if (!p.cut || p.recipient.length <= k) return { recipient: p.recipient, text: p.text };
+  return { recipient: p.recipient.slice(0, k), text: tailFrom(p.raw, p.cut[k]) };
+}
+
+// ---------- Получатель ----------
+// contacts: [{ name: 'Мама, Татьяна', email }] — имя может содержать несколько алиасов через запятую.
+function matchContacts(recipient, contacts, strict = false) {
+  if (!recipient.length) return [];
+  const scored = [];
+  for (const c of contacts || []) {
+    const aliases = String(c.name || '').split(/[,;]/).map((s) => words(s)).filter((a) => a.length);
+    let best = 0;
+    for (const al of aliases) {
+      const hit = recipient.filter((r) => al.some((w) => sameName(w, r))).length;
+      if (hit === recipient.length && hit === al.length) best = Math.max(best, 3); // полностью
+      else if (hit === recipient.length) best = Math.max(best, 2);                // «Татьяне» → «Татьяна Иванова»
+      else if (hit) best = Math.max(best, 1);
+    }
+    const local = String(c.email || '').toLowerCase().split('@')[0];
+    if (!best && recipient.some((r) => r.length >= 3 && local.includes(r))) best = 1;
+    if (strict && best < 2) best = 0;
+    if (best) scored.push({ ...c, score: best });
+  }
+  const top = Math.max(0, ...scored.map((s) => s.score));
+  return scored.filter((s) => s.score === top).map(({ score, ...c }) => c);
+}
+
+// Дательный → именительный для ответа голосом не делаем: называем так, как записано в алиасах.
+const displayName = (c) => String(c.name || c.email).split(/[,;]/)[0].trim() || c.email;
+
+const answerIs = (text, list) => {
+  const ws = words(text), joined = ws.join(' ');
+  return list.some((y) => (y.includes(' ') ? joined.startsWith(y) : ws[0] === y));
+};
+const isNo = (t) => answerIs(t, DICT.no);
+const isYes = (t) => !isNo(t) && words(t).some((w) => DICT.yes.includes(w));
+
+const ORD = ['перв', 'втор', 'трет', 'четв', 'пят'];
+function pickCandidate(text, list) {
+  const ws = words(text);
+  const ord = ws.map((w) => ORD.findIndex((o) => w.startsWith(o))).find((i) => i >= 0);
+  if (ord != null && ord >= 0 && list[ord]) return list[ord];
+  const byMail = list.filter((c) => ws.some((w) => w.length >= 3 && c.email.toLowerCase().includes(w)));
+  if (byMail.length === 1) return byMail[0];
+  const byName = matchContacts(ws.filter((w) => !DICT.yes.includes(w)), list);
+  return byName.length === 1 ? byName[0] : null;
+}
+
+function subjectOf(body) {
+  const w = String(body).replace(/\s+/g, ' ').trim().split(' ');
+  let s = w.slice(0, 6).join(' ').replace(/[.,;:!?]+$/, '');
+  if (w.length > 6) s += '…';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+const cap = (s) => { s = String(s).trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+// ---------- Диалог ----------
+// deps: { contacts(), findContact(name) → [{name,email}], sendEmail({to,subject,text}), mailReady(), gender() }
+// handle(text) → null (не наше — пусть решает Claude) или { reply, done, sent? }
+class IntentHandler {
+  constructor(deps, { ttl = 90000, now = () => Date.now() } = {}) {
+    this.deps = deps; this.ttl = ttl; this.now = now; this.state = null;
+  }
+  get pending() { return !!this.state && this.now() < this.state.until; }
+  reset() { this.state = null; }
+
+  f(m, w) { return this.deps.gender && this.deps.gender() === 'female' ? w : m; }
+
+  async handle(text) {
+    if (this.state && !this.pending) this.state = null;
+    if (this.state) return this.continue(text);
+    const p = parse(text);
+    if (!p) return null;
+    if (p.intent === 'send_email') return this.startEmail(p);
+    return null;
+  }
+
+  async startEmail(p) {
+    if (this.deps.mailReady && !this.deps.mailReady()) {
+      return { reply: 'Почта не настроена. Укажите адрес и пароль приложения в настройках, раздел «Почта».', done: true };
+    }
+    this.state = { step: '', to: null, candidates: [], text: p.text, tries: 0, until: this.now() + this.ttl };
+    if (p.email) {
+      this.state.to = { name: p.email, email: p.email };
+      if (!p.text && p.cut && p.cut.length) this.state.text = splitFree(p, 0).text;
+    } else if (p.recipient.length) {
+      // Сколько первых слов — имя: самый длинный префикс, полностью совпавший с алиасом (до 3 слов), иначе 1.
+      let k = 1;
+      if (p.cut) {
+        for (let n = Math.min(3, p.recipient.length); n >= 1; n--) {
+          if (matchContacts(p.recipient.slice(0, n), this.deps.contacts(), true).length) { k = n; break; }
+        }
+      }
+      const sp = splitFree(p, k);
+      if (sp.text) this.state.text = sp.text;
+      const r = await this.resolve(sp.recipient);
+      if (r) return r;
+    }
+    return this.next();
+  }
+
+  // Ищем получателя: алиасы, потом переписка в Gmail.
+  async resolve(recipient) {
+    let found = matchContacts(recipient, this.deps.contacts());
+    if (!found.length && this.deps.findContact) {
+      try {
+        found = (await this.deps.findContact(nameVariants(recipient[0]))) || [];
+        if (found.length > 1 && found[0].count >= 3 * (found[1].count || 1)) found = [found[0]];
+      } catch (e) { found = []; }
+    }
+    if (!found.length) {
+      this.state = null;
+      return { reply: `Не ${this.f('нашёл', 'нашла')} адрес для «${recipient.join(' ')}». Добавьте алиас в настройках («Почта» → «Алиасы») или назовите иначе.`, done: true };
+    }
+    if (found.length > 1) {
+      this.state.step = 'pick';
+      this.state.candidates = found.slice(0, 4);
+      return { reply: 'Кому именно: ' + this.state.candidates.map((c, i) => `${i + 1}) ${displayName(c)} (${c.email})`).join(', ') + '?' };
+    }
+    this.state.to = found[0];
+    return null;
+  }
+
+  next() {
+    const s = this.state;
+    s.until = this.now() + this.ttl;
+    if (!s.to) { s.step = 'to'; return { reply: 'Кому отправить письмо?' }; }
+    if (!s.text) { s.step = 'text'; return { reply: `Что написать — ${displayName(s.to)}?` }; }
+    s.step = 'confirm';
+    return { reply: `Отправить письмо — ${displayName(s.to)} (${s.to.email}): «${cap(s.text)}»? Да или нет?` };
+  }
+
+  async continue(text) {
+    const s = this.state;
+    if (isNo(text) && s.step !== 'text') { this.state = null; return { reply: 'Хорошо, не отправляю.', done: true }; }
+    if (/^(отмена|отмени|стоп)$/.test(words(text).join(' '))) { this.state = null; return { reply: 'Хорошо, отменено.', done: true }; }
+    if (s.step === 'to') {
+      const ws = words(text).filter((w) => !DICT.intents[0].skip.includes(w));
+      const mail = ws.find((w) => EMAIL_RE.test(w));
+      if (mail) s.to = { name: mail, email: mail };
+      else {
+        const r = await this.resolve(ws.slice(0, 3));
+        if (r) return r;
+      }
+      return this.next();
+    }
+    if (s.step === 'pick') {
+      const c = pickCandidate(text, s.candidates);
+      if (!c) {
+        if (++s.tries >= 2) { this.state = null; return { reply: 'Не поняла, кому. Письмо не отправлено.'.replace('поняла', this.f('понял', 'поняла')), done: true }; }
+        return { reply: 'Скажите номер: первый, второй… или «отмена».' };
+      }
+      s.to = c; s.tries = 0;
+      return this.next();
+    }
+    if (s.step === 'text') {
+      if (/^(отмена|отмени|стоп|не надо)$/.test(words(text).join(' '))) { this.state = null; return { reply: 'Хорошо, не отправляю.', done: true }; }
+      s.text = String(text).trim();
+      return this.next();
+    }
+    if (s.step === 'confirm') {
+      if (isYes(text)) {
+        this.state = null;
+        const body = cap(s.text);
+        try {
+          await this.deps.sendEmail({ to: s.to.email, subject: subjectOf(body), text: body });
+        } catch (e) {
+          return { reply: 'Письмо не отправлено: ' + e.message, done: true, error: true };
+        }
+        return { reply: `${this.f('Отправил', 'Отправила')} письмо — ${displayName(s.to)}.`, done: true, sent: { to: s.to.email, text: body } };
+      }
+      if (++s.tries >= 2) { this.state = null; return { reply: 'Не услышала ответа. Письмо не отправлено.'.replace('услышала', this.f('услышал', 'услышала')), done: true }; }
+      return { reply: 'Отправить? Скажите «да» или «нет».' };
+    }
+    this.state = null;
+    return null;
+  }
+}
+
+module.exports = { parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };

@@ -11,19 +11,7 @@
   #app { display:flex; flex-direction:column; height:100%; position:relative; }
   /* живой фон чата по погоде (weather-fx.js) — под всем, клики проходят насквозь */
   #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
-  /* конфетти и блёстки (confetti-fx.js) — над погодным фоном, под сообщениями */
-  #confetti { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
-  #app > :not(#fx):not(#confetti):not(#tinsel):not(#settings) { position:relative; z-index:1; }
-  /* дождик-мишура по контуру чата (decor-fx.js) — поверх ленты сообщений, клики проходят насквозь */
-  #log.tinsel { padding:38px 28px 28px; }
-  #tinsel { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; z-index:2; }
-  /* ёлочка — в полосе аватара, с другой стороны от него */
-  #tree { display:none; height:var(--av, 96px); width:calc(var(--av, 96px) * 0.72); flex:none; pointer-events:none; }
-  #avatarBar.tree #tree { display:block; margin-left:auto; }
-  #avatarBar.tree.right #tree { margin-left:0; margin-right:auto; }
-  #avatarBar.tree.center #tree { position:absolute; left:14px; top:6px; margin:0; }
-  #avatarBar.tree.center.bottom #tree { top:2px; }
-  #avatarBar:not(.on) #avatarImg, #avatarBar:not(.on) #avatarLabel { display:none; }
+  #app > :not(#fx):not(#settings) { position:relative; z-index:1; }
   form#chat { background:linear-gradient(to top, rgba(20,22,26,0.85), rgba(20,22,26,0.55)); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
@@ -48,7 +36,7 @@
   .hint { color:var(--muted); text-align:center; margin:auto; padding:0 20px; }
   /* Аватар: полоса над чатом или над полем ввода */
   #avatarBar { display:none; align-items:center; gap:10px; padding:6px 14px 2px; flex:none; }
-  #avatarBar.on, #avatarBar.tree { display:flex; }
+  #avatarBar.on { display:flex; }
   #avatarBar.center { justify-content:center; }
   #avatarBar.right { flex-direction:row-reverse; }
   #avatarBar.bottom { padding:2px 14px 4px; }
@@ -312,7 +300,6 @@
 <body>
 <div id="app">
   <canvas id="fx" aria-hidden="true"></canvas>
-  <canvas id="confetti" aria-hidden="true"></canvas>
   <header>
     <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
     <span class="btns">
@@ -320,9 +307,8 @@
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
   </header>
-  <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span><canvas id="tree" aria-hidden="true"></canvas></div>
+  <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span></div>
   <div id="log"><div class="hint" id="hint">Напишите или скажите (удерживайте Ctrl+Alt) задачу, например:<br>«открой проводник» или «открой загрузки».</div></div>
-  <canvas id="tinsel" aria-hidden="true"></canvas>
   <div id="status"></div>
   <form id="chat">
     <button type="button" id="btnMic" title="Голосовой ввод (Ctrl+Alt)">🎤</button>
@@ -351,7 +337,7 @@
       <button type="button" role="tab" id="tab-accounts" data-tab="accounts" aria-controls="pane-accounts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg><span class="tl">Аккаунты</span><i class="tdot" id="accDot" hidden title="Есть ошибка"></i></button>
       <div class="tgroup" role="presentation"><span>Система</span></div>
       <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
-      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1" title="Внешний вид: аватар, фон и украшения чата"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="tl">UI</span></button>
+      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tl">Аватар</span></button>
       <button type="button" role="tab" id="tab-cache" data-tab="cache" aria-controls="pane-cache" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="tl">Кэш</span></button>
       <button type="button" role="tab" id="tab-versions" data-tab="versions" aria-controls="pane-versions" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tl">Версии</span></button>
     </nav>
@@ -511,13 +497,7 @@
             </select>
           </div>
           <small id="fxNow" aria-live="polite"></small>
-          <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон и конфетти стоят на месте.</small>
-        </div>
-        <div class="group">
-          <div class="ghead"><b>Украшения чата</b><span>Включаются и выключаются сразу, выбор запоминается</span></div>
-          <label class="check"><input type="checkbox" id="tinselOn"> Пушистый дождик по контуру чата (синий и зелёный, с блёстками)</label>
-          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие)</label>
-          <label class="check"><input type="checkbox" id="treeOn"> Ёлочка рядом с аватаром (с другой стороны)</label>
+          <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон стоит на месте.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
@@ -541,7 +521,7 @@
             <option value="headers">Только сказать, от кого и тема (без Claude, бесплатно)</option>
           </select>
           <label class="check hide"><input type="checkbox" id="mailPrimaryOnly"> Только вкладка «Основные» (без промоакций, соцсетей и рассылок)</label>
-          <div class="ghead" style="margin-top:14px"><b>Алиасы</b><span>Имя → адрес. Кого нет в списке, помощник поищет в переписке</span></div>
+          <div class="ghead" style="margin-top:14px"><b>Алиасы</b><span>Имя → адрес. Несколько имён через запятую: «Мама, Ольга». Кого нет в списке, помощник поищет в переписке</span></div>
           <div id="contactList"></div>
           <div id="contactEmpty">Пока пусто. Пример: «Татьяна» → tanya@gmail.com.</div>
           <div><button type="button" id="btnContactAdd">+ Добавить алиас</button></div>
@@ -788,6 +768,7 @@
       <section class="pane" id="pane-cache" role="tabpanel" aria-labelledby="tab-cache" hidden>
         <div class="group">
           <div class="ghead"><b>Кэш команд</b><span>Повтор простых команд без Claude</span></div>
+          <label class="check"><input type="checkbox" id="localIntents"> Узнавать команды без Claude (бесплатно): «отправь письмо маме, что я задержусь» — с вопросами и подтверждением</label>
           <label class="check"><input type="checkbox" id="commandCache"> Запоминать простые команды и повторять их без Claude</label>
           <small>Только точное совпадение фразы и только простые действия: открыть/закрыть программу, папку, сайт, громкость. Почта, файлы и фразы вроде «закрой его» всегда идут в Claude.</small>
           <div id="cacheList"></div>
@@ -837,8 +818,6 @@
 </div>
 
 <script src="weather-fx.js"></script>
-<script src="confetti-fx.js"></script>
-<script src="decor-fx.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const log = $('log');
@@ -925,6 +904,7 @@ async function openSettings(tab) {
   $('mailWatch').checked = s.mail.watch;
   $('mailNotify').value = s.mailNotify;
   $('commandCache').checked = s.commandCache;
+  $('localIntents').checked = s.localIntents !== false;
   renderCache();
   $('ttsCacheOn').checked = s.ttsCache;
   renderTtsCache();
@@ -1045,7 +1025,7 @@ window.api.onMailBlacklistChanged && window.api.onMailBlacklistChanged(async () 
   if ($('settings').classList.contains('open') && document.activeElement !== $('blInput')) renderBlacklist((await window.api.getSettings()).mailBlacklist || []);
 });
 
-// ---------- Вкладка «UI» (аватар, фон и украшения чата) ----------
+// ---------- Вкладка «Аватар» ----------
 const AV_NAMES = { idle: 'По умолчанию', talk: 'Говорю', laugh: 'Смеюсь', sad: 'Грущу', read: 'Читаю', search: 'Ищу', mail: 'Отправил email', curious: 'Интересуюсь' };
 async function fillAvatar(a) {
   $('avOn').checked = a.on !== false; $('avPos').value = a.pos || 'top-right'; $('avSize').value = a.size || 'm';
@@ -1449,36 +1429,6 @@ async function fxRefresh() {
 WeatherFx.start($('fx'));
 fxRefresh();
 setInterval(fxRefresh, FX_EVERY);
-// конфетти в чате: включено по умолчанию, выбор запоминается на этом компьютере
-let confettiOn = true;
-try { confettiOn = localStorage.getItem('va.confetti') !== '0'; } catch (_) {}
-ConfettiFx.start($('confetti'));
-function setConfetti(v) {
-  ConfettiFx.set(v);
-  $('confettiOn').checked = v;
-  try { localStorage.setItem('va.confetti', v ? '1' : '0'); } catch (_) {}
-}
-setConfetti(confettiOn);
-$('confettiOn').addEventListener('change', () => setConfetti($('confettiOn').checked));
-// дождик по контуру чата и ёлочка рядом с аватаром: включены по умолчанию, выбор запоминается на этом компьютере
-const decorPref = (k) => { try { return localStorage.getItem(k) !== '0'; } catch (_) { return true; } };
-TinselFx.start($('tinsel'), $('log'));
-TinselFx.set(decorPref('va.tinsel'));
-$('tinselOn').checked = TinselFx.on;
-$('tinselOn').addEventListener('change', () => {
-  TinselFx.set($('tinselOn').checked);
-  try { localStorage.setItem('va.tinsel', $('tinselOn').checked ? '1' : '0'); } catch (_) {}
-});
-$('treeOn').checked = decorPref('va.tree');
-$('avatarBar').classList.toggle('tree', $('treeOn').checked);
-TreeFx.start($('tree'));
-TreeFx.set($('treeOn').checked);
-$('treeOn').addEventListener('change', () => {
-  const v = $('treeOn').checked;
-  $('avatarBar').classList.toggle('tree', v);
-  TreeFx.set(v); TinselFx.relayout();
-  try { localStorage.setItem('va.tree', v ? '1' : '0'); } catch (_) {}
-});
 for (const id of ['fxMode', 'fxStrength']) $(id).addEventListener('change', async () => {
   await window.api.fxSet({ mode: $('fxMode').value, strength: Number($('fxStrength').value) });
   fxRefresh();
@@ -2018,6 +1968,7 @@ $('btnSave').onclick = async () => {
     mailWatch: $('mailWatch').checked, autostart: $('autostart').checked, weather: { on: true, city: $('weatherCity').value },
     mailNotify: $('mailNotify').value, mailPrimaryOnly: $('mailPrimaryOnly').checked, mailBlacklist: readBlacklist(), suggest: readSuggest(), watch: readWatch(), avatar: readAvatar(),
     commandCache: $('commandCache').checked,
+    localIntents: $('localIntents').checked,
     ttsCache: $('ttsCacheOn').checked, ytWatch: $('ytWatch').checked, twWatch: $('twWatch').checked, ytSkipShorts: $('ytSkipShorts').checked, daily, browser: $('browser').value, browserPath: $('browserPath').value.trim()
   });
   await window.api.saveContacts(readContacts());
@@ -2110,7 +2061,7 @@ async function applyAvatar(cfg) {
   const bar = $('avatarBar');
   AV.on = !!(cfg && cfg.on);
   bar.classList.toggle('on', AV.on);
-  if (!AV.on) { if (window.TinselFx) TinselFx.relayout(); return; }
+  if (!AV.on) return;
   const [vert, horiz] = String(cfg.pos || 'top-right').split('-');
   bar.classList.toggle('center', horiz === 'center');
   bar.classList.toggle('right', horiz === 'right');
@@ -2118,7 +2069,6 @@ async function applyAvatar(cfg) {
   const app = $('app');
   if (vert === 'bottom') app.insertBefore(bar, $('status')); else app.insertBefore(bar, $('log'));
   bar.style.setProperty('--av', { s: '64px', m: '96px', l: '132px' }[cfg.size] || '96px');
-  if (window.TinselFx) TinselFx.relayout();
   if (!AV.pack || AV.pack.id !== cfg.pack) AV.pack = await window.api.avatarLoad(cfg.pack);
   AV.state = null; avRest();
 }
@@ -2231,6 +2181,7 @@ window.api.onEvent((ev) => {
     botEl = null;
     setBusy(false);
     if (ev.cached) add('cost', '$0 — выполнено локально, без Claude');
+    else if (ev.local) add('cost', '$0 — обработчик команд, без Claude');
     else if (ev.cost) add('cost', '≈ $' + (ev.cost < 0.01 ? ev.cost.toFixed(4) : ev.cost.toFixed(3)) + (ev.savedToCache ? ' · команда запомнена ⚡' : ''));
   }
 });

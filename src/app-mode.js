@@ -1071,6 +1071,11 @@ function updateTray() {
   tray.setImage(icons[st]);
   tray.setToolTip({ idle: 'Голосовой помощник', rec: 'Слушаю…', busy: 'Обрабатываю…' }[st]);
 }
+// Визуализация исполнения: шаги команды для строки значков в шапке окна.
+// step: stt | chat | dev | local | cache | claude | mail; state: active | done | miss | wait | cancel | fail
+const MAIL_TOOLS = new Set(['send_email', 'list_emails', 'read_email', 'find_contact', 'list_scheduled_emails', 'cancel_scheduled_email']);
+function pipe(step, state, extra = {}) { send('agent:event', { type: 'pipe', step, state, ...extra }); }
+
 function setMic(state) {
   micState = state;
   send('agent:event', { type: 'mic', state });
@@ -1183,6 +1188,7 @@ async function runRequest(text, source, heard) {
   stopSpeaking();
   updateTray();
   send('agent:event', { type: 'user', text, source, heard });
+  if (source !== 'voice') pipe('chat', 'done', { start: true, source, note: text });
   let answer = '';
   const gender = getGender();
 
@@ -1197,8 +1203,10 @@ async function runRequest(text, source, heard) {
         : `${f ? 'Приняла' : 'Принял'} доработку и ${f ? 'отправила' : 'отправил'} разработчику письмом. Новая версия придёт сама.`;
       send('agent:event', { type: 'text', text: reply + ` (задача ${r.id})` + (r.note ? '\n' + r.note : '') });
       send('agent:event', { type: 'done', cost: 0 });
+      pipe('dev', 'done', { note: r.how === 'routine' ? 'запущен Claude Code' : 'письмом' });
       speak(reply).catch(() => {});
     } catch (e) {
+      pipe('dev', 'fail', { note: e.message });
       send('agent:event', { type: 'error', message: 'Доработка не отправлена: ' + e.message });
       speak('Доработку отправить не получилось. ' + e.message).catch(() => {});
     }
@@ -1212,8 +1220,12 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   if (!untrusted && localIntentsEnabled()) {
     let r = null;
+    pipe('local', 'active');
     try { r = await intentHandler().handle(text); } catch (e) { r = { reply: 'Ошибка обработчика: ' + e.message, done: true, error: true }; }
+    if (!r) pipe('local', 'miss', { note: 'команда не распознана — передаю Claude' });
     if (r) {
+      pipe('local', 'done', { note: 'отправка письма' });
+      pipe('mail', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
@@ -1233,6 +1245,7 @@ async function runRequest(text, source, heard) {
       try {
         const r = await runFromCache(hit);
         if (!r.fallback) {
+          pipe('cache', r.ok ? 'done' : 'fail', { note: r.ok ? hit.answer : r.error });
           handled = true;
           commandCache().markHit(hit.key);
           const reply = r.ok ? hit.answer : `Не получилось: ${r.error}`;
@@ -1260,14 +1273,20 @@ async function runRequest(text, source, heard) {
   const zp = zoho && zoho.active(); // проект, с которым работаем в этом запросе
   const zPending = new Map();
   const mf = moodFilter((mood) => send('agent:event', { type: 'mood', mood }));
+  pipe('claude', 'active');
   try {
     await agent.run(text, {
       onText: (t) => { const c = mf(t); if (c) { answer += c; send('agent:event', { type: 'text', text: c }); } },
-      onToolStart: (name, input) => { calls.push({ name, input }); send('agent:event', { type: 'tool_start', name, input }); },
+      onToolStart: (name, input) => {
+        calls.push({ name, input });
+        send('agent:event', { type: 'tool_start', name, input });
+        if (MAIL_TOOLS.has(name)) pipe('mail', 'active', { tool: name });
+      },
       onToolEnd: (name, result, isError) => {
         const c = [...calls].reverse().find((x) => x.name === name && x.isError === undefined);
         if (c) c.isError = !!isError;
         send('agent:event', { type: 'tool_end', name, result, isError });
+        if (MAIL_TOOLS.has(name)) pipe('mail', /отклонил/i.test(String(result)) ? 'cancel' : isError ? 'fail' : 'done', { tool: name });
       },
       onMcp: (kind, b) => {
         if (!zp) return;
@@ -1315,14 +1334,17 @@ async function runRequest(text, source, heard) {
     { const rest = mf('', true); if (rest) { answer += rest; send('agent:event', { type: 'text', text: rest }); } }
     const saved = cacheEnabled() && commandCache().remember(text, { calls, answer, gender, untrusted });
     send('agent:event', { type: 'done', cost: runCost, savedToCache: saved });
+    pipe('claude', 'done', { cost: runCost });
     speak(answer); // не ждём: ответ уже на экране, звук догонит
     if (!windowVisible() && answer.trim() && Notification.isSupported()) {
       new Notification({ title: 'Голосовой помощник', body: answer.trim().slice(0, 240) }).show();
     }
   } catch (e) {
     if (e.name === 'AbortError') {
+      pipe('claude', 'cancel');
       send('agent:event', { type: 'done', cancelled: true });
     } else {
+      pipe('claude', 'fail', { note: e.message });
       send('agent:event', { type: 'error', message: e.message });
       if (!windowVisible() && Notification.isSupported()) new Notification({ title: 'Ошибка', body: e.message.slice(0, 240) }).show();
     }
@@ -1372,6 +1394,7 @@ async function startVoice() {
   pendingStop = false;
   activeEngine = engine;
   setMic('starting');
+  pipe('stt', 'active', { engine, start: true });
   try {
     if (engine === 'vosk') await vosk.start();
     else if (engine === 'elevenlabs') {
@@ -1385,6 +1408,7 @@ async function startVoice() {
           activeEngine = null;
           pendingStop = false;
           setMic('idle');
+          pipe('stt', 'fail', { note: e.message });
           inform('Голос: ' + e.message);
         }
       });
@@ -1393,6 +1417,7 @@ async function startVoice() {
     pendingStop = false;
     activeEngine = null;
     setMic('idle');
+    pipe('stt', 'fail', { note: e.message });
     inform('Голос: ' + e.message);
     return;
   }
@@ -1412,13 +1437,15 @@ async function stopVoice() {
         : await wp.stop(getSecret('whispasteToken'));
   } catch (e) {
     setMic('idle');
+    pipe('stt', 'fail', { note: e.message });
     inform('Голос: ' + e.message);
     return;
   } finally {
     activeEngine = null;
   }
   setMic('idle');
-  if (!text) { inform('Не расслышал, попробуйте ещё раз.'); return; }
+  if (!text) { pipe('stt', 'fail', { note: 'не расслышано' }); inform('Не расслышал, попробуйте ещё раз.'); return; }
+  pipe('stt', 'done', { note: text });
   const r = aliases.apply(text, aliases.load(aliasesPath())); // «шторм» -> «phpstorm» и т.п.
   await runRequest(r.text, 'voice', r.changed ? text : undefined);
 }

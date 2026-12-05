@@ -27,6 +27,34 @@
   form#chat { background:linear-gradient(to top, rgba(20,22,26,0.85), rgba(20,22,26,0.55)); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
+  header > .hl { display:flex; align-items:center; gap:0; flex:1; min-width:0; }
+  header > .hl > #ver { flex:none; }
+  /* Визуализация исполнения: шаги каждой команды значками, как строка уведомлений на телефоне */
+  #pipe { display:flex; align-items:center; justify-content:flex-end; flex:1; min-width:0; overflow:hidden; margin:0 10px; height:20px; direction:ltr; mask-image:linear-gradient(to right, transparent 0, #000 24px); -webkit-mask-image:linear-gradient(to right, transparent 0, #000 24px); }
+  #pipe.off { display:none; }
+  #pipe .run { display:flex; align-items:center; flex:none; padding:0 7px; border-left:1px solid var(--line); }
+  #pipe .run:first-child { border-left:0; }
+  #pipe .arr { color:var(--line); font-size:11px; margin:0 1px; }
+  #pipe .pi { position:relative; display:inline-flex; width:18px; height:18px; color:var(--text); flex:none; }
+  #pipe .pi.wide { width:24px; }
+  #pipe .pi svg { width:100%; height:100%; }
+  #pipe .pi.active { color:var(--accent); animation:piBlink 1.6s ease-in-out infinite; }
+  #pipe .pi.active .gear { animation:piSpin 3s linear infinite; transform-box:fill-box; transform-origin:center; }
+  #pipe .pi.active .gear.b { animation-direction:reverse; }
+  #pipe .pi.done { color:#7fc8a9; }
+  #pipe .pi.miss { color:var(--muted); opacity:.55; }
+  #pipe .pi.wait { color:#e6c35c; animation:piBlink 2.4s ease-in-out infinite; }
+  #pipe .pi.cancel { color:var(--muted); opacity:.6; }
+  #pipe .pi.fail { color:var(--rec); }
+  #pipe .pi.miss::after, #pipe .pi.wait::after, #pipe .pi.fail::after, #pipe .pi.cancel::after {
+    position:absolute; right:-3px; bottom:-3px; font:700 9px/11px system-ui, sans-serif; width:11px; height:11px; border-radius:50%; text-align:center; background:var(--bg); }
+  #pipe .pi.miss::after { content:'✕'; color:var(--muted); }
+  #pipe .pi.wait::after { content:'?'; color:#e6c35c; }
+  #pipe .pi.fail::after { content:'!'; color:var(--rec); }
+  #pipe .pi.cancel::after { content:'–'; color:var(--muted); }
+  @keyframes piBlink { 0%, 100% { opacity:1; } 50% { opacity:.25; } }
+  @keyframes piSpin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #pipe .pi.active, #pipe .pi.wait, #pipe .pi.active .gear { animation:none; } }
   header .btns button { margin-left:6px; }
   button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; font:inherit; }
   button:hover { border-color:var(--accent); }
@@ -314,7 +342,7 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <canvas id="confetti" aria-hidden="true"></canvas>
   <header>
-    <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
+    <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="pipe" title="Визуализация исполнения: как прошла каждая команда. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
@@ -518,6 +546,11 @@
           <label class="check"><input type="checkbox" id="tinselOn"> Пушистый дождик по контуру чата (синий и зелёный, с блёстками)</label>
           <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие)</label>
           <label class="check"><input type="checkbox" id="treeOn"> Ёлочка рядом с аватаром (с другой стороны)</label>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Визуализация исполнения</b><span>Значки рядом с версией: как проходит каждая команда</span></div>
+          <label class="check"><input type="checkbox" id="pipeOn"> Показывать шаги команды: 🎤 распознавание речи → ⚙⚙ локальный обработчик → ✉ почта или Claude</label>
+          <small>Текущий шаг медленно мигает, завершённые остаются. Каждая новая команда — новая группа значков справа. Наведите на значок — подсказка, что случилось. Двойной клик по значкам — очистить.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
@@ -2146,7 +2179,69 @@ window.api.onRestoreChat(() => {
     if (j && j.html && Date.now() - j.at < 30 * 60 * 1000) { $('log').innerHTML = j.html; $('log').scrollTop = $('log').scrollHeight; }
   } catch (_) {}
 });
+// ---------- Визуализация исполнения ----------
+// Главный процесс шлёт { type:'pipe', step, state }: каждый шаг команды — значок в шапке.
+const PIPE_SVG = {
+  stt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></svg>',
+  dev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0 5 5L21 13l-2 2-1.5-1.5a4 4 0 0 1-5-5L5 16l3 3 7.5-7.5"/><path d="M14.5 6.5 16 5l3 3"/></svg>',
+  local: '<svg viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-linecap="round"><g class="gear"><circle cx="10" cy="13" r="5.6" stroke-width="2.8" stroke-dasharray="2.2 2.2"/><circle cx="10" cy="13" r="4.1" stroke-width="1.6"/><circle cx="10" cy="13" r="1.3" fill="currentColor" stroke="none"/></g><g class="gear b"><circle cx="21.8" cy="8.5" r="3.9" stroke-width="2.4" stroke-dasharray="1.75 1.75"/><circle cx="21.8" cy="8.5" r="2.7" stroke-width="1.4"/><circle cx="21.8" cy="8.5" r=".9" fill="currentColor" stroke="none"/></g></svg>',
+  cache: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>',
+  claude: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M12 6.5v6M9 9.5h6M10 7.5l4 4M14 7.5l-4 4" stroke-width="1.4"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6.5L20.5 7"/></svg>'
+};
+const PIPE_NAME = {
+  stt: 'Распознавание речи', chat: 'Команда текстом', dev: 'Доработка разработчику', local: 'Локальный обработчик (без Claude)',
+  cache: 'Кэш команд (без Claude)', claude: 'Claude', mail: 'Почта'
+};
+const PIPE_STATE = { active: 'выполняется…', done: 'готово', miss: 'не распознал — дальше Claude', wait: 'ждёт вашего ответа', cancel: 'отменено', fail: 'ошибка' };
+const STT_ENGINE = { vosk: 'встроенное (Vosk)', elevenlabs: 'ElevenLabs', whispaste: 'WhisPaste' };
+let pipeOn = true;
+try { pipeOn = localStorage.getItem('va.pipe.on') !== '0'; } catch (_) {}
+let pipeRun = null, pipeSaveT;
+function pipeSave() {
+  clearTimeout(pipeSaveT);
+  pipeSaveT = setTimeout(() => { try { localStorage.setItem('va.pipe', $('pipe').innerHTML); } catch (_) {} }, 400);
+}
+function pipeNewRun() {
+  const box = $('pipe');
+  // то, что не успело закончиться в прошлой команде, больше не мигает
+  box.querySelectorAll('.pi.active').forEach((i) => { i.className = 'pi ' + (i.classList.contains('wide') ? 'wide ' : '') + 'cancel'; });
+  pipeRun = document.createElement('span');
+  pipeRun.className = 'run';
+  box.appendChild(pipeRun);
+  while (box.children.length > 40) box.firstChild.remove();
+}
+function onPipe(ev) {
+  if (ev.start || !pipeRun || !pipeRun.isConnected) pipeNewRun();
+  let el = [...pipeRun.querySelectorAll('.pi')].reverse().find((i) => i.dataset.step === ev.step && i.classList.contains('active'));
+  if (!el) {
+    if (pipeRun.children.length) { const a = document.createElement('span'); a.className = 'arr'; a.textContent = '›'; pipeRun.appendChild(a); }
+    el = document.createElement('span');
+    el.dataset.step = ev.step;
+    el.dataset.t = Date.now();
+    el.innerHTML = PIPE_SVG[ev.step] || PIPE_SVG.claude;
+    pipeRun.appendChild(el);
+  }
+  el.className = 'pi ' + (ev.step === 'local' ? 'wide ' : '') + ev.state;
+  const secs = ev.state !== 'active' && ev.state !== 'wait' ? ` за ${((Date.now() - el.dataset.t) / 1000).toFixed(1)} с` : '';
+  const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  let t = `${PIPE_NAME[ev.step] || ev.step}` + (ev.step === 'stt' && ev.engine ? ` — ${STT_ENGINE[ev.engine] || ev.engine}` : '') + `: ${PIPE_STATE[ev.state] || ev.state}${secs} (${time})`;
+  if (ev.cost) t += ` · ≈ $${ev.cost.toFixed(4)}`;
+  if (ev.note) t += '\n' + String(ev.note).slice(0, 200);
+  if (ev.step === 'stt' && ev.engine) el.dataset.engine = ev.engine;
+  else if (ev.step === 'stt' && el.dataset.engine) t = t.replace(PIPE_NAME.stt, PIPE_NAME.stt + ' — ' + (STT_ENGINE[el.dataset.engine] || el.dataset.engine));
+  el.title = t;
+  pipeSave();
+}
+function pipeApply() { $('pipe').classList.toggle('off', !pipeOn); $('pipeOn').checked = pipeOn; }
+try { const h = localStorage.getItem('va.pipe'); if (h) { $('pipe').innerHTML = h; $('pipe').querySelectorAll('.pi.active').forEach((i) => i.classList.replace('active', 'cancel')); } } catch (_) {}
+$('pipe').ondblclick = () => { $('pipe').innerHTML = ''; pipeRun = null; pipeSave(); };
+$('pipeOn').onchange = () => { pipeOn = $('pipeOn').checked; try { localStorage.setItem('va.pipe.on', pipeOn ? '1' : '0'); } catch (_) {} pipeApply(); };
+pipeApply();
+
 window.api.onEvent((ev) => {
+  if (ev.type === 'pipe') { onPipe(ev); return; }
   avEvent(ev);
   saveChat();
   if (ev.type === 'user') {

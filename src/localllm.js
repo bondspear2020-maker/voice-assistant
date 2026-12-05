@@ -152,4 +152,36 @@ const isPass = (answer) => {
   return !t || new RegExp('^' + P + 'claude' + P + '$', 'i').test(t) || new RegExp('^' + P + 'CLAUDE(?![A-Za-zА-Яа-я])').test(t) || new RegExp('(?<![A-Za-zА-Яа-я])CLAUDE' + P + '$').test(t);
 };
 
-module.exports = { Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };
+// Оформить письмо из надиктованного. → { subject, body } или null (ответ модели не похож на письмо).
+function composePrompt({ toName = '' } = {}) {
+  return [
+    'Ты оформляешь электронное письмо, которое пользователь надиктовал голосом. Пиши по-русски, от первого лица пользователя.',
+    toName ? `Получатель: ${toName}.` : '',
+    'Если продиктован готовый текст — сохрани его слова и смысл: исправь только ошибки распознавания речи, пунктуацию и заглавные буквы,',
+    'убери повторы и слова-паразиты («э-э», «ну», «как бы», повторённые слова). Ничего не добавляй от себя.',
+    'Если продиктована просьба, что написать («пригласи её на чай», «поздравь с днём рождения», «напомни про встречу»), — напиши короткое тёплое письмо',
+    'на 1–4 предложения. Не выдумывай факты, даты, места и подписи, которых нет в тексте.',
+    'Ответ строго в таком виде, без пояснений и без markdown:',
+    'Тема: <3–6 слов>',
+    '',
+    '<текст письма>'
+  ].filter((l) => l !== null).join('\n');
+}
+function parseComposed(answer, source = '') {
+  let t = String(answer || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
+  if (!t || isPass(t)) return null;
+  let subject = '';
+  const m = t.match(/^\s*Тема\s*:\s*(.+)\n+/i);
+  if (m) { subject = m[1].trim().replace(/^["«]|["»]$/g, ''); t = t.slice(m[0].length).trim(); }
+  t = t.replace(/^(Текст( письма)?|Письмо)\s*:\s*/i, '').trim();
+  if (!t) return null;
+  // Защита: модель не должна превращать короткую фразу в простыню
+  if (source && t.length > Math.max(600, source.length * 4)) return null;
+  return { subject: subject.slice(0, 80), body: t };
+}
+async function composeEmail(o, model, { text, toName, timeout = 60000 }) {
+  const answer = await o.chat(model, [{ role: 'system', content: composePrompt({ toName }) }, { role: 'user', content: text }], { timeout });
+  return parseComposed(answer, text);
+}
+
+module.exports = { composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };

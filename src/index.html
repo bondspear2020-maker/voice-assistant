@@ -489,7 +489,8 @@
         <div class="group">
           <div class="ghead"><b>Продвинутый обработчик</b><span>Узнаёт команды сам, без Claude и бесплатно</span></div>
           <label class="check"><input type="checkbox" id="localIntents"> Продвинутый обработчик</label>
-          <small>Пока знает одну команду: «отправь письмо Тане, напиши, что я задержусь» — письмо уходит сразу, без вопроса «Да или нет?». Переспрашивает, только если не хватает получателя или текста или подходят несколько адресатов. Что обработчик не узнал — уходит Claude.</small>
+          <label class="check"><input type="checkbox" id="localConfirm"> Окно «Отправить письмо?» с черновиком перед отправкой</label>
+          <small>Пока знает одну команду: «отправь письмо Тане, напиши, что я задержусь». Голосом не переспрашивает «да или нет» — перед отправкой показывает окно с черновиком (кому, тема, текст): «Отправить» или «Отмена». Выключите окно — письмо будет уходить сразу. Если включена локальная LLM («Дополнения»), текст письма оформляет она. Что обработчик не узнал — уходит дальше.</small>
         </div>
       </section>
       <section class="pane" id="pane-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
@@ -688,6 +689,8 @@
           <label style="margin-top:12px">Шаг 3.</label>
           <label class="check"><input type="checkbox" id="llmOn"> Использовать LLM</label>
           <small id="llmOnHint"></small>
+          <label class="check" style="margin-top:8px"><input type="checkbox" id="llmCompose"> Оформлять письма: «напиши письмо Тане …» — обработчик находит получателя, а текст пишет модель</label>
+          <small>Продиктованный текст модель приводит в порядок (ошибки распознавания, запятые, повторы «э-э»), а просьбу («пригласи её на чай», «поздравь с днём рождения») превращает в короткое письмо. Ничего не выдумывает. Черновик видно в окне «Отправить письмо?».</small>
           <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Установить вручную</summary>
             <small>1) Откройте <a href="#" id="llmPage">ollama.com/download</a> и скачайте Ollama для Windows, установите (права администратора не нужны).<br>
             2) Откройте «Командную строку» и выполните: <code>ollama pull qwen3:8b</code> (или qwen3:4b для слабого компьютера).<br>
@@ -997,6 +1000,7 @@ async function openSettings(tab) {
   $('mailNotify').value = s.mailNotify;
   $('commandCache').checked = s.commandCache;
   $('localIntents').checked = s.localIntents !== false;
+  $('localConfirm').checked = s.localConfirm !== false;
   renderCache();
   $('ttsCacheOn').checked = s.ttsCache;
   renderTtsCache();
@@ -2092,6 +2096,7 @@ $('btnSave').onclick = async () => {
     mailNotify: $('mailNotify').value, mailPrimaryOnly: $('mailPrimaryOnly').checked, mailBlacklist: readBlacklist(), suggest: readSuggest(), watch: readWatch(), avatar: readAvatar(),
     commandCache: $('commandCache').checked,
     localIntents: $('localIntents').checked,
+    localConfirm: $('localConfirm').checked,
     ttsCache: $('ttsCacheOn').checked, ytWatch: $('ytWatch').checked, twWatch: $('twWatch').checked, ytSkipShorts: $('ytSkipShorts').checked, daily, browser: $('browser').value, browserPath: $('browserPath').value.trim()
   });
   await window.api.saveContacts(readContacts());
@@ -2253,6 +2258,8 @@ function llmButtons() {
   const ready = !!st.version && have;
   $('llmOn').disabled = !ready;
   $('llmOn').checked = ready && st.enabled && st.model === $('llmModel').value;
+  $('llmCompose').checked = st.composeMail !== false;
+  $('llmCompose').disabled = !$('llmOn').checked;
   $('llmOnHint').textContent = !st.version ? 'Сначала установите Ollama (шаг 1).' : !have ? 'Сначала скачайте выбранную модель (шаг 2).'
     : $('llmOn').checked ? `Включено: сначала отвечает ${st.model}, а если нужно действие — Claude. В шапке чата у её ответов значок микросхемы.` : 'Включите, чтобы модель отвечала вместо Claude там, где может.';
 }
@@ -2283,6 +2290,7 @@ $('llmOn').onchange = async () => {
   await window.api.llmSet({ enabled: $('llmOn').checked, model: $('llmModel').value });
   renderLlm();
 };
+$('llmCompose').onchange = () => window.api.llmSet({ composeMail: $('llmCompose').checked });
 $('llmPage').onclick = (e) => { e.preventDefault(); window.api.llmOpenPage(); };
 
 // ---------- Визуализация исполнения ----------
@@ -2321,7 +2329,7 @@ function pipeNewRun() {
 }
 function onPipe(ev) {
   if (ev.start || !pipeRun || !pipeRun.isConnected) pipeNewRun();
-  let el = [...pipeRun.querySelectorAll('.pi')].reverse().find((i) => i.dataset.step === ev.step && i.classList.contains('active'));
+  let el = [...pipeRun.querySelectorAll('.pi')].reverse().find((i) => i.dataset.step === ev.step && (i.classList.contains('active') || (i.classList.contains('wait') && ev.state !== 'wait')));
   if (!el) {
     if (pipeRun.children.length) { const a = document.createElement('span'); a.className = 'arr'; a.textContent = '›'; pipeRun.appendChild(a); }
     el = document.createElement('span');

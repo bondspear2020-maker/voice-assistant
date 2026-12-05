@@ -10,6 +10,14 @@ assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 16 }), 'qwen3:14b');
 for (const a of ['CLAUDE', 'claude.', ' CLAUDE ', '', 'Это нужно сделать через CLAUDE']) assert.ok(L.isPass(a), a);
 for (const a of ['Столица Франции — Париж.', 'Claude Моне — французский художник.']) assert.ok(!L.isPass(a), a);
 assert.match(L.systemPrompt({ gender: 'female' }), /женском/);
+{
+  const c = L.parseComposed('<think></think>Тема: Приглашение на чай\n\nТаня, давай сегодня попьём чаю!', 'пригласи на чай');
+  assert.deepStrictEqual(c, { subject: 'Приглашение на чай', body: 'Таня, давай сегодня попьём чаю!' });
+  assert.deepStrictEqual(L.parseComposed('Я задержусь на час.'), { subject: '', body: 'Я задержусь на час.' });
+  assert.strictEqual(L.parseComposed('CLAUDE'), null);
+  assert.strictEqual(L.parseComposed('x'.repeat(2000), 'коротко'), null);
+  assert.match(L.composePrompt({ toName: 'Таня' }), /Получатель: Таня/);
+}
 assert.deepStrictEqual(L.hardware(() => 'NVIDIA GeForce RTX 4060, 8188\n').vramGb, 8);
 
 let installed = new Set(['qwen3:4b']), lastChat = null;

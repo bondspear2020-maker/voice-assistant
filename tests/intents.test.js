@@ -96,6 +96,23 @@ assert.deepStrictEqual(emails(['маше']), []);
   assert.strictEqual(sent.pop().text, 'Я задержусь');
   h = mk();
 
+  // текст оформляет локальная LLM; окно подтверждения
+  {
+    const seen = [];
+    const hc = mk({
+      compose: async ({ text, toName }) => ({ subject: 'Приглашение на чай', body: `${toName}, приходи сегодня на чай!` }),
+      approve: async (d) => { seen.push(d); return seen.length === 1; }
+    });
+    o = await talk(hc, ['напиши письмо маме с таким текстом: пригласи её на чай']);
+    assert.deepStrictEqual(sent.pop(), { to: 'mom@x.ru', subject: 'Приглашение на чай', text: 'Мама, приходи сегодня на чай!' });
+    assert.strictEqual(seen[0].composed, true); assert.strictEqual(seen[0].name, 'Мама');
+    o = await talk(hc, ['напиши письмо маме что я задержусь']); // во втором окне — «Отмена»
+    assert.match(o[0], /не отправляю/); assert.strictEqual(sent.length, 0);
+    const hf = mk({ compose: async () => { throw new Error('timeout'); } }); // LLM не ответила — как продиктовано
+    await talk(hf, ['напиши письмо маме что я задержусь']);
+    assert.strictEqual(sent.pop().text, 'Я задержусь');
+  }
+
   // ожидание ответа истекло — фраза снова идёт как новая команда
   o = await talk(h, ['отправь письмо маме']); t += 5000;
   assert.strictEqual(await h.handle('какая погода'), null);

@@ -274,13 +274,25 @@ class IntentHandler {
   async sendNow() {
     const s = this.state;
     this.state = null;
-    const body = cap(s.text);
+    let body = cap(s.text), subject = subjectOf(body), composed = false;
+    // Локальная LLM оформляет письмо: исправляет ошибки распознавания, пунктуацию, или пишет письмо по просьбе («пригласи её на чай»).
+    if (this.deps.compose) {
+      try {
+        const c = await this.deps.compose({ text: s.text, toName: displayName(s.to) });
+        if (c && c.body) { body = c.body; subject = c.subject || subjectOf(body); composed = true; }
+      } catch (_) { /* не вышло — отправляем как продиктовано */ }
+    }
+    // Окно «Отправить письмо?» с черновиком (если включено).
+    if (this.deps.approve) {
+      const ok = await this.deps.approve({ to: s.to.email, name: displayName(s.to), subject, text: body, composed });
+      if (!ok) return { reply: 'Хорошо, не отправляю.', done: true, cancelled: true };
+    }
     try {
-      await this.deps.sendEmail({ to: s.to.email, subject: subjectOf(body), text: body });
+      await this.deps.sendEmail({ to: s.to.email, subject, text: body });
     } catch (e) {
       return { reply: 'Письмо не отправлено: ' + e.message, done: true, error: true };
     }
-    return { reply: `${this.f('Отправил', 'Отправила')} письмо — ${displayName(s.to)} (${s.to.email}): «${body}»`, done: true, sent: { to: s.to.email, text: body } };
+    return { reply: `${this.f('Отправил', 'Отправила')} письмо — ${displayName(s.to)} (${s.to.email}): «${body}»`, done: true, sent: { to: s.to.email, text: body, subject, composed } };
   }
 
   async continue(text) {

@@ -1138,7 +1138,7 @@ async function speak(text, { cache = true } = {}) {
 
 // ---------- Локальная LLM (Ollama, src/localllm.js) ----------
 const ollama = new localLlm.Ollama();
-const llmConfig = () => { const l = loadSettings().llm || {}; return { enabled: !!l.enabled, model: l.model || '' }; };
+const llmConfig = () => { const l = loadSettings().llm || {}; return { enabled: !!l.enabled, model: l.model || '', composeMail: l.composeMail !== false }; };
 const llmEnabled = () => { const c = llmConfig(); return c.enabled && !!c.model; };
 function setLlmConfig(patch) {
   const s = loadSettings();
@@ -1228,8 +1228,38 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
     }
     return [];
   },
-  sendEmail: (m) => mail.sendEmail(mailConfig(), m)
+  sendEmail: (m) => mail.sendEmail(mailConfig(), m),
+  // Текст письма оформляет локальная LLM (если включена и разрешено в «Дополнениях»).
+  get compose() { return llmEnabled() && llmConfig().composeMail ? composeWithLlm : null; },
+  // Окно «Отправить письмо?» с черновиком (Распознавание речи → Продвинутый обработчик).
+  get approve() { return loadSettings().localConfirm !== false ? approveEmail : null; }
 }));
+let localPiped = false; // значок обработчика уже «готово» (чтобы LLM встала после него)
+async function composeWithLlm({ text, toName }) {
+  pipe('local', 'done', { note: 'отправка письма' }); localPiped = true;
+  const model = llmConfig().model;
+  pipe('llm', 'active', { note: 'оформляет письмо' });
+  try {
+    const c = await localLlm.composeEmail(ollama, model, { text, toName });
+    pipe('llm', c ? 'done' : 'miss', { note: c ? 'письмо оформлено' : 'ответ не похож на письмо — отправляю как продиктовано' });
+    return c;
+  } catch (e) {
+    pipe('llm', 'fail', { note: 'Локальная модель: ' + e.message + ' — отправляю как продиктовано' });
+    return null;
+  }
+}
+async function approveEmail({ to, name, subject, text, composed }) {
+  if (!localPiped) { pipe('local', 'done', { note: 'отправка письма' }); localPiped = true; }
+  pipe('mail', 'wait', { note: 'ждёт подтверждения' });
+  const opts = {
+    type: 'question', buttons: ['Отправить', 'Отмена'], defaultId: 0, cancelId: 1,
+    title: 'Отправить письмо?', message: 'Отправить это письмо?',
+    detail: `Кому: ${name} <${to}>\nТема: ${subject}\n\n${text}` + (composed ? '\n\n(текст оформила локальная модель)' : '')
+  };
+  if (!windowVisible()) showWindow();
+  const r = windowVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  return r.response === 0;
+}
 
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
@@ -1299,11 +1329,13 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   if (!untrusted && localIntentsEnabled()) {
     let r = null;
+    localPiped = false;
     pipe('local', 'active');
     try { r = await intentHandler().handle(text); } catch (e) { r = { reply: 'Ошибка обработчика: ' + e.message, done: true, error: true }; }
     if (!r) pipe('local', 'miss', { note: 'команда не распознана — передаю Claude' });
     if (r) {
-      pipe('local', 'done', { note: 'отправка письма' });
+      if (!localPiped) pipe('local', 'done', { note: 'отправка письма' });
+      localPiped = false;
       pipe('mail', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
@@ -1592,6 +1624,7 @@ function registerIpc() {
     },
     commandCache: cacheEnabled(),
     localIntents: localIntentsEnabled(),
+    localConfirm: loadSettings().localConfirm !== false,
     ttsCache: ttsCacheEnabled(),
     ytWatch: ytWatchEnabled(),
     twWatch: twWatchEnabled(),
@@ -1607,7 +1640,7 @@ function registerIpc() {
     version: getVersion(),
     encrypted: safeStorage.isEncryptionAvailable()
   }));
-  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, localIntents: localIn, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
+  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, localIntents: localIn, localConfirm: localConf, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
     if (apiKey) setSecret('apiKey', apiKey.trim());
     if (elevenKey) setSecret('elevenKey', elevenKey.trim());
     if (mailPassword) setSecret('mailPassword', mailPassword.replace(/\s+/g, ''));
@@ -1632,6 +1665,7 @@ function registerIpc() {
     if (mailNotify === 'summary' || mailNotify === 'headers') s.mailNotify = mailNotify;
     if (typeof mailPrimaryOnly === 'boolean') s.mailPrimaryOnly = mailPrimaryOnly;
     if (typeof cmdCacheOn === 'boolean') s.commandCache = cmdCacheOn;
+    if (typeof localConf === 'boolean') s.localConfirm = localConf;
     if (typeof localIn === 'boolean') { s.localIntents = localIn; if (!localIn && intentH) intentH.reset(); }
     if (typeof ttsCacheOn === 'boolean') s.ttsCache = ttsCacheOn;
     const ytWas = s.ytWatch !== false;
@@ -1754,6 +1788,7 @@ function registerIpc() {
     const p = {};
     if (typeof patch.enabled === 'boolean') p.enabled = patch.enabled;
     if (typeof patch.model === 'string') p.model = patch.model;
+    if (typeof patch.composeMail === 'boolean') p.composeMail = patch.composeMail;
     setLlmConfig(p);
     llmHistory = [];
     return llmConfig();

@@ -24,7 +24,6 @@
   #avatarBar.tree.center #tree { position:absolute; left:14px; top:6px; margin:0; }
   #avatarBar.tree.center.bottom #tree { top:2px; }
   #avatarBar:not(.on) #avatarImg, #avatarBar:not(.on) #avatarLabel { display:none; }
-  #btnConfetti[aria-pressed="false"] { opacity:.45; filter:grayscale(1); }
   form#chat { background:linear-gradient(to top, rgba(20,22,26,0.85), rgba(20,22,26,0.55)); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
@@ -317,7 +316,6 @@
   <header>
     <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
     <span class="btns">
-      <button id="btnConfetti" type="button" title="Конфетти: включить / выключить" aria-pressed="true">🎉</button>
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
@@ -518,7 +516,7 @@
         <div class="group">
           <div class="ghead"><b>Украшения чата</b><span>Включаются и выключаются сразу, выбор запоминается</span></div>
           <label class="check"><input type="checkbox" id="tinselOn"> Пушистый дождик по контуру чата (синий и зелёный, с блёстками)</label>
-          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие) — то же, что кнопка 🎉 вверху</label>
+          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие)</label>
           <label class="check"><input type="checkbox" id="treeOn"> Ёлочка рядом с аватаром (с другой стороны)</label>
         </div>
         <div class="group">
@@ -1458,13 +1456,10 @@ ConfettiFx.start($('confetti'));
 function setConfetti(v) {
   ConfettiFx.set(v);
   $('confettiOn').checked = v;
-  $('btnConfetti').setAttribute('aria-pressed', v ? 'true' : 'false');
-  $('btnConfetti').title = v ? 'Конфетти включено — нажмите, чтобы выключить' : 'Конфетти выключено — нажмите, чтобы включить';
   try { localStorage.setItem('va.confetti', v ? '1' : '0'); } catch (_) {}
 }
 setConfetti(confettiOn);
 $('confettiOn').addEventListener('change', () => setConfetti($('confettiOn').checked));
-$('btnConfetti').addEventListener('click', () => setConfetti(!ConfettiFx.on));
 // дождик по контуру чата и ёлочка рядом с аватаром: включены по умолчанию, выбор запоминается на этом компьютере
 const decorPref = (k) => { try { return localStorage.getItem(k) !== '0'; } catch (_) { return true; } };
 TinselFx.start($('tinsel'), $('log'));

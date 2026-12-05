@@ -46,3 +46,21 @@ console.log('доработки: ок');
   assert.deepStrictEqual(devDoneIn('1.53.0', '1.55.0'), ['Тёмная тема'], 'уже отмеченные не повторяются');
   console.log('готовые доработки после обновления: ок');
 }
+// мгновенный запуск разработчика (routine API)
+(async () => {
+  const { fireRoutine } = require(APP + '/src/devrequests.js');
+  const URL_OK = 'https://api.anthropic.com/v1/claude_code/routines/trig_01ABCdef/fire', TOK = 'sk-ant-oat01-' + 'x'.repeat(40);
+  let req;
+  const ok = async (u, o) => { req = { u, o }; return { ok: true, status: 200, json: async () => ({ type: 'routine_fire', claude_code_session_url: 'https://claude.ai/code/session_1' }) }; };
+  const r = await fireRoutine(URL_OK, TOK, 'VA-REQUEST: VA-1\nЗадача: тест', ok);
+  assert.strictEqual(r.sessionUrl, 'https://claude.ai/code/session_1');
+  assert.strictEqual(req.u, URL_OK); assert.strictEqual(req.o.headers.authorization, 'Bearer ' + TOK); assert.ok(req.o.headers['anthropic-version']);
+  assert.strictEqual(JSON.parse(req.o.body).text, 'VA-REQUEST: VA-1\nЗадача: тест');
+  await assert.rejects(fireRoutine('https://evil.com/fire', TOK, 'x', ok), /адрес/);
+  await assert.rejects(fireRoutine(URL_OK, 'abc', 'x', ok), /токен/);
+  const st = (code) => async () => ({ ok: false, status: code, json: async () => ({ error: { message: 'm' } }) });
+  await assert.rejects(fireRoutine(URL_OK, TOK, 'x', st(401)), /токен не подходит/);
+  await assert.rejects(fireRoutine(URL_OK, TOK, 'x', st(429)), /слишком много/);
+  await assert.rejects(fireRoutine(URL_OK, TOK, 'x', async () => { throw Object.assign(new Error('x'), { cause: { code: 'ENOTFOUND' } }); }), /нет связи/);
+  console.log('мгновенный запуск разработчика: ок');
+})().catch((e) => { console.error(e); process.exit(1); });

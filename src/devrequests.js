@@ -33,9 +33,13 @@ class DevRequests {
         '— Отправлено голосовым помощником. Это задача для доработки программы (репозиторий bondspear2020-maker/voice-assistant).'].join('\n')
     };
   }
-  add(id, text, version) {
-    this.items.push({ id, text: String(text).trim(), version, at: Date.now(), status: 'sent' });
+  add(id, text, version, extra = {}) {
+    this.items.push({ id, text: String(text).trim(), version, at: Date.now(), status: 'sent', ...extra });
     this._save();
+  }
+  // Текст для мгновенного запуска разработчика (routine API): номер задачи, версия, сама задача.
+  routineText(id, text, version) {
+    return [`VA-REQUEST: ${id}`, `Версия программы: ${version}`, '', 'Задача от владельца (голосом):', String(text).trim()].join('\n');
   }
 
   // Статусы из репозитория (dev/requests.json): { "VA-…": { status, version, note } }.
@@ -57,4 +61,29 @@ class DevRequests {
   }
 }
 
-module.exports = { DevRequests, SUBJECT, STATUS_TEXT, newId };
+// Адрес запуска разработчика (Claude Code routine с API-триггером) и его токен.
+const ROUTINE_URL = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9_-]+\/fire$/;
+const ROUTINE_TOKEN = /^sk-ant-oat01-[A-Za-z0-9_-]{20,}$/;
+// Запустить разработчика сейчас. Возвращает { ok, sessionUrl } или бросает понятную ошибку.
+async function fireRoutine(url, token, text, fetchImpl = fetch) {
+  if (!ROUTINE_URL.test(url || '')) throw new Error('адрес разработчика не похож на https://api.anthropic.com/v1/claude_code/routines/trig_…/fire');
+  if (!ROUTINE_TOKEN.test(token || '')) throw new Error('токен разработчика должен начинаться с sk-ant-oat01-');
+  let res;
+  try {
+    res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ text: String(text).slice(0, 60000) }),
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (e) { throw new Error('нет связи с Claude: ' + (e.cause && e.cause.code ? e.cause.code : e.message)); }
+  let j = {};
+  try { j = await res.json(); } catch (_) {}
+  if (res.ok) return { ok: true, sessionUrl: j.claude_code_session_url || '', sessionId: j.claude_code_session_id || '' };
+  const why = { 400: 'запрос не принят (разработчик на паузе?)', 401: 'токен не подходит', 403: 'нет доступа (нужна подписка Pro/Max с Claude Code)', 404: 'разработчик (routine) не найден', 429: 'слишком много запусков за час — попробую письмом' }[res.status];
+  const err = new Error(why || ('Claude ответил ' + res.status + (j.error && j.error.message ? ': ' + j.error.message : '')));
+  err.status = res.status;
+  throw err;
+}
+
+module.exports = { DevRequests, SUBJECT, STATUS_TEXT, newId, fireRoutine, ROUTINE_URL, ROUTINE_TOKEN };

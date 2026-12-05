@@ -795,7 +795,13 @@
           <small id="updNote"></small>
         </div>
         <div class="group" id="devBox">
-          <div class="ghead"><b>Доработки голосом</b><span>Начните фразу со слова «Доработка» — задачу получит Claude, доработает программу, и она обновится сама</span></div>
+          <div class="ghead"><b>Доработки голосом</b><span>Начните фразу со слова «Доработка» — Claude сразу возьмётся за задачу, доработает программу, и она обновится сама</span></div>
+          <label for="devUrl">Разработчик (мгновенно): адрес запуска</label>
+          <input id="devUrl" placeholder="https://api.anthropic.com/v1/claude_code/routines/trig_…/fire" autocomplete="off">
+          <label for="devToken">Токен запуска</label>
+          <input id="devToken" type="password" placeholder="sk-ant-oat01-…" autocomplete="off">
+          <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnDevSave">Сохранить подключение</button><small id="devState" style="flex:1"></small></div>
+          <small>Адрес и токен — со страницы <a href="https://claude.ai/code/routines" class="ext">claude.ai/code/routines</a> (ваша рутина «Доработки» → триггер API). С ними задача уходит разработчику сразу; без них — письмом.</small>
           <div id="devList" class="devlist"></div>
           <small>Например: «Доработка, добавь кнопку погоды в шапку чата». Задача сразу уходит письмом на вашу же почту Gmail (тема «[VoiceAssistant] Доработка …»). Claude проверяет такие письма раз в час: дорабатывает, проверяет и выпускает новую версию — после обновления помощник расскажет, что нового. Если что-то неясно или не получилось — скажет об этом здесь и голосом.</small>
         </div>
@@ -1469,8 +1475,20 @@ function renderDev(list) {
 }
 window.api.onDevChanged((l) => renderDev(l));
 
+async function renderDevRoutine() {
+  const r = await window.api.devRoutineGet();
+  $('devUrl').value = r.url; $('devToken').value = ''; $('devToken').placeholder = r.hasToken ? 'токен сохранён — введите новый, чтобы заменить' : 'sk-ant-oat01-…';
+  $('devState').textContent = r.url && r.hasToken ? '✓ Доработки уходят разработчику сразу.' : 'Не подключено — доработки уходят письмом.';
+}
+$('btnDevSave').onclick = async () => {
+  const r = await window.api.devRoutineSet({ url: $('devUrl').value, token: $('devToken').value });
+  if (r.ok) await renderDevRoutine();
+  $('devState').textContent = (r.ok ? '✓ ' : '✗ ') + r.text;
+};
+
 async function renderVersions() {
   window.api.updateInfo().then(renderUpdate);
+  renderDevRoutine();
   window.api.devList().then(renderDev);
   const { version, log } = await window.api.getChangelog();
   const box = $('verList'); box.innerHTML = '';

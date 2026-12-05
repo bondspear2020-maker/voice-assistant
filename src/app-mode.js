@@ -35,7 +35,7 @@ const { UsageLog } = require('./usage');
 const watchLib = require('./watch');
 const runtime = require('./runtime');
 const { Updater } = require('./updater');
-const { DevRequests, STATUS_TEXT } = require('./devrequests');
+const { DevRequests, STATUS_TEXT, fireRoutine, ROUTINE_URL, ROUTINE_TOKEN } = require('./devrequests');
 const { CommandCache } = require('./command-cache');
 const tools = require('./tools');
 
@@ -203,7 +203,8 @@ const FIELDS = {
   mailPassword: { val: 'mailPassword', enc: 'mailPasswordEnc' },
   tgApiHash: { val: 'tgApiHash', enc: 'tgApiHashEnc' },
   tgSession: { val: 'tgSession', enc: 'tgSessionEnc' },
-  twitchSecret: { val: 'twitchSecret', enc: 'twitchSecretEnc' }
+  twitchSecret: { val: 'twitchSecret', enc: 'twitchSecretEnc' },
+  devToken: { val: 'devToken', enc: 'devTokenEnc' }
 };
 function getSecret(name) {
   const s = loadSettings();
@@ -582,15 +583,27 @@ function parseDev(text) {
   if (/\?\s*$/.test(rest) || (/ки$/i.test(m[2]) && /^(какие|какая|что|где|сколько|готов|готова|готовы|отправлен)/i.test(rest))) return null;
   return rest;
 }
+// Задача уходит разработчику: сразу запуском Claude (routine с API-триггером), если он подключён; иначе — письмом.
+// Возвращает { id, how: 'routine' | 'mail', note }.
 async function sendDevRequest(text) {
-  const cfg = mailConfig();
-  if (!cfg.email || !cfg.password) throw new Error('нужна почта Gmail — Настройки → Аккаунты → Gmail.');
   const t = String(text).trim().replace(/^[а-яё]/, (c) => c.toUpperCase());
   const m = devReq().compose(t, getVersion());
+  const url = String(loadSettings().devUrl || ''), token = getSecret('devToken');
+  let note = '';
+  if (url && token) {
+    try {
+      const r = await fireRoutine(url, token, devReq().routineText(m.id, t, getVersion()));
+      devReq().add(m.id, t, getVersion(), { status: 'working', via: 'routine', session: r.sessionUrl });
+      devChanged();
+      return { id: m.id, how: 'routine' };
+    } catch (e) { note = 'Мгновенный запуск не удался (' + e.message + '), отправляю письмом.'; }
+  }
+  const cfg = mailConfig();
+  if (!cfg.email || !cfg.password) throw new Error((note ? note + ' ' : '') + 'Нужен разработчик (Настройки → Версии → Доработки голосом) или почта Gmail.');
   await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text });
-  devReq().add(m.id, t, getVersion());
+  devReq().add(m.id, t, getVersion(), { via: 'mail' });
   devChanged();
-  return m.id;
+  return { id: m.id, how: 'mail', note };
 }
 // Статусы задач из репозитория: отказ, вопрос или неудачу — говорим; «готово» — расскажет само обновление.
 async function devStatuses() {
@@ -1159,9 +1172,12 @@ async function runRequest(text, source, heard) {
   const dev = !untrusted ? parseDev(text) : null;
   if (dev) {
     try {
-      const id = await sendDevRequest(dev);
-      const reply = `${gender === 'female' ? 'Приняла' : 'Принял'} доработку и ${gender === 'female' ? 'отправила' : 'отправил'} разработчику. Новая версия придёт сама.`;
-      send('agent:event', { type: 'text', text: reply + ` (задача ${id})` });
+      const r = await sendDevRequest(dev);
+      const f = gender === 'female';
+      const reply = r.how === 'routine'
+        ? `${f ? 'Приняла' : 'Принял'} доработку — разработчик уже взялся за неё. Когда новая версия будет готова, я ${f ? 'обновлюсь' : 'обновлюсь'} и скажу.`
+        : `${f ? 'Приняла' : 'Принял'} доработку и ${f ? 'отправила' : 'отправил'} разработчику письмом. Новая версия придёт сама.`;
+      send('agent:event', { type: 'text', text: reply + ` (задача ${r.id})` + (r.note ? '\n' + r.note : '') });
       send('agent:event', { type: 'done', cost: 0 });
       speak(reply).catch(() => {});
     } catch (e) {
@@ -1506,12 +1522,22 @@ function registerIpc() {
   ipcMain.handle('scheduled:cancel', (_e, id) => { const j = scheduler && scheduler.cancel(id); send('scheduled:changed'); return !!j; });
   // Из окна открываем только ссылки на YouTube (карточки новых видео).
   ipcMain.handle('ui:openUrl', (_e, url) => {
-    if (/^https:\/\/(www\.)?(youtube\.com|youtu\.be|mcp\.zoho\.com|twitch\.tv|dev\.twitch\.tv|imdb\.com|github\.com)\//i.test(String(url))) openLink(String(url));
+    if (/^https:\/\/(www\.)?(youtube\.com|youtu\.be|mcp\.zoho\.com|twitch\.tv|dev\.twitch\.tv|imdb\.com|github\.com|claude\.ai|console\.anthropic\.com|elevenlabs\.io|myaccount\.google\.com|support\.google\.com|my\.telegram\.org)\//i.test(String(url))) openLink(String(url));
     return true;
   });
   // Обновления
   ipcMain.handle('update:info', () => updateInfo());
   ipcMain.handle('dev:list', () => devReq().list());
+  ipcMain.handle('dev:routineGet', () => ({ url: String(loadSettings().devUrl || ''), hasToken: !!getSecret('devToken') }));
+  ipcMain.handle('dev:routineSet', (_e, { url, token } = {}) => {
+    url = String(url || '').trim(); token = String(token || '').trim();
+    if (url && !ROUTINE_URL.test(url)) return { ok: false, text: 'Адрес должен быть вида https://api.anthropic.com/v1/claude_code/routines/trig_…/fire' };
+    if (token && !ROUTINE_TOKEN.test(token)) return { ok: false, text: 'Токен должен начинаться с sk-ant-oat01-' };
+    const s = loadSettings(); s.devUrl = url; saveSettings(s);
+    if (token) setSecret('devToken', token);
+    if (!url) setSecret('devToken', '');
+    return { ok: true, text: url ? (getSecret('devToken') ? 'Подключено: доработки будут уходить разработчику сразу.' : 'Адрес сохранён — добавьте токен.') : 'Отключено: доработки уходят письмом.' };
+  });
   ipcMain.handle('update:check', async () => { await updateNow({ install: false }); return updateInfo(); });
   ipcMain.handle('update:install', async () => { await updateNow({ install: true }); return updateInfo(); });
   ipcMain.handle('update:restart', () => { restartApp({ hidden: false }); return true; });

@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('api', {
   weatherNow: (city) => ipcRenderer.invoke('weather:now', city),
   twitchTest: (p) => ipcRenderer.invoke('twitch:test', p),
   devList: () => ipcRenderer.invoke('dev:list'),
+  devRoutineGet: () => ipcRenderer.invoke('dev:routineGet'),
+  devRoutineSet: (v) => ipcRenderer.invoke('dev:routineSet', v),
   onDevChanged: (cb) => ipcRenderer.on('dev:changed', (_e, l) => cb(l)),
   fxGet: () => ipcRenderer.invoke('fx:get'),
   fxSet: (v) => ipcRenderer.invoke('fx:set', v),

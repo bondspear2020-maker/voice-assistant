@@ -12,6 +12,8 @@ for (const t of ['какая погода', 'отправь сообщение �
   'перешли это письмо маме', 'прочитай последнее письмо', 'письма от мамы', 'я написал письмо'])
   assert.strictEqual(p(t), null, t);
 assert.strictEqual(p('отправь письмо Татьяне что я задержусь').text, 'я задержусь');
+assert.strictEqual(p('Отправь письмо Тане. Напиши, что я её люблю очень.').text, 'я её люблю очень.');
+assert.strictEqual(I.cleanBody('Напиши, что текст важный'), 'текст важный');
 assert.strictEqual(p('Отправим имейл Игорю: встреча в пять, не опаздывай!').text, '');
 assert.strictEqual(p('пошли по почте bob@mail.com что всё готово').email, 'bob@mail.com');
 assert.deepStrictEqual(p('скинь письмо').recipient, []);
@@ -41,31 +43,46 @@ assert.deepStrictEqual(emails(['маше']), []);
   const talk = async (h, lines) => { const out = []; for (const l of lines) { const r = await h.handle(l); out.push(r && r.reply); } return out; };
 
   let h = mk();
-  let o = await talk(h, ['Отправим имейл Игорю: встреча в пять, не опаздывай!', 'да']);
-  assert.match(o[0], /Игорь \(igor@x\.ru\).*Встреча в пять, не опаздывай!/);
-  assert.match(o[1], /^Отправила/);
+  // «Отправь письмо» — утверждение: уходит сразу, без «Да или нет?»; «напиши, что» в письмо не попадает
+  let o = await talk(h, ['Отправим имейл Игорю: встреча в пять, не опаздывай!']);
+  assert.match(o[0], /^Отправила письмо — Игорь \(igor@x\.ru\)/);
   assert.deepStrictEqual(sent.pop(), { to: 'igor@x.ru', subject: 'Встреча в пять, не опаздывай', text: 'Встреча в пять, не опаздывай!' });
+  assert.strictEqual(h.pending, false);
 
-  o = await talk(h, ['напиши письмо Павлу Иванову привет как дела', 'ага']);
+  o = await talk(h, ['отправь письмо маме, напиши, что я её люблю очень.']);
+  assert.deepStrictEqual(sent.pop(), { to: 'mom@x.ru', subject: 'Я её люблю очень', text: 'Я её люблю очень.' });
+
+  o = await talk(h, ['напиши письмо Павлу Иванову привет как дела']);
   assert.match(o[0], /Павел Иванов.*«Привет как дела»/);
   assert.strictEqual(sent.pop().to, 'pav@x.ru');
 
-  o = await talk(h, ['отправь письмо Татьяне', 'второй', 'Завтра созвон в 10', 'давай']);
-  assert.match(o[0], /Кому именно/); assert.match(o[1], /Что написать/);
-  assert.strictEqual(sent.pop().to, 'tp@x.ru');
+  o = await talk(h, ['отправь письмо Татьяне', 'второй', 'Напиши, что завтра созвон в 10']);
+  assert.match(o[0], /Кому именно/); assert.match(o[1], /Что написать/); assert.match(o[2], /^Отправила/);
+  assert.deepStrictEqual(sent.pop(), { to: 'tp@x.ru', subject: 'Завтра созвон в 10', text: 'Завтра созвон в 10' });
 
-  o = await talk(h, ['отправь письмо', 'маме', 'Нет хлеба, купи', 'отправляй']);
+  o = await talk(h, ['отправь письмо', 'маме', 'Нет хлеба, купи']);
   assert.match(o[0], /Кому/);
   assert.deepStrictEqual(sent.pop(), { to: 'mom@x.ru', subject: 'Нет хлеба, купи', text: 'Нет хлеба, купи' }); // «нет» в тексте — не отказ
 
-  o = await talk(h, ['отправь письмо маме я задержусь на час', 'нет', 'какая погода']);
-  assert.match(o[0], /«Я задержусь на час»/); assert.match(o[1], /не отправляю/); assert.strictEqual(o[2], null);
+  o = await talk(h, ['отправь письмо маме что-то случилось']);
+  assert.strictEqual(sent.pop().text, 'Что-то случилось');
 
-  o = await talk(h, ['отправь письмо Серёже что всё ок', 'да']); // из переписки Gmail
+  o = await talk(h, ['отправь письмо маме', 'отмена', 'какая погода']);
+  assert.match(o[1], /не отправляю|отменено/); assert.strictEqual(o[2], null);
+
+  o = await talk(h, ['отправь письмо Серёже что всё ок']); // из переписки Gmail
   assert.strictEqual(sent.pop().to, 'serg@x.ru');
 
   o = await talk(h, ['отправь письмо Маше']);
   assert.match(o[0], /Не нашла адрес/); assert.strictEqual(h.pending, false);
+
+  // подтверждение можно вернуть (deps.confirm)
+  h = mk({ confirm: () => true });
+  o = await talk(h, ['отправь письмо маме что я задержусь', 'нет']);
+  assert.match(o[0], /Да или нет/); assert.match(o[1], /не отправляю/);
+  o = await talk(h, ['отправь письмо маме что я задержусь', 'да']);
+  assert.strictEqual(sent.pop().text, 'Я задержусь');
+  h = mk();
 
   // ожидание ответа истекло — фраза снова идёт как новая команда
   o = await talk(h, ['отправь письмо маме']); t += 5000;

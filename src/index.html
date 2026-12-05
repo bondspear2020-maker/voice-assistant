@@ -485,6 +485,11 @@
           <div class="src" data-acc="eleven" id="srcScribe"></div>
           <div class="src" data-acc="whispaste" id="srcWp"></div>
         </div>
+        <div class="group">
+          <div class="ghead"><b>Продвинутый обработчик</b><span>Узнаёт команды сам, без Claude и бесплатно</span></div>
+          <label class="check"><input type="checkbox" id="localIntents"> Продвинутый обработчик</label>
+          <small>Пока знает одну команду: «отправь письмо Тане, напиши, что я задержусь» — письмо уходит сразу, без вопроса «Да или нет?». Переспрашивает, только если не хватает получателя или текста или подходят несколько адресатов. Что обработчик не узнал — уходит Claude.</small>
+        </div>
       </section>
       <section class="pane" id="pane-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
         <div class="group">
@@ -821,7 +826,6 @@
       <section class="pane" id="pane-cache" role="tabpanel" aria-labelledby="tab-cache" hidden>
         <div class="group">
           <div class="ghead"><b>Кэш команд</b><span>Повтор простых команд без Claude</span></div>
-          <label class="check"><input type="checkbox" id="localIntents"> Узнавать команды без Claude (бесплатно): «отправь письмо маме, что я задержусь» — с вопросами и подтверждением</label>
           <label class="check"><input type="checkbox" id="commandCache"> Запоминать простые команды и повторять их без Claude</label>
           <small>Только точное совпадение фразы и только простые действия: открыть/закрыть программу, папку, сайт, громкость. Почта, файлы и фразы вроде «закрой его» всегда идут в Claude.</small>
           <div id="cacheList"></div>

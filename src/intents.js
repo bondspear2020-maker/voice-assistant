@@ -59,6 +59,24 @@ function tokens(text) {
 }
 const tailFrom = (raw, i) => raw.slice(i).join(' ').replace(/^[,:;—\-]+\s*/, '').trim();
 
+// «Напиши, что …», «скажи ей, что …», «текст: …» в начале текста письма — служебные слова, в письмо не идут.
+const LEAD_VERB = ['напиши', 'напишите', 'скажи', 'скажите', 'передай', 'передайте', 'сообщи', 'сообщите', 'пусть', 'так'];
+const LEAD_PRON = ['ей', 'ему', 'им', 'ему,', 'ей,'];
+const LEAD_CONJ = ['что', 'чтобы', 'текст', 'текстом', 'сообщением', 'следующее'];
+function cleanBody(text) {
+  let t = String(text || '').trim().replace(/^[\s,:;—\-]+/, '');
+  for (let k = 0; k < 6; k++) {
+    const m = t.match(/^([^\s,:;.!?—]+)[,:;.!?—]*\s*/);
+    if (!m || m[0].length >= t.length) break;
+    const w = m[1].toLowerCase().replace(/ё/g, 'е');
+    const conj = LEAD_CONJ.includes(w);
+    if (!conj && !LEAD_VERB.includes(w) && !LEAD_PRON.includes(w)) break;
+    t = t.slice(m[0].length).replace(/^[\s,:;—\-]+/, '');
+    if (conj) break; // после «что» начинается сам текст
+  }
+  return t.trim();
+}
+
 // → null или { intent, recipient: ['маме'], email, text, free }
 // free — слова после получателя без маркера («отправь письмо маме я задержусь»): кто из них имя, а что текст,
 // решает обработчик по алиасам (splitFree).
@@ -84,7 +102,7 @@ function parse(text, dict = DICT) {
       if (it.skip.includes(w) || hasStem(w, it.object.stems, it.object.except)) continue;
       recipient.push({ w, i: out[i].i });
     }
-    const body = m >= 0 && m + 1 < out.length ? tailFrom(raw, out[m + 1].i) : '';
+    const body = m >= 0 && m + 1 < out.length ? cleanBody(tailFrom(raw, out[m + 1].i)) : '';
     return {
       intent: it.id,
       recipient: recipient.map((r) => r.w),
@@ -100,7 +118,7 @@ function parse(text, dict = DICT) {
 // Без маркера: первые k слов — получатель, остальное — текст письма. Если email указан прямо — все слова текст.
 function splitFree(p, k) {
   if (!p.cut || p.recipient.length <= k) return { recipient: p.recipient, text: p.text };
-  return { recipient: p.recipient.slice(0, k), text: tailFrom(p.raw, p.cut[k]) };
+  return { recipient: p.recipient.slice(0, k), text: cleanBody(tailFrom(p.raw, p.cut[k])) };
 }
 
 // ---------- Получатель ----------
@@ -222,13 +240,27 @@ class IntentHandler {
     return null;
   }
 
-  next() {
+  async next() {
     const s = this.state;
     s.until = this.now() + this.ttl;
     if (!s.to) { s.step = 'to'; return { reply: 'Кому отправить письмо?' }; }
     if (!s.text) { s.step = 'text'; return { reply: `Что написать — ${displayName(s.to)}?` }; }
+    // «Отправь письмо» — уже утверждение: отправляем сразу. Подтверждение — только если включено (deps.confirm).
+    if (!(this.deps.confirm && this.deps.confirm())) return this.sendNow();
     s.step = 'confirm';
     return { reply: `Отправить письмо — ${displayName(s.to)} (${s.to.email}): «${cap(s.text)}»? Да или нет?` };
+  }
+
+  async sendNow() {
+    const s = this.state;
+    this.state = null;
+    const body = cap(s.text);
+    try {
+      await this.deps.sendEmail({ to: s.to.email, subject: subjectOf(body), text: body });
+    } catch (e) {
+      return { reply: 'Письмо не отправлено: ' + e.message, done: true, error: true };
+    }
+    return { reply: `${this.f('Отправил', 'Отправила')} письмо — ${displayName(s.to)} (${s.to.email}): «${body}»`, done: true, sent: { to: s.to.email, text: body } };
   }
 
   async continue(text) {
@@ -256,20 +288,12 @@ class IntentHandler {
     }
     if (s.step === 'text') {
       if (/^(отмена|отмени|стоп|не надо)$/.test(words(text).join(' '))) { this.state = null; return { reply: 'Хорошо, не отправляю.', done: true }; }
-      s.text = String(text).trim();
+      s.text = cleanBody(text);
+      if (!s.text) return { reply: 'Что написать?' };
       return this.next();
     }
     if (s.step === 'confirm') {
-      if (isYes(text)) {
-        this.state = null;
-        const body = cap(s.text);
-        try {
-          await this.deps.sendEmail({ to: s.to.email, subject: subjectOf(body), text: body });
-        } catch (e) {
-          return { reply: 'Письмо не отправлено: ' + e.message, done: true, error: true };
-        }
-        return { reply: `${this.f('Отправил', 'Отправила')} письмо — ${displayName(s.to)}.`, done: true, sent: { to: s.to.email, text: body } };
-      }
+      if (isYes(text)) return this.sendNow();
       if (++s.tries >= 2) { this.state = null; return { reply: 'Не услышала ответа. Письмо не отправлено.'.replace('услышала', this.f('услышал', 'услышала')), done: true }; }
       return { reply: 'Отправить? Скажите «да» или «нет».' };
     }
@@ -278,4 +302,4 @@ class IntentHandler {
   }
 }
 
-module.exports = { parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };
+module.exports = { cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };

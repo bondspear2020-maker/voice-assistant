@@ -63,6 +63,22 @@ srv.listen(0, '127.0.0.1', async () => {
     assert.ok(!(await o.models()).some((m) => m.id === 'qwen3:8b'));
     assert.strictEqual(await new L.Ollama({ host: 'http://127.0.0.1:9' }).version(), null); // не запущена
 
+    // процесс модели упал на видеокарте → повтор на процессоре (num_gpu: 0) и запоминаем
+    {
+      const bodies = []; let fell = 0;
+      const crashFetch = async (u, o) => {
+        const b = JSON.parse(o.body); bodies.push(b);
+        if (!b.options || b.options.num_gpu !== 0) return new Response(JSON.stringify({ error: 'an error was encountered while running the model: read tcp 127.0.0.1:62084->127.0.0.1:62040: wsarecv: An existing connection was forcibly closed by the remote host.' }), { status: 500 });
+        return new Response(JSON.stringify({ message: { content: 'Готово.' } }));
+      };
+      const oc = new L.Ollama({ fetchImpl: crashFetch, onCpuFallback: () => fell++ });
+      assert.strictEqual(await oc.chat('m', [{ role: 'user', content: 'x' }]), 'Готово.');
+      assert.strictEqual(fell, 1); assert.strictEqual(oc.cpuOnly, true);
+      assert.strictEqual(bodies[1].options.num_gpu, 0); assert.strictEqual(bodies[1].options.temperature, 0.4);
+      const dead = new L.Ollama({ fetchImpl: async () => new Response(JSON.stringify({ error: 'llama runner process has terminated: exit status 0xc000001d' }), { status: 500 }) });
+      await assert.rejects(dead.chat('m', []), /ollama run qwen3:4b/);
+    }
+
     // установщик: скачивание с прогрессом
     const big = Buffer.alloc(3e6, 1);
     const fakeFetch = async () => new Response(big, { headers: { 'content-length': String(big.length) } });

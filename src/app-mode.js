@@ -1137,8 +1137,15 @@ async function speak(text, { cache = true } = {}) {
 }
 
 // ---------- Локальная LLM (Ollama, src/localllm.js) ----------
-const ollama = new localLlm.Ollama();
-const llmConfig = () => { const l = loadSettings().llm || {}; return { enabled: !!l.enabled, model: l.model || '', composeMail: l.composeMail !== false }; };
+const llmConfig = () => { const l = loadSettings().llm || {}; return { enabled: !!l.enabled, model: l.model || '', composeMail: l.composeMail !== false, cpuOnly: l.cpuOnly }; };
+// Видеокарта меньше 4 ГБ (или неизвестна) — сразу считаем на процессоре; иначе пробуем видеокарту и при падении переходим на процессор.
+const ollama = new localLlm.Ollama({
+  onCpuFallback: () => { setLlmConfig({ cpuOnly: true }); inform('Локальная модель упала на видеокарте — дальше считаю её только на процессоре.'); }
+});
+function llmApplyCpu() {
+  const c = llmConfig().cpuOnly;
+  ollama.cpuOnly = typeof c === 'boolean' ? c : (llmHardware().vramGb || 0) < 4;
+}
 const llmEnabled = () => { const c = llmConfig(); return c.enabled && !!c.model; };
 function setLlmConfig(patch) {
   const s = loadSettings();
@@ -1205,11 +1212,13 @@ async function llmPull(model) {
 // Прогреть: загрузить модель в память в фоне (при старте программы и при включении).
 function llmWarmup() {
   if (!llmEnabled()) return;
+  llmApplyCpu();
   ollama.warmup(llmConfig().model).catch(() => {});
 }
 // Спросить локальную модель. → строка-ответ или null («это не мне — пусть решает Claude»)
 let llmHistory = [];
 async function askLocalLlm(text) {
+  llmApplyCpu();
   const { model } = llmConfig();
   const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: text }];
   const answer = await ollama.chat(model, messages);
@@ -1243,6 +1252,7 @@ let localPiped = false; // значок обработчика уже «гото
 async function composeWithLlm({ text, toName }) {
   pipe('local', 'done', { note: 'отправка письма' }); localPiped = true;
   const model = llmConfig().model;
+  llmApplyCpu();
   pipe('llm', 'active', { note: 'оформляет письмо' });
   try {
     const c = await localLlm.composeEmail(ollama, model, { text, toName });

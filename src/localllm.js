@@ -47,8 +47,16 @@ function recommend({ vramGb = 0 } = {}) {
   return 'qwen3:4b';
 }
 
+const CRASH_RE = /forcibly closed|wsarecv|connection reset|EOF|exit status|llama runner|runner process|terminated|0xc0000/i;
+const CRASH_HINT = 'процесс модели в Ollama падает даже без видеокарты. Проверьте: откройте «Командную строку» и выполните «ollama run qwen3:4b» — если и там ошибка, процессор, вероятно, слишком старый (нужен AVX); подробности в файле %LOCALAPPDATA%\\Ollama\\server.log';
+
 class Ollama {
-  constructor({ host = HOST, fetchImpl = globalThis.fetch } = {}) { this.host = host; this.fetch = fetchImpl; }
+  // cpuOnly — не трогать видеокарту (num_gpu: 0). Старые видеокарты (GTX 650 и т.п.) роняют процесс модели Ollama.
+  // onCpuFallback() — вызывается, когда мы сами перешли на процессор после такого падения.
+  constructor({ host = HOST, fetchImpl = globalThis.fetch, cpuOnly = false, onCpuFallback = null } = {}) {
+    this.host = host; this.fetch = fetchImpl; this.cpuOnly = cpuOnly; this.onCpuFallback = onCpuFallback;
+  }
+  opts(extra = {}) { return this.cpuOnly ? { ...extra, num_gpu: 0 } : extra; }
 
   async req(p, opts = {}, timeout = 5000) {
     let r;
@@ -101,7 +109,7 @@ class Ollama {
 
   // Загрузить модель в память заранее: первый ответ на процессоре иначе ждёт загрузку 2–5 ГБ с диска.
   async warmup(model) {
-    await this.req('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '60m' }) }, 300000);
+    await this.withCpuFallback(() => this.req('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '60m', options: this.opts() }) }, 300000));
     return true;
   }
 
@@ -110,9 +118,24 @@ class Ollama {
     return true;
   }
 
+  // Процесс модели упал («connection was forcibly closed», «EOF», «exit status») — обычно из-за старой видеокарты.
+  // Пробуем ещё раз только на процессоре и запоминаем это.
+  async withCpuFallback(fn) {
+    try { return await fn(); } catch (e) {
+      if (this.cpuOnly || !CRASH_RE.test(e.message)) throw e;
+      this.cpuOnly = true;
+      if (this.onCpuFallback) try { this.onCpuFallback(); } catch (_) {}
+      try { return await fn(); } catch (e2) {
+        throw new Error(CRASH_RE.test(e2.message) ? CRASH_HINT : e2.message);
+      }
+    }
+  }
+
   async chat(model, messages, { signal, timeout = 180000 } = {}) {
-    const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: { temperature: 0.4, num_ctx: 4096 } };
-    const r = await this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal, timeoutMs: timeout }, signal ? 0 : timeout);
+    const r = await this.withCpuFallback(() => {
+      const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096 }) };
+      return this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal, timeoutMs: timeout }, signal ? 0 : timeout);
+    });
     const j = await r.json();
     return String((j.message && j.message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   }
@@ -201,4 +224,4 @@ async function composeEmail(o, model, { text, toName, timeout = 180000 }) {
   return parseComposed(answer, text);
 }
 
-module.exports = { composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };
+module.exports = { CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };

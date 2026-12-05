@@ -51,7 +51,14 @@ class Ollama {
   constructor({ host = HOST, fetchImpl = globalThis.fetch } = {}) { this.host = host; this.fetch = fetchImpl; }
 
   async req(p, opts = {}, timeout = 5000) {
-    const r = await this.fetch(this.host + p, { ...opts, signal: opts.signal || (timeout ? AbortSignal.timeout(timeout) : undefined) });
+    let r;
+    try {
+      r = await this.fetch(this.host + p, { ...opts, signal: opts.signal || (timeout ? AbortSignal.timeout(timeout) : undefined) });
+    } catch (e) {
+      if (e.name === 'TimeoutError') throw new Error(`модель не ответила за ${Math.round((opts.timeoutMs || timeout) / 1000)} с`);
+      if (e.name === 'AbortError') throw e;
+      throw new Error('Ollama не запущена (' + ((e.cause && e.cause.code) || e.message) + ')');
+    }
     if (!r.ok) {
       let msg = '';
       try { msg = (await r.json()).error || ''; } catch (_) {}
@@ -92,14 +99,20 @@ class Ollama {
     return true;
   }
 
+  // Загрузить модель в память заранее: первый ответ на процессоре иначе ждёт загрузку 2–5 ГБ с диска.
+  async warmup(model) {
+    await this.req('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '60m' }) }, 300000);
+    return true;
+  }
+
   async remove(model) {
     await this.req('/api/delete', { method: 'DELETE', body: JSON.stringify({ model }) });
     return true;
   }
 
-  async chat(model, messages, { signal, timeout = 120000 } = {}) {
-    const body = { model, messages, stream: false, think: false, keep_alive: '30m', options: { temperature: 0.4, num_ctx: 4096 } };
-    const r = await this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal: signal || AbortSignal.timeout(timeout) });
+  async chat(model, messages, { signal, timeout = 180000 } = {}) {
+    const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: { temperature: 0.4, num_ctx: 4096 } };
+    const r = await this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal, timeoutMs: timeout }, signal ? 0 : timeout);
     const j = await r.json();
     return String((j.message && j.message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   }
@@ -160,6 +173,9 @@ function composePrompt({ toName = '' } = {}) {
     toName ? `Получатель: ${toName}.` : '',
     'Если продиктован готовый текст — сохрани его слова и смысл: исправь только ошибки распознавания речи, пунктуацию и заглавные буквы,',
     'убери повторы и слова-паразиты («э-э», «ну», «как бы», повторённые слова). Ничего не добавляй от себя.',
+    'Письмо читает сам получатель, поэтому обращайся к нему напрямую на «ты»: пользователь диктует о нём в третьем лице',
+    '(«я её очень люблю», «передай ему, что он молодец»), а в письме должно быть «я тебя очень люблю», «ты молодец».',
+    toName ? `Можно начать с обращения по имени: «${toName}, …».` : '',
     'Если продиктована просьба, что написать («пригласи её на чай», «поздравь с днём рождения», «напомни про встречу»), — напиши короткое тёплое письмо',
     'на 1–4 предложения. Не выдумывай факты, даты, места и подписи, которых нет в тексте.',
     'Ответ строго в таком виде, без пояснений и без markdown:',
@@ -180,7 +196,7 @@ function parseComposed(answer, source = '') {
   if (source && t.length > Math.max(600, source.length * 4)) return null;
   return { subject: subject.slice(0, 80), body: t };
 }
-async function composeEmail(o, model, { text, toName, timeout = 60000 }) {
+async function composeEmail(o, model, { text, toName, timeout = 180000 }) {
   const answer = await o.chat(model, [{ role: 'system', content: composePrompt({ toName }) }, { role: 'user', content: text }], { timeout });
   return parseComposed(answer, text);
 }

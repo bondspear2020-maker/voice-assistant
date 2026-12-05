@@ -1202,6 +1202,11 @@ async function llmPull(model) {
     return false;
   }
 }
+// Прогреть: загрузить модель в память в фоне (при старте программы и при включении).
+function llmWarmup() {
+  if (!llmEnabled()) return;
+  ollama.warmup(llmConfig().model).catch(() => {});
+}
 // Спросить локальную модель. → строка-ответ или null («это не мне — пусть решает Claude»)
 let llmHistory = [];
 async function askLocalLlm(text) {
@@ -1245,6 +1250,7 @@ async function composeWithLlm({ text, toName }) {
     return c;
   } catch (e) {
     pipe('llm', 'fail', { note: 'Локальная модель: ' + e.message + ' — отправляю как продиктовано' });
+    inform(`Локальная модель не оформила письмо: ${e.message}. Текст — как продиктовано.`);
     return null;
   }
 }
@@ -1398,6 +1404,7 @@ async function runRequest(text, source, heard) {
       return;
     }
     pipe('llm', err ? 'fail' : 'miss', { note: err ? 'Локальная модель: ' + err.message : 'нужно действие или свежие данные — передаю Claude' });
+    if (err) inform('Локальная модель не ответила: ' + err.message);
     if (!getSecret('apiKey')) {
       const msg = err ? 'Локальная модель не ответила: ' + err.message : 'Это нужно делать через Claude, а ключ Claude не указан (⚙ → Аккаунты).';
       send('agent:event', { type: 'error', message: msg });
@@ -1791,6 +1798,7 @@ function registerIpc() {
     if (typeof patch.composeMail === 'boolean') p.composeMail = patch.composeMail;
     setLlmConfig(p);
     llmHistory = [];
+    if (p.enabled) llmWarmup();
     return llmConfig();
   });
   ipcMain.handle('llm:openPage', () => shell.openExternal(localLlm.DOWNLOAD_PAGE));
@@ -2153,7 +2161,7 @@ function start() {
   app.on('before-quit', () => { quitting = true; hotkey.stop(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => {});
-  app.whenReady().then(init);
+  app.whenReady().then(init).then(() => setTimeout(llmWarmup, 20000));
 }
 
 module.exports = { start };

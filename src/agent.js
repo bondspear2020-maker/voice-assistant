@@ -223,6 +223,9 @@ class Agent {
       try {
         detail = (await res.json()).error?.message || '';
       } catch (_) {}
+      if (/credit balance is too low/i.test(detail)) {
+        throw new Error('На балансе Claude API закончились деньги — Claude сейчас недоступен. Пополнить: console.anthropic.com → Plans & Billing. Команды, которые знает продвинутый обработчик (например, «отправь письмо …»), работают и без Claude.');
+      }
       throw new Error(`API ${res.status}: ${detail || res.statusText}`);
     }
 

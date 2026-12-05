@@ -88,11 +88,14 @@ function parse(text, dict = DICT) {
     if (a < 0) continue;
     const o = ws.findIndex((w, i) => i !== a && hasStem(w, it.object.stems, it.object.except));
     if (o < 0) continue;
-    if ((it.block || []).some((b) => ws.some((w) => w === b || (b.length >= 5 && w.startsWith(b))))) continue;
     // Текст письма — после слова-маркера («что», «текст»…), стоящего после действия и объекта.
     let m = -1;
     for (let i = Math.max(a, o) + 1; i < ws.length; i++) if (it.textMarkers.includes(ws[i])) { m = i; break; }
     const end = m < 0 ? ws.length : m;
+    // Стоп-слова («ответь», «перешли», «это письмо»…) смотрим только в самой команде, до текста письма:
+    // «…приглашаю её на вот это всё» в тексте команду не отменяет.
+    const cmdEnd = m >= 0 ? m : Math.min(ws.length, Math.max(a, o) + 3);
+    if ((it.block || []).some((bk) => ws.slice(0, cmdEnd).some((w) => w === bk || (bk.length >= 5 && w.startsWith(bk))))) continue;
     const recipient = [];
     let email = '';
     for (let i = Math.min(a, o); i < end; i++) {

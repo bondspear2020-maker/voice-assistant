@@ -519,6 +519,28 @@ function restartApp({ hidden = false } = {}) {
   app.relaunch({ args });
   app.quit();
 }
+// Голосом: перед обновлением — «вышла новая версия, обновляюсь», после — что нового.
+const fem = () => getGender() === 'female';
+function updateAnnounce(v) {
+  const text = `Вышла новая версия ${v}. Обновляюсь.`;
+  send('agent:event', { type: 'info', text: `Вышла новая версия ${v} — обновляюсь…` });
+  return speakAndWait(text, { cache: false }, 12000).catch(() => {});
+}
+// Короткий рассказ о версиях после from (не включая) до to (включая) — из поля speech журнала, иначе первая фраза первого пункта.
+function whatsNew(from, to) {
+  let log = [];
+  try { log = require('./changelog'); } catch (_) {}
+  const items = log.filter((e) => runtime.cmp(e.version, from || '0.0.0') > 0 && runtime.cmp(e.version, to) <= 0)
+    .sort((a, b) => runtime.cmp(a.version, b.version))
+    .map((e) => {
+      if (e.speech) return e.speech;
+      const first = String((e.items && e.items[0] && e.items[0][1]) || '').replace(/[«»"]/g, '');
+      const m = first.match(/^[\s\S]*?[.!?](\s|$)/);
+      return (m ? m[0] : first).trim().slice(0, 220);
+    }).filter(Boolean);
+  return items.slice(-3).join(' ');
+}
+
 // Можно ли перезапуститься незаметно: никто не говорит с помощником и окно не на виду (или человек отошёл).
 function idleForUpdate() {
   if (agentBusy || micState !== 'idle' || mailBusy) return false;
@@ -533,7 +555,8 @@ function applyWhenIdle() {
     if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; return; }
     if (!autoUpdate() || !idleForUpdate()) return;
     clearInterval(applyTimer); applyTimer = null;
-    restartApp({ hidden: !win || !win.isVisible() || win.isMinimized() });
+    const hidden = !win || !win.isVisible() || win.isMinimized();
+    updateAnnounce(updater().last.latest).then(() => restartApp({ hidden }));
   };
   applyTimer = setInterval(tryNow, 60 * 1000);
   tryNow();
@@ -562,8 +585,7 @@ async function startupUpdate() {
   if (!autoUpdate() || !updater().repo) return false;
   const quick = await Promise.race([updater().check().catch(() => null), new Promise((r) => setTimeout(() => r('slow'), 4000))]);
   if (quick && quick !== 'slow' && quick.status === 'available' && mayRestartForUpdate()) {
-    send('agent:event', { type: 'info', text: `Обновляю программу до версии ${quick.latest}…` });
-    try { await updater().install(quick); restartApp(); return true; } catch (e) {
+    try { await Promise.all([updater().install(quick), updateAnnounce(quick.latest)]); restartApp(); return true; } catch (e) {
       send('agent:event', { type: 'info', text: 'Не удалось обновиться: ' + e.message });
     }
   } else if (quick === 'slow') {
@@ -572,6 +594,7 @@ async function startupUpdate() {
   }
   if (quick && quick !== 'slow' && quick.status === 'ready' && mayRestartForUpdate()) {
     // уже скачано в прошлый раз, но программа не перезапускалась — перезапускаемся сейчас
+    await updateAnnounce(quick.latest);
     restartApp(); return true;
   }
   sendUpdate();
@@ -583,7 +606,6 @@ async function backgroundUpdate() {
   const before = updater().last && updater().last.status;
   const r = await updateNow();
   if (r.status === 'ready') {
-    if (before !== 'ready') send('agent:event', { type: 'info', text: `Скачана новая версия ${r.latest}. Поставлю её, когда вы не будете со мной разговаривать (или сейчас: Настройки → «Версии» → «Перезапустить»).` });
     applyWhenIdle();
   }
   if (r.status === 'incompatible' && before !== 'incompatible') send('agent:event', { type: 'info', text: `Вышла версия ${r.latest}, её нужно поставить полным установщиком — Настройки (⚙) → «Версии».` });
@@ -1712,12 +1734,16 @@ function init() {
       // Скачанная версия запустилась — больше её не откатываем.
       if (rtInfo().updated) setTimeout(() => runtime.confirm(app.getPath('userData'), rtInfo().version), 15000);
       setInterval(() => backgroundUpdate().catch(() => {}), UPDATE_EVERY);
-      if (getSecret('apiKey')) greet({ silent: quiet }); // приветствие — первым сообщением
-      // После обновления — одна строка в чате (уже после приветствия), где смотреть, что нового.
       const s = loadSettings();
-      if (s.lastSeenVersion !== app.getVersion()) {
-        if (s.lastSeenVersion) send('agent:event', { type: 'info', text: `Обновлено до версии ${app.getVersion()}. Что нового — Настройки (⚙) → «Версии».` });
-        s.lastSeenVersion = app.getVersion(); saveSettings(s);
+      const updatedFrom = s.lastSeenVersion && s.lastSeenVersion !== app.getVersion() ? s.lastSeenVersion : null;
+      if (s.lastSeenVersion !== app.getVersion()) { s.lastSeenVersion = app.getVersion(); saveSettings(s); }
+      const news = updatedFrom ? whatsNew(updatedFrom, app.getVersion()) : '';
+      const newsText = updatedFrom ? `${fem() ? 'Я обновилась' : 'Я обновился'} до версии ${app.getVersion()}.${news ? ' Что нового: ' + news : ''}` : '';
+      // приветствие — первым сообщением; после обновления — сразу рассказ о новом (одной фразой голосом)
+      if (getSecret('apiKey')) greet({ silent: quiet || !!updatedFrom });
+      if (updatedFrom) {
+        send('agent:event', { type: 'info', text: newsText + ' Подробно — Настройки (⚙) → «Версии».' });
+        speak(quiet ? newsText : greetingText() + ' ' + newsText, { cache: false }).catch(() => {});
       }
     }, 400);
   });

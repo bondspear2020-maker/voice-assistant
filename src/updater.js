@@ -105,7 +105,7 @@ class Updater {
     if (!info || info.status !== 'available') throw new Error('Нечего устанавливать.');
     const v = info.latest, mf = info.manifest || {};
     if (mf.version !== v) throw new Error('Описание версии не совпадает.');
-    const tgz = await this._get(info.packageUrl, 'buffer', 120000);
+    const tgz = await this._get(info.packageUrl, 'buffer', 300000);
     if (!tgz.length || tgz.length > MAX_SIZE) throw new Error('Странный размер обновления.');
     let all;
     try { all = untar(zlib.gunzipSync(tgz)); } catch (e) { throw new Error('Архив обновления повреждён: ' + e.message); }

@@ -24,4 +24,4 @@
 ## Скинпаки
 
 Встроенные скинпаки, которые приходят с обновлениями, лежат в `src/avatar-packs/<имя>/` (GIF `<состояние>_<1..4>.gif` и `pack.json`).
-«Руфус» и «Руфус (Новый год)» нарисованы скриптом `tools/avatars/rufus.py` (`python3 tools/avatars/rufus.py src/avatar-packs/rufus [--hat]`, нужен `cairosvg`).
+«Руфус» рисуется скриптом `tools/avatars/rufus.py` (`python3 tools/avatars/rufus.py src/avatar-packs/rufus [--hat santa|snow]`); шапки — `tools/avatars/hats.py`. На готовый GIF-скинпак шапку надевает `tools/avatars/hat_overlay.py` (так сделаны «Смайлик — Дед Мороз» и «Смайлик — Снегурочка»). Нужны `cairosvg`, `numpy`, `scipy`, `Pillow`.

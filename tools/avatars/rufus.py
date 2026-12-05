@@ -2,16 +2,15 @@
 """Скинпак «Руфус»: мультяшная морда пса (рыже-подпалый метис овчарки, тёмная «маска» на лбу и кончике морды,
 полустоячие уши с заломом, светлые брови-пятнышки). 8 состояний × 4 анимации, GIF 160×160 с прозрачным фоном.
 Рисуется векторно (SVG → cairosvg), без чужих картинок.
-  python3 gen.py OUT_DIR [--hat]"""
-import io, math, os, sys
-import cairosvg
+  python3 rufus.py OUT_DIR [--hat santa|snow]"""
+import math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
+from common import W, MATTE, render, save_gif, write_pack_json
+import hats
 
-W = 160
 OUT = sys.argv[1]
-HAT = '--hat' in sys.argv
-NCOL = int(os.environ.get("NCOL", "64"))
-MATTE = (26, 28, 34)  # фон окна — для полупрозрачных краёв
+HAT = sys.argv[sys.argv.index('--hat') + 1] if '--hat' in sys.argv and len(sys.argv) > sys.argv.index('--hat') + 1 and not sys.argv[sys.argv.index('--hat') + 1].startswith('--') else ('santa' if '--hat' in sys.argv else None)
 
 C = dict(
     line='#2b1d14', fur='#c98a4e', furLight='#e3b47c', cream='#f0d2a4', dark='#56392a', darker='#3b281d',
@@ -121,20 +120,6 @@ def mouth(p):
         s.append(f'<path d="M 80 {ty + 1:.2f} L 80 {ty + 4 + 7 * tl:.2f}" stroke="{C["tongueDark"]}" stroke-width="1.6" stroke-linecap="round"/>')
     return ''.join(s)
 
-def hat(swing):
-    sw = swing
-    return (f'<g transform="rotate(-10 82 40)">'
-            # колпак, кончик свисает влево
-            f'<path d="M 54 42 C 54 22 70 10 90 10 C 104 10 112 20 110 42 Z" fill="{C["red"]}" stroke="{C["line"]}" stroke-width="3" stroke-linejoin="round"/>'
-            f'<path d="M 66 20 C 56 16 44 18 {36 + sw:.2f} {28 + abs(sw) * 0.3:.2f} C 46 28 56 30 64 34 Z" fill="{C["red"]}" stroke="{C["line"]}" stroke-width="3" stroke-linejoin="round"/>'
-            f'<path d="M 96 14 C 104 18 106 28 104 40 L 110 40 C 112 22 106 14 96 12 Z" fill="{C["redDark"]}" opacity="0.7"/>'
-            f'<circle cx="{34 + sw:.2f}" cy="{30 + abs(sw) * 0.3:.2f}" r="8" fill="{C["white"]}" stroke="{C["line"]}" stroke-width="2.6"/>'
-            f'<circle cx="{32 + sw:.2f}" cy="{27.5 + abs(sw) * 0.3:.2f}" r="3" fill="#fff"/>'
-            # меховая опушка
-            f'<rect x="46" y="36" width="72" height="15" rx="7.5" fill="{C["white"]}" stroke="{C["line"]}" stroke-width="3"/>'
-            f'<path d="M 52 47 Q 82 51 112 47" stroke="{C["whiteShade"]}" stroke-width="3" fill="none" stroke-linecap="round"/>'
-            f'</g>')
-
 # ---------------------------------------------------------------- реквизит
 def book(page):
     # раскрытая книга внизу, как у смайлика по умолчанию; page 0..1 — переворот страницы
@@ -236,7 +221,7 @@ def dog(p):
     for extra in p.get('onFace', []):
         s.append(extra)
     if HAT:
-        s.append(hat(p.get('swing', 0.0)))
+        s.append(hats.hat(HAT, t=p.get('t', 0.0), swing=p.get('swing', 0.0)))
     s.append('</g>')
     for extra in p.get('props', []):
         s.append(extra)
@@ -358,46 +343,16 @@ STATES = {  # имя: (функция, кадров, мс на кадр)
     'read': (read, 24, 90), 'search': (search, 24, 75), 'mail': (mail, 20, 80), 'curious': (curious, 24, 80),
 }
 
-# ---------------------------------------------------------------- рендер
-def render(svg):
-    png = cairosvg.svg2png(bytestring=svg.encode(), output_width=W * 3, output_height=W * 3)
-    im = Image.open(io.BytesIO(png)).convert('RGBA').resize((W, W), Image.LANCZOS)
-    return im
-
-def to_gif_frame(im):
-    # полупрозрачные края — на фон окна, остальное прозрачно (GIF умеет только «да/нет»)
-    bg = Image.new('RGBA', im.size, MATTE + (255,))
-    comp = Image.alpha_composite(bg, im)
-    alpha = im.split()[3]
-    mask = alpha.point(lambda a: 255 if a >= 96 else 0)
-    rgb = comp.convert('RGB')
-    pal = rgb.quantize(colors=NCOL, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    # индекс 255 — прозрачный
-    px = pal.load(); m = mask.load()
-    out = pal.copy()
-    pal_list = pal.getpalette()[:255 * 3] + [0, 0, 0]
-    out.putpalette(pal_list)
-    o = out.load()
-    for y in range(W):
-        for x in range(W):
-            if m[x, y] == 0:
-                o[x, y] = 255
-    out.info['transparency'] = 255
-    return out
-
 def build():
     os.makedirs(OUT, exist_ok=True)
     total = 0
     for name, (fn, n, ms) in STATES.items():
         for v in (1, 2, 3, 4):
-            frames = [to_gif_frame(render(dog(fn(v, i / n)))) for i in range(n)]
+            frames = [render(dog({**fn(v, i / n), 't': i / n})) for i in range(n)]
             path = os.path.join(OUT, f'{name}_{v}.gif')
-            frames[0].save(path, save_all=True, append_images=frames[1:], duration=ms, loop=0, disposal=2,
-                           transparency=255, optimize=False)
+            save_gif(path, frames, ms)
             total += os.path.getsize(path)
-    title = 'Руфус (Новый год)' if HAT else 'Руфус'
-    with open(os.path.join(OUT, 'pack.json'), 'w', encoding='utf8') as f:
-        f.write('{ "name": "%s", "author": "VoiceAssistant" }\n' % title)
+    write_pack_json(OUT, {None: 'Руфус', 'santa': 'Руфус — Дед Мороз', 'snow': 'Руфус — Снегурочка'}[HAT])
     print(f'{OUT}: {total / 1024:.0f} KB')
 
 if __name__ == '__main__':
@@ -405,7 +360,7 @@ if __name__ == '__main__':
         sheet = Image.new('RGBA', (W * 8, W * 4), MATTE + (255,))
         for i, (name, (fn, n, ms)) in enumerate(STATES.items()):
             for v in (1, 2, 3, 4):
-                im = render(dog(fn(v, 0.4)))
+                im = render(dog({**fn(v, 0.4), 't': 0.4}))
                 sheet.alpha_composite(im, (i * W, (v - 1) * W))
         sheet.save(OUT)
     else:

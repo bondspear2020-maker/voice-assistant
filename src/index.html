@@ -342,7 +342,7 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <canvas id="confetti" aria-hidden="true"></canvas>
   <header>
-    <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="pipe" title="Визуализация исполнения: как прошла каждая команда. Двойной клик — очистить"></span></span>
+    <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
@@ -557,7 +557,7 @@
         <div class="group">
           <div class="ghead"><b>Визуализация исполнения</b><span>Значки рядом с версией: как проходит каждая команда</span></div>
           <label class="check"><input type="checkbox" id="pipeOn"> Показывать шаги команды: 🎤 распознавание речи → ⚙⚙ локальный обработчик → ✉ почта или Claude</label>
-          <small>Текущий шаг медленно мигает, завершённые остаются. Каждая новая команда — новая группа значков справа. Наведите на значок — подсказка, что случилось. Двойной клик по значкам — очистить.</small>
+          <small>Показаны шаги последней команды: текущий шаг медленно мигает, завершённые остаются, пока вы не дадите новую команду — тогда значки стираются и всё начинается заново. Наведите на значок — подсказка, что случилось. Двойной клик по значкам — очистить.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
@@ -2323,12 +2323,11 @@ function pipeSave() {
 }
 function pipeNewRun() {
   const box = $('pipe');
-  // то, что не успело закончиться в прошлой команде, больше не мигает
-  box.querySelectorAll('.pi.active').forEach((i) => { i.className = 'pi ' + (i.classList.contains('wide') ? 'wide ' : '') + 'cancel'; });
+  // Новая команда — значки прошлой стираются: видно только, как проходит (или прошла) последняя.
+  box.innerHTML = '';
   pipeRun = document.createElement('span');
   pipeRun.className = 'run';
   box.appendChild(pipeRun);
-  while (box.children.length > 40) box.firstChild.remove();
 }
 function onPipe(ev) {
   if (ev.start || !pipeRun || !pipeRun.isConnected) pipeNewRun();

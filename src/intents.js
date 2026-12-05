@@ -84,9 +84,11 @@ function parse(text, dict = DICT) {
   const { raw, out } = tokens(text);
   const ws = out.map((t) => t.w);
   for (const it of dict.intents) {
-    const a = ws.findIndex((w) => hasStem(w, it.action.stems, it.action.except));
+    // Команда — в начале фразы: слово-действие среди первых трёх слов («слушай, напиши письмо …»),
+    // объект рядом с ним («напиши письмо», «отправь маме письмо»). Слова «напиши письмо» внутри текста команду не создают.
+    const a = ws.findIndex((w, i) => i <= (it.actionWithin ?? 2) && hasStem(w, it.action.stems, it.action.except));
     if (a < 0) continue;
-    const o = ws.findIndex((w, i) => i !== a && hasStem(w, it.object.stems, it.object.except));
+    const o = ws.findIndex((w, i) => i !== a && Math.abs(i - a) <= (it.objectNear ?? 3) && hasStem(w, it.object.stems, it.object.except));
     if (o < 0) continue;
     // Текст письма — после слова-маркера («что», «текст»…), стоящего после действия и объекта.
     let m = -1;

@@ -2060,8 +2060,21 @@ window.api.onAvatarChanged(async (cfg) => {
   if ($('avPack').querySelector(`option[value="${CSS.escape(cfg.pack)}"]`)) { $('avPack').value = cfg.pack; renderAvPreview(); }
 });
 
+// Переписка переживает перезапуск ради обновления: сохраняем журнал чата и возвращаем его после перезапуска.
+let chatSaveT = 0;
+function saveChat() {
+  clearTimeout(chatSaveT);
+  chatSaveT = setTimeout(() => { try { localStorage.setItem('va.chat', JSON.stringify({ at: Date.now(), html: $('log').innerHTML })); } catch (_) {} }, 400);
+}
+window.api.onRestoreChat(() => {
+  try {
+    const j = JSON.parse(localStorage.getItem('va.chat') || 'null');
+    if (j && j.html && Date.now() - j.at < 30 * 60 * 1000) { $('log').innerHTML = j.html; $('log').scrollTop = $('log').scrollHeight; }
+  } catch (_) {}
+});
 window.api.onEvent((ev) => {
   avEvent(ev);
+  saveChat();
   if (ev.type === 'user') {
     botEl = null;
     setBusy(true);

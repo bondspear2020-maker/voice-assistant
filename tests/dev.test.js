@@ -3,12 +3,20 @@ const assert = require('assert'); const fs = require('fs'); const os = require('
 const APP = process.argv[2];
 const { DevRequests } = require(APP + '/src/devrequests.js');
 const src = fs.readFileSync(APP + '/src/app-mode.js', 'utf8');
-const DEV_RE = eval(src.match(/const DEV_RE = (\/.*\/[a-z]*);/)[1]);
-const m = (t) => (t.match(DEV_RE) || [])[1] || null;
+const parseDev = new Function(src.slice(src.indexOf('const DEV_FILLER'), src.indexOf('async function sendDevRequest')) + '\nreturn parseDev;')();
+const m = (t) => parseDev(t);
+// как записали голосом или набрали
 assert.strictEqual(m('Доработка, добавь кнопку погоды'), 'добавь кнопку погоды');
 assert.strictEqual(m('доработка сделай тёмную тему'), 'сделай тёмную тему');
 assert.strictEqual(m('ДОРАБОТКА: курс доллара'), 'курс доллара');
-for (const t of ['какие доработки готовы', 'доработки отправлены?', 'расскажи про доработка', 'доработка']) assert.strictEqual(m(t), null, t);
+assert.strictEqual(m('доработка проблема в том что когда закрывается окно чата я не могу его развернуть'), 'проблема в том что когда закрывается окно чата я не могу его развернуть');
+assert.strictEqual(m('так доработка когда закрываю окно не могу развернуть'), 'когда закрываю окно не могу развернуть');
+assert.strictEqual(m('слушай доработку сделай двойной клик по иконке'), 'сделай двойной клик по иконке');
+assert.strictEqual(m('до работка добавь курс валют'), 'добавь курс валют');
+assert.strictEqual(m('доработай окно настроек шире'), 'окно настроек шире');
+// не задачи
+for (const t of ['какие доработки готовы', 'доработки отправлены?', 'расскажи про доработка', 'доработка', 'открой проводник', 'ну доработки какие готовы', 'отправь письмо маме доработка завтра'])
+  assert.strictEqual(m(t), null, t);
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dev-')), 'd.json');
 const dr = new DevRequests(file);
 const c = dr.compose('Добавь кнопку погоды в шапку чата', '1.53.0', new Date('2026-12-05T14:40:05'));

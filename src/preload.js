@@ -109,5 +109,6 @@ contextBridge.exposeInMainWorld('api', {
   testEleven: (key) => ipcRenderer.invoke('eleven:test', key),
   onEvent: (cb) => ipcRenderer.on('agent:event', (_e, ev) => cb(ev)),
   onFocus: (cb) => ipcRenderer.on('ui:focus', () => cb()),
+  onRestoreChat: (cb) => ipcRenderer.on('ui:restoreChat', () => cb()),
   onOpenSettings: (cb) => ipcRenderer.on('ui:settings', (_e, tab) => cb(tab))
 });

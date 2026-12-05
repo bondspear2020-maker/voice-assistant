@@ -546,8 +546,9 @@ function whatsNew(from, to) {
 // Можно ли перезапуститься незаметно: никто не говорит с помощником и окно не на виду (или человек отошёл).
 function idleForUpdate() {
   if (agentBusy || micState !== 'idle' || mailBusy) return false;
-  const away = powerMonitor.getSystemIdleTime() >= 120;
-  return !win || !win.isVisible() || win.isMinimized() || away;
+  if (ttsAbort) return false; // ещё говорит
+  // окно скрыто — сразу; на виду — когда полминуты не трогали клавиатуру и мышь (переписка сохранится)
+  return !win || !win.isVisible() || win.isMinimized() || powerMonitor.getSystemIdleTime() >= 30;
 }
 let applyTimer = null;
 // ---------- Доработки голосом (см. devrequests.js) ----------
@@ -568,7 +569,19 @@ function devDoneIn(from, to) {
   return changed.map((it) => it.text.replace(/\s+/g, ' ').slice(0, 60));
 }
 // Ключевое слово — «доработка» в начале фразы: «Доработка, сделай …», «доработка: добавь …».
-const DEV_RE = /^\s*доработка[\s,:.\-—!]+([\s\S]{3,})$/i;
+// Речь распознаётся неточно, поэтому принимаем и «доработку», «доработай», «до работка», а впереди — до трёх слов-связок («так», «слушай», «окей»…).
+const DEV_FILLER = /^(так|ну|слушай|окей|ок|значит|смотри|итак|давай|вот|эй|а|э|ээ|помощник|помощница|claude|клод|нужна|нужно|новая|есть|у|меня|сделай)$/i;
+function parseDev(text) {
+  const t = String(text || '').trim().replace(/^[«"'“]+/, '');
+  const m = t.match(/^((?:[а-яёa-z]+[\s,]+){0,3}?)(до\s?работ(?:ка|ку|ки|ке|ай|айте|ать))[\s,:.\-—!]+([\s\S]{3,})$/i);
+  if (!m) return null;
+  const lead = m[1].split(/[\s,]+/).filter(Boolean);
+  if (lead.some((w) => !DEV_FILLER.test(w))) return null;
+  const rest = m[3].trim();
+  // «доработки готовы?», «какие доработки…» — вопрос о доработках, а не задача
+  if (/\?\s*$/.test(rest) || (/ки$/i.test(m[2]) && /^(какие|какая|что|где|сколько|готов|готова|готовы|отправлен)/i.test(rest))) return null;
+  return rest;
+}
 async function sendDevRequest(text) {
   const cfg = mailConfig();
   if (!cfg.email || !cfg.password) throw new Error('нужна почта Gmail — Настройки → Аккаунты → Gmail.');
@@ -1143,10 +1156,10 @@ async function runRequest(text, source, heard) {
   const gender = getGender();
 
   // 0. «Доработка …» — задача разработчику: уходит сразу, без Claude и без вопросов.
-  const dev = !untrusted && text.match(DEV_RE);
+  const dev = !untrusted ? parseDev(text) : null;
   if (dev) {
     try {
-      const id = await sendDevRequest(dev[1]);
+      const id = await sendDevRequest(dev);
       const reply = `${gender === 'female' ? 'Приняла' : 'Принял'} доработку и ${gender === 'female' ? 'отправила' : 'отправил'} разработчику. Новая версия придёт сама.`;
       send('agent:event', { type: 'text', text: reply + ` (задача ${id})` });
       send('agent:event', { type: 'done', cost: 0 });
@@ -1799,9 +1812,15 @@ function createTray() {
     icons[n] = nativeImage.createFromPath(path.join(__dirname, n === 'idle' ? 'icon.png' : `icon-${n}.png`));
   }
   tray = new Tray(icons.idle);
-  tray.setToolTip('Голосовой помощник');
-  // В меню трея единственный пункт.
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Закрыть программу', click: quitApp }]));
+  tray.setToolTip('Голосовой помощник — двойной клик открывает чат');
+  // Клик (и двойной клик) по значку — открыть чат; в меню — «Открыть чат» и «Закрыть программу».
+  tray.on('click', () => showWindow());
+  tray.on('double-click', () => showWindow());
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Открыть чат', click: () => showWindow() },
+    { type: 'separator' },
+    { label: 'Закрыть программу', click: quitApp }
+  ]));
 }
 
 function init() {
@@ -1821,6 +1840,7 @@ function init() {
   // При запуске (в том числе с Windows) сразу открываем основное окно и здороваемся.
   win.once('ready-to-show', () => {
     const quiet = AFTER_UPDATE; // перезапуск ради обновления: без голоса, окно — как было
+    if (quiet) send('ui:restoreChat'); // переписка до обновления остаётся на месте
     if (!(quiet && process.argv.includes('--hidden'))) showWindow();
     setTimeout(async () => {
       if (!quiet && await startupUpdate()) return; // ставится новая версия — сейчас перезапустимся
@@ -1835,7 +1855,7 @@ function init() {
       const reqText = doneReqs.length ? ' ' + (doneReqs.length === 1 ? `Готова доработка «${doneReqs[0]}».` : `Готовы доработки: ${doneReqs.map((t) => '«' + t + '»').join(', ')}.`) : '';
       const newsText = updatedFrom ? `${fem() ? 'Я обновилась' : 'Я обновился'} до версии ${app.getVersion()}.${reqText}${news ? ' Что нового: ' + news : ''}` : '';
       // приветствие — первым сообщением; после обновления — сразу рассказ о новом (одной фразой голосом)
-      if (getSecret('apiKey')) greet({ silent: quiet || !!updatedFrom });
+      if (getSecret('apiKey') && !quiet) greet({ silent: !!updatedFrom });
       setTimeout(() => devStatuses().catch(() => {}), 20000);
       if (updatedFrom) {
         send('agent:event', { type: 'info', text: newsText + ' Подробно — Настройки (⚙) → «Версии».' });

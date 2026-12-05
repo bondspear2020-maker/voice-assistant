@@ -1,0 +1,2070 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src blob:; img-src data: https://m.media-amazon.com">
+<title>Голосовой помощник</title>
+<style>
+  :root { --bg:#14161a; --panel:#1c1f26; --line:#2a2e38; --text:#e8eaf0; --muted:#8b93a7; --accent:#d9825b; --user:#2b3140; --rec:#de4040; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  #app { display:flex; flex-direction:column; height:100%; position:relative; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
+  header b { font-weight:600; }
+  header .btns button { margin-left:6px; }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#1b1108; font-weight:600; }
+  button.rec { background:var(--rec); border-color:var(--rec); color:#fff; }
+  #log { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:90%; padding:8px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--user); }
+  .bot { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
+  .tool { align-self:flex-start; font-size:12px; color:var(--muted); font-family:Consolas, monospace; }
+  .tool.err { color:#e07a7a; }
+  .cost { align-self:flex-start; font-size:11px; color:var(--muted); opacity:.7; margin-top:-6px; }
+  .mailcard { align-self:flex-start; max-width:92%; border-left:2px solid var(--accent); padding:4px 0 4px 10px; }
+  .mailcard b { display:block; font-size:12px; color:var(--muted); font-weight:500; }
+  .usage { font-size:12px; color:var(--muted); }
+  .badge { display:inline-block; font-size:10px; color:var(--accent); border:1px solid var(--line); border-radius:6px; padding:0 5px; margin-left:6px; vertical-align:1px; }
+  #cacheList { display:flex; flex-direction:column; gap:4px; font-size:12px; max-height:180px; overflow:auto; }
+  .err-msg { align-self:stretch; color:#e07a7a; font-size:13px; }
+  .hint { color:var(--muted); text-align:center; margin:auto; padding:0 20px; }
+  /* Аватар: полоса над чатом или над полем ввода */
+  #avatarBar { display:none; align-items:center; gap:10px; padding:6px 14px 2px; flex:none; }
+  #avatarBar.on { display:flex; }
+  #avatarBar.center { justify-content:center; }
+  #avatarBar.right { flex-direction:row-reverse; }
+  #avatarBar.bottom { padding:2px 14px 4px; }
+  #avatarImg { width:var(--av, 96px); height:var(--av, 96px); object-fit:contain; flex:none; image-rendering:auto; user-select:none; -webkit-user-drag:none; }
+  #avatarImg { cursor:pointer; }
+  #avatarLabel { font-size:12px; color:var(--muted); min-height:1em; }
+  #avatarBar.center #avatarLabel { position:absolute; opacity:0; }
+  #status { min-height:22px; padding:2px 14px; font-size:12px; color:var(--muted); }
+  #status.rec { color:var(--rec); }
+  form#chat { display:flex; gap:8px; padding:10px 14px; border-top:1px solid var(--line); }
+  #input { flex:1; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; outline:none; }
+  #input:focus { border-color:var(--accent); }
+  #settings { position:absolute; inset:0; z-index:10; background:var(--bg); display:none; flex-direction:column; }
+  #settings.open { display:flex; flex-direction:row; }
+  /* Боковое меню разделов: сворачивается до иконок (кнопка вверху), состояние запоминается */
+  #setSide { width:214px; flex:none; display:flex; flex-direction:column; gap:6px; padding:10px 8px; background:#181b21; border-right:1px solid var(--line);
+    overflow:hidden; transition:width .28s cubic-bezier(.2,.8,.2,1); }
+  #settings.collapsed #setSide { width:56px; }
+  #sideHead { display:flex; align-items:center; gap:6px; height:36px; flex:none; }
+  #btnSide { width:40px; height:36px; flex:none; padding:0; display:flex; align-items:center; justify-content:center; background:none; border:0; border-radius:8px; color:var(--muted); }
+  #btnSide:hover { background:var(--panel); color:var(--text); }
+  #btnSide svg .chev { transition:transform .28s cubic-bezier(.2,.8,.2,1); transform-origin:16px 12px; }
+  #settings.collapsed #btnSide svg .chev { transform:scaleX(-1); }
+  #sideTitle { font-weight:600; white-space:nowrap; transition:opacity .18s; }
+  #tabs { display:flex; flex-direction:column; gap:2px; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; }
+  #tabs::-webkit-scrollbar { display:none; }
+  #tabs button { display:flex; align-items:center; gap:12px; flex:none; height:36px; padding:0 11px; background:none; border:0; border-radius:8px;
+    color:var(--muted); font-size:13px; white-space:nowrap; text-align:left; transition:background .15s, color .15s; }
+  #tabs button svg { width:18px; height:18px; flex:none; }
+  #tabs button .tl { overflow:hidden; text-overflow:ellipsis; transition:opacity .18s; }
+  #settings.collapsed #tabs .tl, #settings.collapsed #sideTitle { opacity:0; }
+  #tabs button:hover { background:var(--panel); color:var(--text); }
+  #tabs button[aria-selected="true"] { background:#262a33; color:var(--text); font-weight:600; }
+  #tabs button[aria-selected="true"] svg { color:var(--accent); }
+  #tabs button:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
+  #setMain { flex:1; min-width:0; display:flex; flex-direction:column; }
+  @media (prefers-reduced-motion: reduce) { #setSide, #tabs .tl, #sideTitle, #btnSide svg .chev, #settings input[type=checkbox], #settings input[type=checkbox]::before, .tgroup span, .tgroup::after, .acc-chev { transition:none !important; } .spin { animation-duration:2.4s; } }
+  #panes { flex:1; overflow-y:auto; padding:16px 18px; }
+  .pane { display:flex; flex-direction:column; gap:14px; }
+  /* Блок настроек одного сервиса / функции: рамка + заголовок */
+  .group { display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:10px; padding:12px 14px 14px; }
+  .ghead { display:flex; flex-direction:column; gap:2px; padding-bottom:9px; margin-bottom:2px; border-bottom:1px solid var(--line); }
+  .ghead b { font-size:14px; font-weight:600; letter-spacing:.1px; }
+  .ghead span { font-size:11.5px; color:var(--muted); line-height:1.35; }
+  .group > small:empty { display:none; }
+  .pane[hidden] { display:none; }
+  .pane > .section:first-child { border-top:0; margin-top:0; padding-top:0; }
+  #setFoot { display:flex; gap:8px; padding:10px 18px; border-top:1px solid var(--line); flex:none; }
+  #settings label { color:var(--muted); font-size:12px; margin-top:4px; }
+  #settings select { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; outline:none; }
+  #wpBlock { display:flex; flex-direction:column; gap:8px; }
+  #wpBlock.hidden { display:none; }
+  #settings input { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; outline:none; }
+  .row { display:flex; gap:8px; margin-top:10px; }
+  .heard { display:block; margin-top:3px; font-size:11px; color:var(--muted); }
+  #aliasList { display:flex; flex-direction:column; gap:6px; }
+  .alias { display:flex; align-items:center; gap:6px; }
+  .alias input { flex:1; min-width:0; }
+  .alias span { color:var(--muted); }
+  .alias button { padding:4px 9px; color:var(--muted); }
+  .check { display:flex; align-items:center; gap:8px; color:var(--text); font-size:13px; margin-top:4px; cursor:pointer; }
+  .check input { width:16px; height:16px; accent-color:var(--accent); }
+  /* Переключатели вместо галочек: текст слева, переключатель справа */
+  #settings .check { flex-direction:row-reverse; justify-content:space-between; gap:14px; color:var(--text); font-size:13px; padding:3px 0; }
+  #settings input[type=checkbox]:not(.chips input) { -webkit-appearance:none; appearance:none; position:relative; flex:none; width:40px; height:22px; margin:0; padding:0;
+    border:0; border-radius:11px; background:#3a3f4b; cursor:pointer; transition:background .2s; }
+  #settings input[type=checkbox]:not(.chips input)::before { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%;
+    background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.35); transition:transform .2s cubic-bezier(.2,.8,.2,1); }
+  #settings input[type=checkbox]:not(.chips input):checked { background:var(--accent); }
+  #settings input[type=checkbox]:not(.chips input):checked::before { transform:translateX(18px); }
+  #settings input[type=checkbox]:not(.chips input):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #settings input[type=checkbox]:not(.chips input):disabled { opacity:.45; cursor:default; }
+  #ttsBlock { display:flex; flex-direction:column; gap:8px; }
+  #ttsBlock.hidden { display:none; }
+  .section { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); color:var(--text); font-weight:600; }
+  .vol { display:flex; align-items:center; gap:10px; }
+  .vol input[type=range] { flex:1; accent-color:var(--accent); padding:0; border:0; background:none; }
+  .vol span { min-width:40px; text-align:right; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  #contactList { display:flex; flex-direction:column; gap:6px; }
+  #contactList .alias input[type=email] { flex:1.7; }
+  #contactEmpty { color:var(--muted); font-size:12px; }
+  #schedList { display:flex; flex-direction:column; gap:4px; font-size:12px; }
+  .sched { display:flex; align-items:center; gap:8px; }
+  .sched span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sched .warn { color:#e5a04b; }
+  .sched button { padding:3px 8px; color:var(--muted); }
+  .muted { color:var(--muted); font-size:12px; }
+  #aliasEmpty { color:var(--muted); font-size:12px; }
+  small { color:var(--muted); }
+  .hide { display:none !important; }
+  .zstatus { font-size:13px; min-height:18px; }
+  .zstatus.ok { color:#4cc38a; }
+  .zstatus.bad { color:#e5646b; }
+  #zohoBadge { margin-left:8px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; font-size:11px; color:var(--muted); cursor:pointer; }
+  #tgWatchList, #tgPickList { display:flex; flex-direction:column; gap:6px; }
+  #tgPickList { max-height:220px; overflow-y:auto; gap:2px; }
+  .tgrow { display:flex; align-items:center; gap:6px; }
+  #dailyList { display:flex; flex-direction:column; gap:6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips label { display:inline-flex; align-items:center; margin:0; padding:4px 10px; border:1px solid var(--line); border-radius:999px; cursor:pointer; font-size:12px; color:var(--muted); user-select:none; }
+  .chips input { position:absolute; opacity:0; pointer-events:none; }
+  .chips label:has(input:checked) { color:var(--text); border-color:var(--accent, #3b82f6); background:color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
+  .chips label:has(input:focus-visible) { outline:2px solid var(--accent, #3b82f6); outline-offset:1px; }
+  .meal input.dname { flex:1; min-width:0; padding:5px 8px; }
+  .meal input.dname.off, .meal input.mtime.off { opacity:.45; }
+  .meal button.ddel { padding:3px 9px; color:var(--muted); flex:none; }
+  #dailyEmpty { color:var(--muted); font-size:12px; }
+  .meal { display:flex; align-items:center; gap:10px; }
+  #avPreview { display:flex; flex-direction:column; gap:10px; }
+  .avrow { display:flex; align-items:center; gap:6px; }
+  .avrow span { width:96px; flex:none; font-size:12px; color:var(--muted); }
+  .avrow img { width:56px; height:56px; object-fit:contain; }
+  .avrow em { font-style:normal; font-size:11px; color:var(--muted); }
+  /* Версии */
+  #verList { display:flex; flex-direction:column; gap:18px; }
+  #updBox { margin-bottom:22px; }
+  .updcur { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:600; }
+  .updcur em { font-style:normal; font-weight:500; }
+  .updcur em:empty { display:none; }
+  .ver h3 { margin:0 0 6px; font-size:14px; display:flex; align-items:baseline; gap:8px; }
+  .ver h3 small { font-weight:normal; }
+  .ver h3 .cur { font-size:10px; color:var(--accent); border:1px solid var(--line); border-radius:6px; padding:0 6px; font-weight:600; }
+  .ver ul { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px; }
+  .ver li { display:flex; gap:8px; font-size:13px; line-height:1.4; }
+  .ver li em { flex:none; width:78px; font-style:normal; font-size:11px; color:var(--muted); padding-top:2px; }
+  .ver li em.new { color:var(--accent); }
+  .meal label.check { flex:1; margin:0; }
+  .meal input.mtime { width:72px; flex:none; padding:5px 8px; text-align:center; font-variant-numeric:tabular-nums; }
+  .meal input.mtime:disabled { opacity:.45; }
+  .meal input.mtime.bad, .meal input.dname.bad { border-color:#e5484d; }
+  .tgrow input, .tgrow select { flex:1; min-width:0; }
+  .tgrow .tgt { flex:1.2; min-width:0; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tgrow button { padding:4px 9px; color:var(--muted); }
+  .tgpick { display:flex; align-items:center; gap:8px; padding:4px 2px; border-radius:6px; cursor:pointer; font-size:13px; }
+  .tgpick:hover { background:var(--panel); }
+  .tgpick span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tgpick em { font-style:normal; color:var(--muted); font-size:11px; }
+  .tgpick.added { opacity:.45; cursor:default; }
+  #tgPicker { display:flex; flex-direction:column; gap:6px; }
+
+  /* Группы в боковом меню; в свёрнутом виде подзаголовок становится тонкой линией */
+  .tgroup { position:relative; flex:none; height:28px; display:flex; align-items:flex-end; padding:0 11px 5px; font-size:11px; font-weight:600;
+    letter-spacing:.06em; text-transform:uppercase; color:#6b7286; white-space:nowrap; user-select:none; }
+  .tgroup:first-child { height:20px; }
+  .tgroup span { transition:opacity .18s; }
+  .tgroup::after { content:""; position:absolute; left:8px; right:8px; top:60%; height:1px; background:#2e3340; opacity:0; transition:opacity .18s; }
+  .tgroup:first-child::after { display:none; }
+  #settings.collapsed .tgroup span { opacity:0; }
+  #settings.collapsed .tgroup::after { opacity:1; }
+  #tabs button { position:relative; }
+  .tdot { width:8px; height:8px; border-radius:50%; background:#e5646b; flex:none; margin-left:auto; }
+  .tdot[hidden] { display:none; }
+  #settings.collapsed .tdot { position:absolute; top:6px; left:26px; box-shadow:0 0 0 2px #181b21; }
+  /* Статусы: зелёный — работает, красный — ошибка, серый — нейтрально. Оранжевый акцент для статусов не используется. */
+  .dot { width:7px; height:7px; border-radius:50%; background:#6b7286; flex:none; display:inline-block; }
+  .dot.ok { background:#4cc38a; } .dot.bad { background:#e5646b; } .dot.none { background:none; border:1.5px solid #6b7286; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600; white-space:nowrap; background:#262a33; color:#c9cede; }
+  .pill.warn { background:#3a3020; color:#f1c46b; }
+  .pill.ok { background:#1d3328; color:#6fd3a2; } .pill.bad { background:#3a2328; color:#f08a90; } .pill.none { background:none; color:var(--muted); padding:2px 0; }
+  .spin { width:10px; height:10px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .8s linear infinite; flex:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  /* Аккаунты */
+  .acc-top { display:flex; align-items:center; gap:10px; }
+  .acc-sum { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--muted); }
+  .acc-sum span { display:inline-flex; align-items:center; gap:6px; }
+  .acc-lead { margin-top:-6px; }
+  #accList { display:flex; flex-direction:column; gap:8px; }
+  .acc { border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+  .acc.bad { order:-1; border-color:#5a2f35; background:#1f1a1e; }
+  .acc.none, .acc.unused { background:none; border-style:dashed; border-color:#3a3f4b; }
+  .acc.unused .acc-row { opacity:.65; }
+  #settings .acc-row { width:100%; display:flex; align-items:center; gap:12px; padding:11px 12px; background:none; border:0; border-radius:12px; text-align:left; color:var(--text); font-size:13px; }
+  .acc-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .acc-ic { width:34px; height:34px; flex:none; border-radius:9px; background:#2a2e38; display:flex; align-items:center; justify-content:center; color:#c9cede; }
+  .acc-ic svg { width:18px; height:18px; }
+  .acc-txt { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+  .acc-name { font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .acc-who { font-style:normal; font-weight:400; font-size:12px; color:var(--muted); margin-left:7px; }
+  .acc-uses { font-size:12px; color:var(--muted); line-height:1.35; }
+  .acc-st { display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex:none; }
+  .acc-when { font-size:11px; color:#6b7286; margin-top:1px; }
+  .acc-when:empty { display:none; }
+  .acc-cta { display:none; flex:none; padding:5px 11px; border:1px solid #3a3f4b; border-radius:8px; font-size:12.5px; color:var(--text); background:#232731; }
+  .acc.none .acc-cta { display:inline-block; }
+  .acc.none .acc-st { display:none; }
+  .acc-chev { width:16px; height:16px; flex:none; color:var(--muted); transition:transform .2s; }
+  .acc-row[aria-expanded="true"] .acc-chev { transform:rotate(180deg); }
+  .acc-body { display:flex; flex-direction:column; gap:8px; padding:0 14px 14px 58px; }
+  .acc-body[hidden] { display:none; }
+  .acc-msg { font-size:13px; line-height:1.45; color:#e9b8bb; }
+  .acc-msg:empty { display:none; }
+  .acc-free .free { display:flex; align-items:center; gap:10px; font-size:12.5px; }
+  .acc-free .free svg { width:17px; height:17px; flex:none; color:var(--muted); }
+  .acc-free .free b { width:86px; flex:none; font-weight:500; }
+  .acc-free .free span { flex:1; min-width:0; color:var(--muted); }
+  .acc-free .free em { font-style:normal; font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:6px; padding:1px 7px; white-space:nowrap; }
+  @media (max-width:600px) { .acc-body { padding-left:14px; } .acc-free .free em { display:none; } }
+  /* Подпись источника внизу блока: глобус — открытый источник, ключ — аккаунт, ноутбук — офлайн */
+  #settings a { color:#e8956f; }
+  .src { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--muted); padding-top:9px; margin-top:2px; border-top:1px solid #22262f; }
+  .src:empty { display:none; }
+  .src svg { width:14px; height:14px; flex:none; }
+  #settings .src a { color:var(--text); text-decoration:none; border-bottom:1px solid #4a5060; cursor:pointer; }
+  #settings .src a:hover { border-color:var(--accent); }
+  .src.bad { align-items:flex-start; border:0; padding:9px 11px; border-radius:8px; background:#2a1d21; color:#e9b8bb; line-height:1.45; }
+  .src.bad svg { color:#e5646b; margin-top:2px; }
+  #settings .src.bad a { color:#f2ad8e; border-color:#7a4a3a; }
+  /* «Что посмотреть?»: подборка в чате — ряды кликабельных обложек */
+  .watchcard { align-self:stretch; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 0 6px; display:flex; flex-direction:column; gap:14px; }
+  .wc-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; padding:0 14px; }
+  .wc-head b { font-size:15px; font-weight:600; }
+  .wc-head small { font-size:12px; }
+  .wsec h4 { margin:0 0 8px; padding:0 14px; font-size:11.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:#a3abbe; display:flex; align-items:baseline; gap:8px; }
+  .wsec h4 span { text-transform:none; letter-spacing:0; font-weight:400; color:var(--muted); }
+  .wsec.now h4 { color:var(--accent); }
+  .wsub { padding:0 14px; margin:0 0 6px; font-size:11.5px; color:var(--muted); }
+  .wnote { padding:0 14px; font-size:12px; color:var(--muted); }
+  .wrowbox { position:relative; }
+  .wrow { display:flex; gap:10px; overflow-x:auto; padding:3px 14px 9px; scroll-snap-type:x proximity; scroll-padding:0 14px; scroll-behavior:smooth; scrollbar-width:thin; scrollbar-color:#3a3f4b transparent; }
+  .wrow::-webkit-scrollbar { height:6px; } .wrow::-webkit-scrollbar-thumb { background:#3a3f4b; border-radius:3px; }
+  .wnav { position:absolute; top:62px; width:30px; height:30px; padding:0; border-radius:50%; background:rgba(20,22,26,.9); border:1px solid #3a3f4b; color:var(--text); font-size:16px; line-height:1; display:flex; align-items:center; justify-content:center; opacity:0; transition:opacity .15s; z-index:2; }
+  .wnav.prev { left:4px; } .wnav.next { right:4px; }
+  .wsec.now .wnav { top:42px; }
+  .wrowbox:hover .wnav:not([hidden]), .wnav:focus-visible { opacity:1; }
+  .wnav[hidden] { display:none; }
+  .wcard { position:relative; flex:none; width:104px; scroll-snap-align:start; display:flex; flex-direction:column; gap:6px; }
+  .wcover { position:relative; display:block; width:104px; height:156px; padding:0; border:0; border-radius:8px; overflow:hidden; background:#262a33; cursor:pointer;
+    box-shadow:0 2px 8px rgba(0,0,0,.35); transition:transform .15s, box-shadow .15s; }
+  .wcover:hover, .wcover:focus-visible { transform:translateY(-2px); box-shadow:0 0 0 2px var(--accent), 0 6px 14px rgba(0,0,0,.45); outline:none; border-color:transparent; }
+  .wcover img { width:100%; height:100%; object-fit:cover; display:block; }
+  .wcover .ph { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:8px; text-align:center; font-size:12px; color:#7d8599; }
+  .wrate { position:absolute; left:6px; top:6px; padding:1px 6px; border-radius:6px; background:rgba(12,13,16,.8); font-size:11px; font-weight:600; color:#f1c46b; }
+  .wadd { position:absolute; right:5px; top:5px; width:26px; height:26px; padding:0; border-radius:50%; background:rgba(12,13,16,.85); border:1px solid #4a5060; color:var(--text);
+    font-size:16px; line-height:1; display:flex; align-items:center; justify-content:center; opacity:0; transition:opacity .15s; z-index:1; }
+  .wcard:hover .wadd, .wadd:focus-visible, .wadd.done { opacity:1; }
+  .wadd.done { background:#1d3328; border-color:#2f6b4c; color:#6fd3a2; cursor:default; }
+  .wt { font-size:12.5px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .wm { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:-3px; }
+  .wsec.now .wcard { width:80px; } .wsec.now .wcover { width:80px; height:120px; } .wsec.now .wt { font-size:12px; }
+  @media (prefers-reduced-motion: reduce) { .wcover, .wrow { transition:none; scroll-behavior:auto; } }
+  /* «Что посмотреть?» в настройках */
+  .wyears { align-items:center; }
+  .wyears span { color:var(--muted); font-size:12px; }
+  #settings .wyears input { flex:none; width:92px; }
+  .wlist { display:flex; flex-direction:column; gap:6px; }
+  .wlist:empty { display:none; }
+  .wgh { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#6b7286; margin-top:4px; }
+  .witem { display:flex; align-items:center; gap:10px; font-size:13px; }
+  .witem .wthumb { display:block; width:32px; height:48px; flex:none; border-radius:4px; object-fit:cover; background:#262a33; }
+  .witem .wname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .witem .wname em { font-style:normal; color:var(--muted); font-size:12px; margin-left:6px; }
+  .witem button { padding:4px 9px; flex:none; }
+  .witem button.x { color:var(--muted); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
+    <span class="btns">
+      <button id="btnReset" title="Новый диалог">Новый</button>
+      <button id="btnSettings" title="Настройки">⚙</button>
+    </span>
+  </header>
+  <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span></div>
+  <div id="log"><div class="hint" id="hint">Напишите или скажите (удерживайте Ctrl+Alt) задачу, например:<br>«открой проводник» или «открой загрузки».</div></div>
+  <div id="status"></div>
+  <form id="chat">
+    <button type="button" id="btnMic" title="Голосовой ввод (Ctrl+Alt)">🎤</button>
+    <input id="input" placeholder="Сообщение…" autocomplete="off">
+    <button class="primary" id="btnSend" type="submit">Отправить</button>
+  </form>
+
+  <div id="settings">
+    <aside id="setSide">
+      <div id="sideHead">
+        <button type="button" id="btnSide" aria-controls="setSide" aria-expanded="true" aria-label="Свернуть меню" title="Свернуть меню">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path class="chev" d="M17 10l-2 2 2 2"/></svg>
+        </button>
+        <span id="sideTitle">Настройки</span>
+      </div>
+    <nav id="tabs" role="tablist" aria-orientation="vertical" aria-label="Разделы настроек">
+      <div class="tgroup" role="presentation"><span>Помощник</span></div>
+      <button type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="pane-ai" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="tl">AI</span></button>
+      <div class="tgroup" role="presentation"><span>Функции</span></div>
+      <button type="button" role="tab" id="tab-stt" data-tab="stt" aria-controls="pane-stt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="tl">Распознавание речи</span></button>
+      <button type="button" role="tab" id="tab-mail" data-tab="mail" aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
+      <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
+      <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
+      <button type="button" role="tab" id="tab-watch" data-tab="watch" aria-controls="pane-watch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><span class="tl">Что посмотреть?</span></button>
+      <div class="tgroup" role="presentation"><span>Аккаунты</span></div>
+      <button type="button" role="tab" id="tab-accounts" data-tab="accounts" aria-controls="pane-accounts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg><span class="tl">Аккаунты</span><i class="tdot" id="accDot" hidden title="Есть ошибка"></i></button>
+      <div class="tgroup" role="presentation"><span>Система</span></div>
+      <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
+      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="tl">Аватар</span></button>
+      <button type="button" role="tab" id="tab-cache" data-tab="cache" aria-controls="pane-cache" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="tl">Кэш</span></button>
+      <button type="button" role="tab" id="tab-versions" data-tab="versions" aria-controls="pane-versions" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tl">Версии</span></button>
+    </nav>
+    </aside>
+    <div id="setMain">
+    <div id="panes">
+      <section class="pane" id="pane-general" role="tabpanel" aria-labelledby="tab-general" hidden>
+        <div class="group">
+          <div class="ghead"><b>Запуск</b><span>Автозапуск вместе с Windows</span></div>
+          <label class="check" id="autostartRow"><input type="checkbox" id="autostart"> Запускать вместе с Windows (чтобы напоминания и запланированные письма срабатывали вовремя)</label>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Погода</b><span>По кнопке и голосом (Open-Meteo)</span></div>
+          <label for="weatherCity" style="margin:0">Город <span class="muted">— страна по умолчанию Украина</span></label>
+          <input id="weatherCity" type="text" placeholder="Харьков" autocomplete="off">
+          <div class="row" style="align-items:center"><button type="button" id="btnWeather">Сказать погоду</button><small id="weatherResult" style="flex:1"></small></div>
+          <small>Голосом: «какая погода», «погода завтра», «погода в Киеве».</small>
+          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: Open-Meteo · без ключа</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Браузер для ссылок</b><span>Где открываются ссылки, которые вы просите открыть</span></div>
+          <div class="tgrow">
+            <select id="browser"><option value="default">Браузер Windows по умолчанию</option></select>
+            <button type="button" id="btnBrowserTest" title="Открыть google.com в выбранном браузере">Проверить</button>
+          </div>
+          <div class="tgrow hide" id="browserCustomRow">
+            <input id="browserPath" placeholder="C:\…\browser.exe" autocomplete="off">
+            <button type="button" id="btnBrowserPick">Обзор…</button>
+          </div>
+          <small id="browserInfo">Все ссылки, которые просите открыть, откроются здесь. Голосом можно указать другой на один раз: «открой ютуб в хроме».</small>
+        </div>
+      </section>
+      <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
+        <div class="group">
+          <div class="ghead"><b>Claude</b><span>Anthropic · понимает команды и отвечает</span></div>
+          <label>Модель Claude</label>
+          <input id="model" list="modelList" placeholder="claude-sonnet-5-5">
+          <datalist id="modelList">
+            <option value="claude-haiku-5-5">Haiku 5.5 — $0.10 / $0.50 за 1 млн токенов, самая дешёвая</option>
+            <option value="claude-sonnet-5-5">Sonnet 5.5 — $2 / $10</option>
+            <option value="claude-opus-5-5">Opus 5.5 — $4 / $20</option>
+            <option value="claude-fable-5-2">Fable 5.2 — $8 / $40, самая дорогая</option>
+          </datalist>
+          <small>Для команд вроде «открой», «закрой», «прочти письмо» хватает Haiku 5.5 — она в 20 раз дешевле Sonnet и в 80 раз дешевле Fable.</small>
+          <small class="usage" id="usageInfo"></small>
+          <label>Пол помощника (как он говорит о себе: «открыл» / «открыла»)</label>
+          <select id="gender">
+            <option value="male">Мужской</option>
+            <option value="female">Женский</option>
+          </select>
+          <div class="src" data-acc="claude"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Озвучка</b><span>Голос помощника (ElevenLabs)</span></div>
+
+          <label class="check"><input type="checkbox" id="ttsEnabled"> Озвучивать ответы (ElevenLabs)</label>
+          <div id="ttsBlock">
+            <label>ID голоса</label>
+            <input id="ttsVoiceId" placeholder="например JBFqnCBsd6RMkjVDRZzb" autocomplete="off">
+            <small>ElevenLabs → Voices → выберите голос → ⋯ → Copy voice ID.</small>
+            <label>Громкость голоса</label>
+            <div class="vol"><input type="range" id="ttsVolume" min="0" max="100" step="5"><span id="ttsVolumeVal"></span></div>
+            <small>Только голос помощника. Голосом: «говори тише», «громкость голоса 40».</small>
+            <label>Модель озвучки</label>
+            <select id="ttsModel">
+              <option value="eleven_flash_v2_5">Flash v2.5 — быстрее всего (рекомендуется)</option>
+              <option value="eleven_multilingual_v2">Multilingual v2 — качественнее, медленнее</option>
+              <option value="eleven_v3">v3 — самая выразительная, медленнее</option>
+            </select>
+            <div class="row" style="margin-top:2px"><button id="btnTtsTest" type="button">Проверить голос</button></div>
+            <small id="ttsTestResult"></small>
+          </div>
+          <div class="src" data-acc="eleven"></div>
+        </div>
+        <div class="group hide">
+          <div class="ghead"><b>Звук Windows</b><span>Общая громкость компьютера — не голос помощника</span></div>
+          <div class="vol"><input type="range" id="sysVolume" min="0" max="100" step="2" disabled><span id="sysVolumeVal">…</span></div>
+          <label class="check"><input type="checkbox" id="sysMute" disabled> Звук Windows выключен</label>
+          <small id="sysVolumeInfo">Общий звук компьютера, применяется сразу. Голосом: «громкость тише», «громкость 30», «выключи звук».</small>
+        </div>
+      </section>
+      <section class="pane" id="pane-stt" role="tabpanel" aria-labelledby="tab-stt" hidden>
+        <div class="group">
+          <div class="ghead"><b>Распознавание речи</b><span>Как помощник слышит вас</span></div>
+          <small id="hotkeyInfo"></small>
+          <label>Движок распознавания</label>
+          <select id="sttEngine">
+            <option value="vosk">Встроенное (Vosk, офлайн)</option>
+            <option value="elevenlabs">ElevenLabs Scribe v2 Realtime (облако, точнее)</option>
+            <option value="whispaste">WhisPaste (внешняя программа)</option>
+          </select>
+          <small id="voskState"></small>
+          <small id="scribeState">Распознаёт русский вперемешку с английским. Нужен интернет и ключ ElevenLabs с правом «Speech to Text». Значения «заменить на» из алиасов передаются как подсказки для трудных слов.</small>
+          <div id="wpBlock">
+            <label>Язык речи (ru, uk, en, auto; пусто — как настроено в WhisPaste)</label>
+            <input id="language" placeholder="ru">
+          </div>
+          <label>Алиасы — замены в распознанном тексте (целыми словами, регистр не важен)</label>
+          <div id="aliasList"></div>
+          <div id="aliasEmpty">Пока пусто. Пример: «шторм» → «phpstorm».</div>
+          <div><button type="button" id="btnAliasAdd">+ Добавить</button></div>
+          <div class="src" id="srcVosk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/></svg><span>Vosk · на компьютере, без интернета</span></div>
+          <div class="src" data-acc="eleven" id="srcScribe"></div>
+          <div class="src" data-acc="whispaste" id="srcWp"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
+        <div class="group">
+          <div class="ghead"><b>Аватар</b><span>Анимированный персонаж в чате — «лицо» помощника: слушает, ищет, читает, говорит, радуется и грустит</span></div>
+          <label class="check"><input type="checkbox" id="avOn"> Показывать аватар</label>
+          <label>Скинпак</label>
+          <select id="avPack"></select>
+          <div class="meal">
+            <label style="flex:1;margin:0">Где показывать</label>
+            <select id="avPos" style="width:auto;flex:none">
+              <option value="top-left">Над чатом, слева</option>
+              <option value="top-center">Над чатом, по центру</option>
+              <option value="top-right">Над чатом, справа</option>
+              <option value="bottom-left">Над полем ввода, слева</option>
+              <option value="bottom-center">Над полем ввода, по центру</option>
+              <option value="bottom-right">Над полем ввода, справа</option>
+            </select>
+          </div>
+          <div class="meal">
+            <label style="flex:1;margin:0">Размер</label>
+            <select id="avSize" style="width:auto;flex:none">
+              <option value="s">Маленький</option>
+              <option value="m">Средний</option>
+              <option value="l">Большой</option>
+            </select>
+          </div>
+          <small>Какую анимацию показать (радуюсь, грущу, интересуюсь…), Claude решает сам по смыслу ответа; вариант 1–4 выбирается случайно.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Скинпаки</b><span>ZIP-файлы с GIF: idle, talk, laugh, sad, read, search, mail, curious — по 1–4 варианта (talk_1.gif … talk_4.gif)</span></div>
+          <div class="row"><button type="button" id="btnAvFolder">Открыть папку скинпаков</button></div>
+          <small>Положите ZIP-файл скинпака в открывшуюся папку — он сразу появится в списке «Скинпак». Подробности — в README.txt рядом с программой (папка avatars).</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Анимации скинпака</b><span>Все состояния выбранного скинпака</span></div>
+          <div id="avPreview"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-mail" role="tabpanel" aria-labelledby="tab-mail" hidden>
+        <div class="group">
+          <div class="ghead"><b>Gmail</b><span>Подключение и уведомления о новых письмах</span></div>
+          <div class="src" data-acc="gmail"></div>
+          <label>Ваше имя для писем (подпись в поле «От»)</label>
+          <input id="mailName" placeholder="Например, Иван Петренко" autocomplete="off">
+          <label class="hide">Что делать с новым письмом</label>
+          <select id="mailNotify" class="hide">
+            <option value="summary">Коротко пересказать (Haiku 5.5, доли цента за письмо)</option>
+            <option value="headers">Только сказать, от кого и тема (без Claude, бесплатно)</option>
+          </select>
+          <label class="check hide"><input type="checkbox" id="mailPrimaryOnly"> Только вкладка «Основные» (без промоакций, соцсетей и рассылок)</label>
+          <div class="ghead" style="margin-top:14px"><b>Алиасы</b><span>Имя → адрес. Кого нет в списке, помощник поищет в переписке</span></div>
+          <div id="contactList"></div>
+          <div id="contactEmpty">Пока пусто. Пример: «Татьяна» → tanya@gmail.com.</div>
+          <div><button type="button" id="btnContactAdd">+ Добавить алиас</button></div>
+          <div class="ghead" style="margin-top:14px"><b>Чёрный список</b><span>Отправители, чьи письма не озвучиваются</span></div>
+          <small>Письма от этих отправителей не озвучиваются; в ящике они остаются. Можно указать адрес (spam@site.com), весь домен (@site.com) или часть имени отправителя. Голосом: «не озвучивай письма от …», «больше не читай от него».</small>
+          <div class="tgrow">
+            <input id="blInput" placeholder="spam@site.com, @site.com или имя" autocomplete="off">
+            <button type="button" id="btnBlAdd">Добавить</button>
+          </div>
+          <div id="blList"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-reminders" role="tabpanel" aria-labelledby="tab-reminders" hidden>
+        <div class="group">
+          <div class="ghead"><b>Запланированные напоминания</b><span>Каждый день в заданное время помощник скажет напоминание голосом</span></div>
+          <div id="dailyList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnDailyAdd">+ Добавить напоминание</button></div>
+          <small>Голосом: «запланируй напоминание таблетки на 9:00», «каждый день в 9 напоминай про таблетки», «перенеси обед на 14:00», «выключи напоминание о завтраке», «удали напоминание про прогулку». Изменения в списке сохраняются кнопкой «Сохранить».</small>
+        </div>
+        <div class="group hide">
+          <div class="ghead"><b>Запланированные письма</b><span>Письма, которые уйдут сами в назначенное время</span></div>
+          <small>«Отправь Тане письмо в 20:00 …», «напиши через час …». Письма уходят в назначенное время, пока программа запущена.</small>
+          <div id="schedList"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Gmail — новые письма</b><span>Уведомления о новых письмах</span></div>
+          <label class="check"><input type="checkbox" id="mailWatch"> Следить за новыми письмами</label>
+          <div class="src" data-acc="gmail"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>YouTube — новые видео</b><span>Уведомления о новых видео на каналах</span></div>
+          <label class="check"><input type="checkbox" id="ytWatch"> Сообщать о новых видео на каналах</label>
+          <label class="check"><input type="checkbox" id="ytSkipShorts"> Не сообщать о Shorts</label>
+          <small>Каналы проверяются раз в 15 минут. Добавьте ссылку на канал (youtube.com/@имя) или на любое его видео — или скажите: «следи за каналом …» и вставьте ссылку в чат.</small>
+          <div class="tgrow">
+            <input id="ytInput" placeholder="https://www.youtube.com/@канал" autocomplete="off">
+            <button type="button" id="btnYtAdd">Добавить</button>
+          </div>
+          <small id="ytResult"></small>
+          <div id="ytList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnYtCheck">Проверить сейчас</button></div>
+          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Twitch — стримы</b><span>Сообщать, когда канал вышел в эфир</span></div>
+          <label class="check"><input type="checkbox" id="twWatch"> Сообщать о начале стримов на каналах</label>
+          <small>Каналы проверяются раз в 3 минуты. Добавьте ссылку twitch.tv/имя или просто имя канала — или скажите: «следи за каналом … на твиче».</small>
+          <div class="tgrow">
+            <input id="twInput" placeholder="twitch.tv/имя_канала" autocomplete="off">
+            <button type="button" id="btnTwAdd">Добавить</button>
+          </div>
+          <small id="twResult"></small>
+          <div id="twList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnTwCheck">Проверить сейчас</button></div>
+          <div class="src" data-acc="twitch"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-suggest" role="tabpanel" aria-labelledby="tab-suggest" hidden>
+        <div class="group">
+          <div class="ghead"><b>Источники</b><span>Откуда брать предложения</span></div>
+          <small id="sugResult">Голосом: «предложи видео», «что популярного на ютубе». Фильмы и сериалы — раздел «Что посмотреть?». После предложения: «открой», «следи за этим каналом».</small>
+          <label class="check"><input type="checkbox" id="sugYt"> YouTube — популярные видео за неделю</label>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
+            <label style="margin:0">Языки видео <span class="muted">— можно несколько, чередуются</span></label>
+            <div id="sugLangs" class="chips" role="group" aria-label="Языки видео"></div>
+            <label class="check"><input type="checkbox" id="sugSkipShorts"> Не предлагать Shorts</label>
+            <div class="row"><button type="button" id="btnSugNow">Предложить сейчас</button></div>
+            <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
+          </div>
+          <label class="check"><input type="checkbox" id="sugTw"> Twitch — популярные трансляции прямо сейчас</label>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
+            <div class="row"><button type="button" id="btnSugNowTw">Предложить сейчас</button></div>
+            <div class="src" data-acc="twitch"></div>
+          </div>
+          <small>Категории помощник выбирает сам, с учётом каналов, за которыми вы следите (Напоминания → YouTube): примерно половина — рядом с вашими интересами, остальное — другие популярные темы. Каждый канал предлагается только один раз, каналы из слежения не предлагаются. Понравился канал — скажите «следи за этим каналом» или добавьте его в Напоминания → YouTube.</small>
+        </div>
+        <div class="group hide">
+          <div class="ghead"><b>Неинтересные каналы</b><span>Фильтр при поиске: эти каналы помощник не предлагает</span></div>
+          <div class="row" style="align-items:center"><button type="button" id="btnSugList">Открыть list.txt</button><small id="sugBlocked" style="flex:1"></small></div>
+          <small>По одному каналу в строке: ссылка, @handle, ID (UC…) или точное название. Голосом: «этот канал не интересен» — канал последнего предложения допишется в файл сам.</small>
+          <div class="row" style="margin-top:4px;align-items:center"><small id="sugShown" style="flex:1"></small><button type="button" id="btnSugReset">Сбросить список</button></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
+        <div class="group">
+          <div class="ghead"><b>Что искать</b><span>Фильтр подборки: она появляется в чате обложками — сверху «Что смотрю», ниже фильмы и сериалы</span></div>
+          <label class="check"><input type="checkbox" id="wMovies"> Искать фильмы</label>
+          <label class="check"><input type="checkbox" id="wTv"> Искать сериалы</label>
+          <label for="wCategory">Категория</label>
+          <select id="wCategory"></select>
+          <label>Жанры <span class="muted">— можно несколько; ничего не выбрано — любые</span></label>
+          <div id="wGenres" class="chips" role="group" aria-label="Жанры"></div>
+          <label for="wYearFrom">Год выхода</label>
+          <div class="tgrow wyears"><span>от</span><input id="wYearFrom" type="number" min="1900" step="1" placeholder="любой" inputmode="numeric"><span>до</span><input id="wYearTo" type="number" min="1900" step="1" placeholder="любой" inputmode="numeric"></div>
+          <label for="wCount">Сколько показывать в каждом разделе</label>
+          <select id="wCount"></select>
+          <label class="check"><input type="checkbox" id="wSkipShown"> Не повторять то, что уже показывал</label>
+          <div class="row" style="margin-top:0;align-items:center"><small id="wShown" style="flex:1"></small><button type="button" id="btnWShownReset">Сбросить показанное</button></div>
+          <div class="row" style="align-items:center"><button type="button" id="btnWatchNow">Показать подборку в чате</button><small id="wResult" style="flex:1"></small></div>
+          <small>Голосом: «что посмотреть?», «посоветуй комедию», «какой сериал посмотреть», «фильмы девяностых». Названное голосом действует один раз и настройки не меняет. Фильтр сохраняется кнопкой «Сохранить»; «Показать подборку» берёт его прямо из формы.</small>
+          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: IMDb и Википедия · без ключа и регистрации</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Что смотрю</b><span>Эти фильмы и сериалы показываются в подборке сверху и не предлагаются повторно</span></div>
+          <div class="tgrow">
+            <input id="wSearch" placeholder="Название фильма или сериала" autocomplete="off">
+            <button type="button" id="btnWSearch">Найти</button>
+          </div>
+          <small id="wSearchResult"></small>
+          <div id="wFound" class="wlist"></div>
+          <div id="wWatching" class="wlist"></div>
+          <small>Голосом: «я смотрю Молодой Морс», «я досмотрел Морса». Обложку в подборке можно добавить кнопкой «+». Список меняется сразу, без «Сохранить».</small>
+        </div>
+      </section>
+      <section class="pane" id="pane-accounts" role="tabpanel" aria-labelledby="tab-accounts" hidden>
+        <div class="acc-top">
+          <div class="acc-sum" id="accSum" aria-live="polite"></div>
+          <button type="button" id="btnAccCheckAll">Проверить все</button>
+        </div>
+        <small class="acc-lead">Ключи и входы во внешние сервисы. Хранятся зашифрованными на этом компьютере. Новый ключ сохраняется кнопкой «Сохранить».</small>
+        <div id="accList">
+        <article class="acc" id="acc-claude" data-acc="claude">
+          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-claude">
+            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg></span>
+            <span class="acc-txt"><span class="acc-name">Claude<em class="acc-who" id="accWho-claude"></em></span><span class="acc-uses">Нужен для: понимания команд, пересказа писем, предложений</span><small class="acc-when" id="accWhen-claude"></small></span>
+            <span class="acc-st"><span class="pill" id="accPill-claude"></span></span>
+            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="acc-body" id="accBody-claude" hidden>
+            <div class="acc-msg" id="accMsg-claude"></div>
+            <label for="apiKey">API-ключ Claude (Anthropic)</label>
+            <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+            <small id="keyState"></small>
+            <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnClaudeCheck">Проверить ключ</button><small id="claudeResult" style="flex:1"></small></div>
+            <small>Где взять: <a href="https://console.anthropic.com/settings/keys" class="ext">console.anthropic.com</a> → API Keys. Проверка бесплатная: токены не тратятся.</small>
+          </div>
+        </article>
+        <article class="acc" id="acc-eleven" data-acc="eleven">
+          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-eleven">
+            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span>
+            <span class="acc-txt"><span class="acc-name">ElevenLabs<em class="acc-who" id="accWho-eleven"></em></span><span class="acc-uses">Нужен для: озвучки ответов, распознавания Scribe</span><small class="acc-when" id="accWhen-eleven"></small></span>
+            <span class="acc-st"><span class="pill" id="accPill-eleven"></span></span>
+            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="acc-body" id="accBody-eleven" hidden>
+            <div class="acc-msg" id="accMsg-eleven"></div>
+            <label for="elevenKey">Ключ API ElevenLabs</label>
+            <input id="elevenKey" type="password" placeholder="sk_…" autocomplete="off">
+            <small id="elevenState"></small>
+            <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnElevenCheck">Проверить ключ</button><small id="elevenResult" style="flex:1"></small></div>
+            <small>Где взять: <a href="https://elevenlabs.io/app/settings/api-keys" class="ext">elevenlabs.io</a> → API Keys. Права: Text to Speech для озвучки, Speech to Text для облачного распознавания. Проверка без синтеза — символы не тратятся.</small>
+          </div>
+        </article>
+        <article class="acc" id="acc-gmail" data-acc="gmail">
+          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-gmail">
+            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
+            <span class="acc-txt"><span class="acc-name">Gmail<em class="acc-who" id="accWho-gmail"></em></span><span class="acc-uses">Нужен для: чтения и отправки писем, уведомлений</span><small class="acc-when" id="accWhen-gmail"></small></span>
+            <span class="acc-st"><span class="pill" id="accPill-gmail"></span></span>
+            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="acc-body" id="accBody-gmail" hidden>
+            <div class="acc-msg" id="accMsg-gmail"></div>
+            <label for="mailEmail">Адрес Gmail</label>
+            <input id="mailEmail" type="email" placeholder="you@gmail.com" autocomplete="off">
+            <label for="mailPassword">Пароль приложения Google (не обычный пароль)</label>
+            <input id="mailPassword" type="password" placeholder="16 букв, например abcd efgh ijkl mnop" autocomplete="off">
+            <small id="mailState"></small>
+            <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnMailTest">Проверить вход</button><small id="mailTestResult" style="flex:1"></small></div>
+            <small>Создать: <a href="https://myaccount.google.com/apppasswords" class="ext">myaccount.google.com/apppasswords</a> (нужна двухэтапная проверка). Пароль хранится зашифрованным.</small>
+          </div>
+        </article>
+        <article class="acc" id="acc-zoho" data-acc="zoho">
+          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-zoho">
+            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg></span>
+            <span class="acc-txt"><span class="acc-name">Zoho MCP<em class="acc-who" id="accWho-zoho"></em></span><span class="acc-uses">Нужен для: инструментов Zoho в командах</span><small class="acc-when" id="accWhen-zoho"></small></span>
+            <span class="acc-st"><span class="pill" id="accPill-zoho"></span></span>
+            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="acc-body" id="accBody-zoho" hidden>
+            <div class="acc-msg" id="accMsg-zoho"></div>
+            <small>Как подключить: на <a href="https://mcp.zoho.com/" id="zohoLink">mcp.zoho.com</a> создайте MCP-сервер с нужными инструментами Zoho, в разделе «Connect» скопируйте Server URL. Здесь нажмите «+ Добавить проект» (имя и ссылка), затем «Проверить connection» и войдите в Zoho в открывшемся браузере.</small>
+            <label>Проект Zoho MCP</label>
+            <select id="zohoSelect"></select>
+            <div class="row" style="margin-top:2px">
+              <button type="button" id="btnZohoNew">+ Добавить проект</button>
+              <button type="button" id="btnZohoCheck" class="hide">Проверить connection</button>
+              <button type="button" id="btnZohoDel" class="hide">Удалить проект</button>
+            </div>
+            <div id="zohoStatus" class="zstatus"></div>
+            <div id="zohoForm" class="hide">
+              <label>Имя проекта</label>
+              <input id="zohoName" placeholder="Например, Проект A" autocomplete="off" maxlength="40">
+              <label>Server URL из Zoho MCP</label>
+              <input id="zohoUrl" type="password" placeholder="https://…zohomcp.com/mcp/…" autocomplete="off">
+              <div class="row" style="margin-top:2px">
+                <button type="button" class="primary" id="btnZohoSave">Сохранить</button>
+                <button type="button" id="btnZohoCancel">Отмена</button>
+              </div>
+            </div>
+            <small id="zohoMsg"></small>
+          </div>
+        </article>
+        <article class="acc" id="acc-twitch" data-acc="twitch">
+          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-twitch">
+            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-5 5h-4l-3 3H6v-3H4z"/><path d="M11 8v4M15 8v4"/></svg></span>
+            <span class="acc-txt"><span class="acc-name">Twitch<em class="acc-who" id="accWho-twitch"></em></span><span class="acc-uses">Нужен для: стримов в «Напоминаниях» и предложений Twitch</span><small class="acc-when" id="accWhen-twitch"></small></span>
+            <span class="acc-st"><span class="pill" id="accPill-twitch"></span></span>
+            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="acc-body" id="accBody-twitch" hidden>
+            <div class="acc-msg" id="accMsg-twitch"></div>
+            <label for="twId">Client ID</label>
+            <input id="twId" type="text" autocomplete="off" spellcheck="false">
+            <label for="twSecret">Client Secret</label>
+            <input id="twSecret" type="password" autocomplete="off">
+            <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnTwTest">Проверить и сохранить</button><small id="twTestResult" style="flex:1"></small></div>
+            <small>Один раз создайте бесплатное приложение на <a href="https://dev.twitch.tv/console/apps" id="twLink">dev.twitch.tv/console</a> (OAuth Redirect URL — http://localhost, категория Application Integration) и скопируйте Client ID и Client Secret. Успешная проверка сразу сохраняет подключение.</small>
+          </div>
+        </article>
+        <article class="acc" id="acc-whispaste" data-acc="whispaste">
+          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-whispaste">
+            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+            <span class="acc-txt"><span class="acc-name">WhisPaste<em class="acc-who" id="accWho-whispaste"></em></span><span class="acc-uses">Нужен, только если в «Распознавании речи» выбран WhisPaste</span><small class="acc-when" id="accWhen-whispaste"></small></span>
+            <span class="acc-st"><span class="pill" id="accPill-whispaste"></span></span>
+            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="acc-body" id="accBody-whispaste" hidden>
+            <div class="acc-msg" id="accMsg-whispaste"></div>
+            <label for="wpToken">Токен WhisPaste</label>
+            <input id="wpToken" type="password" placeholder="Bearer-токен из настроек WhisPaste" autocomplete="off">
+            <small id="wpState"></small>
+            <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnWpTest">Проверить связь</button><small id="wpTestResult" style="flex:1"></small></div>
+          </div>
+        </article>
+        </div>
+        <div class="group acc-free">
+          <div class="ghead"><b>Без ключа</b><span>Работает само: ни ключей, ни входа. Выключается вместе со своей функцией.</span></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><b>Open-Meteo</b><span>Погода по кнопке и голосом</span><em>Общие</em></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg><b>YouTube</b><span>Новые видео каналов (RSS) и популярное для предложений</span><em>Напоминания, Предложения</em></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><b>IMDb</b><span>Фильмы и сериалы: подборка, рейтинг, постеры; русские названия — из Википедии</span><em>Что посмотреть?</em></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/></svg><b>Vosk</b><span>Распознавание речи прямо на компьютере, без интернета</span><em>Офлайн</em></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-cache" role="tabpanel" aria-labelledby="tab-cache" hidden>
+        <div class="group">
+          <div class="ghead"><b>Кэш команд</b><span>Повтор простых команд без Claude</span></div>
+          <label class="check"><input type="checkbox" id="commandCache"> Запоминать простые команды и повторять их без Claude</label>
+          <small>Только точное совпадение фразы и только простые действия: открыть/закрыть программу, папку, сайт, громкость. Почта, файлы и фразы вроде «закрой его» всегда идут в Claude.</small>
+          <div id="cacheList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnCacheClear">Очистить кэш команд</button></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Кэш озвучки</b><span>Повтор фраз без ElevenLabs</span></div>
+          <label class="check"><input type="checkbox" id="ttsCacheOn"> Запоминать озвученные фразы и проигрывать их без ElevenLabs</label>
+          <small>Короткие повторяющиеся ответы («Открыл проводник», напоминания) синтезируются один раз. Пересказы писем и сообщений не кэшируются. Если сменить голос или модель, фразы озвучатся заново.</small>
+          <small id="ttsCacheStats"></small>
+          <div id="ttsCacheList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnTtsCacheClear">Очистить кэш озвучки</button></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-versions" role="tabpanel" aria-labelledby="tab-versions" hidden>
+        <div class="group" id="updBox">
+          <div class="ghead"><b>Обновления</b><span>Новые версии приходят с GitHub сами — на всех компьютерах сразу</span></div>
+          <div class="updcur"><span id="updCur"></span><em id="updBadge" class="pill"></em></div>
+          <small id="updState" aria-live="polite"></small>
+          <div class="row" style="margin-top:2px;align-items:center">
+            <button type="button" id="btnUpdCheck">Проверить обновления</button>
+            <button type="button" id="btnUpdAction" class="primary" hidden></button>
+          </div>
+          <label class="check"><input type="checkbox" id="updAuto"> Обновлять автоматически при запуске</label>
+          <small id="updNote"></small>
+        </div>
+        <div id="verList"></div>
+      </section>
+    </div>
+    <footer id="setFoot">
+      <button class="primary" id="btnSave">Сохранить</button>
+      <button id="btnClose">Закрыть</button>
+    </footer>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $('log');
+let busy = false;
+let botEl = null;
+
+// Автопрокрутка чата вниз при любом новом содержимом (новые сообщения, потоковый текст, картинки).
+// Если пользователь сам прокрутил вверх, чтобы перечитать, — не дёргаем; новое сообщение пользователя вернёт вниз.
+let logStick = true;
+log.addEventListener('scroll', () => { logStick = log.scrollHeight - log.scrollTop - log.clientHeight < 60; });
+const logToBottom = () => { log.scrollTop = log.scrollHeight; };
+new MutationObserver(() => { if (logStick) requestAnimationFrame(logToBottom); })
+  .observe(log, { childList: true, subtree: true, characterData: true });
+log.addEventListener('load', () => { if (logStick) logToBottom(); }, true); // картинки догружаются позже
+function add(cls, text) {
+  const h = $('hint'); if (h) h.remove();
+  const el = document.createElement('div');
+  el.className = cls;
+  el.textContent = text;
+  if (/\buser\b/.test(cls)) logStick = true; // своё сообщение — всегда показываем низ
+  log.appendChild(el);
+  logToBottom();
+  return el;
+}
+function setBusy(b) {
+  busy = b;
+  $('btnSend').textContent = b ? 'Стоп' : 'Отправить';
+}
+function setStatus(text, rec) {
+  $('status').textContent = text;
+  $('status').className = rec ? 'rec' : '';
+  $('btnMic').className = rec ? 'rec' : '';
+}
+
+// ---------- Секреты (ключи, токены, пароли) ----------
+// Сохранённое значение в окно не передаётся; поле показывает точки-заглушку. Заглушка = «не менять».
+const SECRET_MASK = '••••••••••••••••';
+function fillSecret(id, has) {
+  const el = $(id);
+  el.value = has ? SECRET_MASK : '';
+  el.dataset.saved = has ? '1' : '';
+}
+// '' — оставить сохранённое как есть (как и раньше: пустое поле — не менять)
+const readSecret = (id) => ($(id).value === SECRET_MASK ? '' : $(id).value);
+for (const id of ['apiKey', 'elevenKey', 'wpToken', 'mailPassword', 'twSecret']) {
+  const el = $(id);
+  el.addEventListener('focus', () => { if (el.value === SECRET_MASK) el.select(); }); // начали печатать — заглушка заменится
+  el.addEventListener('blur', () => { if (!el.value && el.dataset.saved) el.value = SECRET_MASK; }); // стёрли и ушли — значит «не менять»
+}
+
+// ---------- Настройки ----------
+let settingsLoaded = false;
+async function openSettings(tab) {
+  // Старые названия вкладок (их шлёт и основной процесс): ключи теперь в «Аккаунтах»
+  if (typeof tab === 'string') tab = { zoho: 'accounts:zoho', connections: 'accounts:twitch', mcp: 'accounts:zoho' }[tab] || tab;
+  const [tabKey, accKey] = typeof tab === 'string' ? tab.split(':') : ['general'];
+  settingsLoaded = false;
+  showTab(tabKey);
+  const s = await window.api.getSettings();
+  $('wpTestResult').textContent = '';
+  $('model').value = s.model;
+  $('language').value = s.language;
+  $('sttEngine').value = s.sttEngine;
+  const vs = { loading: 'загружается…', ready: 'готова', error: 'ошибка: ' + s.vosk.error, off: 'загрузится при выборе' }[s.vosk.state];
+  $('voskState').textContent = 'Работает без интернета, распознаёт русскую речь. Модель ' + s.vosk.model + ': ' + vs;
+  syncEngine();
+  const saved = s.encrypted ? 'Ключ сохранён (зашифрован средствами Windows). Чтобы заменить — введите новый.' : 'Ключ сохранён. Чтобы заменить — введите новый.';
+  fillSecret('apiKey', s.hasKey); fillSecret('wpToken', s.hasWhispasteToken);
+  $('keyState').textContent = s.hasKey ? saved : 'Ключ ещё не задан.';
+  $('wpState').textContent = s.hasWhispasteToken ? saved.replace('Ключ', 'Токен') : 'Токен ещё не задан. Включите «Local Automation API» в настройках WhisPaste и скопируйте токен.';
+  $('hotkeyInfo').textContent = 'Голос: удерживайте Ctrl+Alt и говорите, отпустите — отправить (запасной: Ctrl+Alt+Пробел, нажать и нажать ещё раз). Окно: ' + s.hotkey.replace('Control', 'Ctrl') + '.';
+  renderAliases(await window.api.getAliases());
+  renderContacts(await window.api.getContacts());
+  $('autostart').checked = s.autostart;
+  $('weatherCity').value = s.weather.city; $('weatherResult').textContent = '';
+  $('autostartRow').style.display = s.autostartAvailable ? '' : 'none';
+  renderScheduled();
+  renderDaily(s.daily);
+  fillBrowsers(s.browser, s.browserPath);
+  $('twWatch').checked = s.twWatch; $('twResult').textContent = ''; $('twInput').value = ''; $('ytWatch').checked = s.ytWatch; $('ytSkipShorts').checked = s.ytSkipShorts; $('ytResult').textContent = ''; $('ytInput').value = '';
+  renderYt(); renderTw();
+  $('mailEmail').value = s.mail.email;
+  $('mailName').value = s.mail.name;
+  $('mailWatch').checked = s.mail.watch;
+  $('mailNotify').value = s.mailNotify;
+  $('commandCache').checked = s.commandCache;
+  renderCache();
+  $('ttsCacheOn').checked = s.ttsCache;
+  renderTtsCache();
+  $('mailPrimaryOnly').checked = s.mailPrimaryOnly;
+  renderBlacklist(s.mailBlacklist || []);
+  fillSuggest(s.suggest || {});
+  fillWatch(s.watch || {});
+  fillAvatar(s.avatar || {});
+  const money = (v) => '$' + (v < 0.01 ? v.toFixed(4) : v.toFixed(2));
+  $('usageInfo').textContent = `Расход Claude (примерно): сегодня ${money(s.usage.today)} (запросов: ${s.usage.todayRequests}), в этом месяце ${money(s.usage.month)}.`;
+  $('mailTestResult').textContent = '';
+  fillSecret('mailPassword', s.mail.hasPassword);
+  $('mailState').textContent = s.mail.hasPassword ? 'Пароль сохранён. Чтобы заменить — введите новый.' : 'Пароль ещё не задан.';
+  $('gender').value = s.gender;
+  $('ttsEnabled').checked = s.tts.enabled;
+  $('ttsVoiceId').value = s.tts.voiceId;
+  $('ttsModel').value = s.tts.model;
+  $('ttsVolume').value = s.tts.volume;
+  savedVolume = s.tts.volume;
+  showVolume();
+  $('ttsTestResult').textContent = '';
+  fillSecret('elevenKey', s.tts.hasKey);
+  $('elevenState').textContent = s.tts.hasKey ? saved : 'Ключ ещё не задан.';
+  syncTts();
+  $('settings').classList.add('open');
+  settingsLoaded = true;
+  accRender();
+  if (accKey) openAcc(accKey);
+  if (currentTab === 'accounts') accAuto();
+}
+function syncEngine() {
+  const eng = $('sttEngine').value;
+  $('wpBlock').classList.toggle('hidden', eng !== 'whispaste');
+  $('voskState').style.display = eng === 'vosk' ? '' : 'none';
+  $('srcVosk').style.display = eng === 'vosk' ? '' : 'none';
+  $('scribeState').style.display = eng === 'elevenlabs' ? '' : 'none';
+  $('srcScribe').classList.toggle('hide', eng !== 'elevenlabs');
+  $('srcWp').classList.toggle('hide', eng !== 'whispaste');
+  if (settingsLoaded) accRender();
+}
+$('sttEngine').onchange = syncEngine;
+let savedVolume = 80;
+function showVolume() { $('ttsVolumeVal').textContent = $('ttsVolume').value + '%'; }
+// Ползунок сразу меняет громкость (слышно на «Проверить голос» и текущей фразе), сохраняется кнопкой «Сохранить».
+$('ttsVolume').oninput = () => { showVolume(); player.volume = $('ttsVolume').value / 100; };
+function syncTts() { $('ttsBlock').classList.toggle('hidden', !$('ttsEnabled').checked); }
+$('ttsEnabled').onchange = syncTts;
+$('btnTtsTest').onclick = async () => {
+  $('ttsTestResult').textContent = 'Синтезирую…';
+  const r = await window.api.testTts({ elevenKey: readSecret('elevenKey'), ttsVoiceId: $('ttsVoiceId').value, ttsModel: $('ttsModel').value, gender: $('gender').value });
+  $('ttsTestResult').textContent = (r.ok ? '✓ ' : '✗ ') + r.text;
+};
+
+// ---------- Проигрывание озвучки ----------
+const player = new Audio();
+let playerUrl = null;
+function stopAudio() {
+  player.pause();
+  if (playerUrl) { URL.revokeObjectURL(playerUrl); playerUrl = null; }
+  if ($('status').dataset.tts) { delete $('status').dataset.tts; setStatus('', false); }
+}
+player.onended = () => { stopAudio(); window.api.ttsEnded(); avSpeak(false); };
+player.onerror = () => { stopAudio(); window.api.ttsEnded(); avSpeak(false); };
+window.api.onTtsPlay((bytes) => {
+  stopAudio();
+  playerUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+  player.src = playerUrl;
+  player.play().then(() => { setStatus('🔊 Говорю… (Esc — остановить)', false); $('status').dataset.tts = '1'; avSpeak(true); }).catch(() => { stopAudio(); avSpeak(false); });
+});
+window.api.onTtsStop(() => { stopAudio(); avSpeak(false); });
+window.api.onTtsVolume((v) => { savedVolume = v; player.volume = v / 100; if ($('settings').classList.contains('open')) { $('ttsVolume').value = v; showVolume(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && playerUrl) window.api.stopTts(); });
+
+// ---------- Алиасы ----------
+function aliasRow(a = { from: '', to: '' }) {
+  const row = document.createElement('div');
+  row.className = 'alias';
+  const from = document.createElement('input');
+  from.placeholder = 'услышано'; from.value = a.from;
+  const to = document.createElement('input');
+  to.placeholder = 'заменить на'; to.value = a.to;
+  const arrow = document.createElement('span'); arrow.textContent = '→';
+  const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Удалить';
+  del.onclick = () => { row.remove(); aliasEmptyState(); };
+  row.append(from, arrow, to, del);
+  $('aliasList').appendChild(row);
+  aliasEmptyState();
+  return from;
+}
+function aliasEmptyState() { $('aliasEmpty').style.display = $('aliasList').children.length ? 'none' : ''; }
+function renderAliases(list) { $('aliasList').innerHTML = ''; list.forEach((a) => aliasRow(a)); aliasEmptyState(); }
+const readAliases = () => [...$('aliasList').children].map((r) => { const i = r.querySelectorAll('input'); return { from: i[0].value, to: i[1].value }; });
+$('btnAliasAdd').onclick = () => aliasRow().focus();
+
+// ---------- Чёрный список почты ----------
+function renderBlacklist(list) {
+  const box = $('blList'); box.innerHTML = '';
+  box.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px';
+  if (!list.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Пусто.'; box.appendChild(e); return; }
+  for (const v of list) {
+    const row = document.createElement('div'); row.className = 'sched'; row.dataset.v = v;
+    const t = document.createElement('span'); t.textContent = v;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Убрать из чёрного списка';
+    del.onclick = () => { row.remove(); if (!readBlacklist().length) renderBlacklist([]); };
+    row.append(t, del); box.appendChild(row);
+  }
+}
+const readBlacklist = () => [...$('blList').children].map((r) => r.dataset.v).filter(Boolean);
+$('btnBlAdd').onclick = () => {
+  const v = $('blInput').value.trim().replace(/^.*<([^>]+)>.*$/, '$1');
+  if (v.length < 2) { $('blInput').focus(); return; }
+  const list = readBlacklist();
+  if (!list.some((x) => x.toLowerCase() === v.toLowerCase())) renderBlacklist([...list, v]);
+  $('blInput').value = ''; $('blInput').focus();
+};
+$('blInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnBlAdd').click(); } });
+window.api.onMailBlacklistChanged && window.api.onMailBlacklistChanged(async () => {
+  if ($('settings').classList.contains('open') && document.activeElement !== $('blInput')) renderBlacklist((await window.api.getSettings()).mailBlacklist || []);
+});
+
+// ---------- Вкладка «Аватар» ----------
+const AV_NAMES = { idle: 'По умолчанию', talk: 'Говорю', laugh: 'Смеюсь', sad: 'Грущу', read: 'Читаю', search: 'Ищу', mail: 'Отправил email', curious: 'Интересуюсь' };
+async function fillAvatar(a) {
+  $('avOn').checked = a.on !== false; $('avPos').value = a.pos || 'top-right'; $('avSize').value = a.size || 'm';
+  await fillAvPacks(a.pack || 'default');
+}
+async function fillAvPacks(sel) {
+  const packs = await window.api.avatarPacks();
+  const box = $('avPack'); box.innerHTML = '';
+  for (const p of packs) {
+    const o = document.createElement('option'); o.value = p.id;
+    o.textContent = p.name + (p.source === 'user' ? ' (ваш)' : '') + (p.author && p.source === 'user' ? ' — ' + p.author : '');
+    box.appendChild(o);
+  }
+  box.value = packs.some((p) => p.id === sel) ? sel : (packs[0] && packs[0].id) || '';
+  renderAvPreview();
+}
+async function renderAvPreview() {
+  const box = $('avPreview'); box.innerHTML = '<div class="muted">Загружаю…</div>';
+  const p = await window.api.avatarLoad($('avPack').value);
+  box.innerHTML = '';
+  if (!p) { box.innerHTML = '<div class="muted">Скинпаков не найдено.</div>'; return; }
+  for (const st of Object.keys(AV_NAMES)) {
+    const row = document.createElement('div'); row.className = 'avrow';
+    const l = document.createElement('span'); l.textContent = AV_NAMES[st]; row.appendChild(l);
+    const list = p.states[st] || [];
+    if (!list.length) { const e = document.createElement('em'); e.textContent = 'нет — покажется «По умолчанию»'; row.appendChild(e); }
+    for (const src of list) { const im = document.createElement('img'); im.src = src; im.alt = st; row.appendChild(im); }
+    box.appendChild(row);
+  }
+}
+const readAvatar = () => ({ on: $('avOn').checked, pack: $('avPack').value || 'default', pos: $('avPos').value, size: $('avSize').value });
+$('avPack').addEventListener('change', renderAvPreview);
+$('btnAvFolder').onclick = () => window.api.avatarOpenFolder();
+window.addEventListener('focus', () => { if ($('settings').classList.contains('open') && !$('pane-avatar').hidden) fillAvPacks($('avPack').value); });
+
+// ---------- Предложения ----------
+function fillSuggest(p) {
+  $('sugYt').checked = p.yt !== false; $('sugTw').checked = !!p.tw; $('twId').value = p.twId || ''; fillSecret('twSecret', p.twHasSecret); fillSugLangs(p.langs || [p.lang || 'ru']); $('sugSkipShorts').checked = p.skipShorts !== false;
+  renderSuggest();
+}
+const readSuggest = () => ({
+  yt: $('sugYt').checked, tw: $('sugTw').checked, twId: $('twId').value, twSecret: readSecret('twSecret'), langs: readSugLangs(), skipShorts: $('sugSkipShorts').checked
+});
+let SUG_LANGS = null;
+async function fillSugLangs(sel) {
+  if (!SUG_LANGS) SUG_LANGS = await window.api.suggestLangs();
+  const box = $('sugLangs'); box.innerHTML = '';
+  for (const l of SUG_LANGS) {
+    const lab = document.createElement('label');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = l.id; cb.checked = sel.includes(l.id);
+    cb.onchange = () => { if (!readSugLangs().length) cb.checked = true; }; // хотя бы один язык
+    lab.append(cb, l.label); box.appendChild(lab);
+  }
+}
+const readSugLangs = () => [...$('sugLangs').querySelectorAll('input:checked')].map((x) => x.value);
+async function renderSuggest() {
+  const { today, next, shown, blocked } = await window.api.suggestInfo();
+  $('sugBlocked').textContent = blocked ? `В фильтре: ${blocked}` : 'Пока пусто';
+  $('sugShown').textContent = `Уже предложено каналов: ${shown}. Повторно их не предлагаю.`;
+  $('btnSugReset').disabled = !shown;
+}
+$('btnSugList').onclick = async () => {
+  const r = await window.api.suggestOpenList();
+  if (!r.ok) $('sugBlocked').textContent = '✗ Не удалось открыть: ' + r.text;
+};
+$('btnSugReset').onclick = async () => {
+  const b = $('btnSugReset');
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Точно сбросить?'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Сбросить список'; }, 4000); return; }
+  delete b.dataset.armed; b.textContent = 'Сбросить список';
+  await window.api.suggestResetChannels(); renderSuggest();
+};
+const sugNow = (btn, source) => async () => {
+  btn.disabled = true; $('sugResult').textContent = 'Ищу популярное…';
+  const r = await window.api.suggestNow(source);
+  btn.disabled = false;
+  $('sugResult').textContent = r.ok ? `✓ ${r.item.channel} — ${r.item.title}` : '✗ ' + r.text;
+};
+$('btnWeather').onclick = async () => {
+  const b = $('btnWeather'); b.disabled = true; $('weatherResult').textContent = 'Узнаю…';
+  const r = await window.api.weatherNow($('weatherCity').value);
+  b.disabled = false; $('weatherResult').textContent = r.ok ? '✓ ' + r.text : '✗ ' + r.text;
+};
+$('btnSugNow').onclick = sugNow($('btnSugNow'), 'youtube');
+$('btnSugNowTw').onclick = sugNow($('btnSugNowTw'), 'twitch');
+window.api.onSuggestChanged(() => { if ($('settings').classList.contains('open')) renderSuggest(); });
+
+// ---------- Что посмотреть? ----------
+let WATCH_META = null;
+async function fillWatch(w) {
+  if (!WATCH_META) WATCH_META = await window.api.watchMeta();
+  $('wMovies').checked = w.movies !== false; $('wTv').checked = w.tv !== false;
+  const cat = $('wCategory'); cat.innerHTML = '';
+  for (const [id, label] of Object.entries(WATCH_META.categories)) { const o = document.createElement('option'); o.value = id; o.textContent = label; cat.appendChild(o); }
+  cat.value = w.category || 'popular';
+  const cnt = $('wCount'); cnt.innerHTML = '';
+  for (const n of WATCH_META.counts) { const o = document.createElement('option'); o.value = n; o.textContent = n; cnt.appendChild(o); }
+  cnt.value = String(w.count || 10);
+  const box = $('wGenres'); box.innerHTML = '';
+  for (const g of WATCH_META.genres) {
+    const lab = document.createElement('label');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = g.id; cb.checked = (w.genres || []).includes(g.id);
+    lab.append(cb, g.label); box.appendChild(lab);
+  }
+  const maxYear = new Date().getFullYear() + 1;
+  for (const id of ['wYearFrom', 'wYearTo']) $(id).max = maxYear;
+  $('wYearFrom').value = w.yearFrom || ''; $('wYearTo').value = w.yearTo || '';
+  $('wSkipShown').checked = w.skipShown !== false;
+  $('wResult').textContent = ''; $('wSearchResult').textContent = ''; $('wFound').innerHTML = ''; $('wSearch').value = '';
+  renderWatching(); renderWatchInfo();
+}
+const readWatch = () => ({
+  movies: $('wMovies').checked, tv: $('wTv').checked, category: $('wCategory').value,
+  genres: [...$('wGenres').querySelectorAll('input:checked')].map((x) => x.value),
+  yearFrom: $('wYearFrom').value, yearTo: $('wYearTo').value, count: Number($('wCount').value), skipShown: $('wSkipShown').checked
+});
+// Хотя бы что-то одно: фильмы или сериалы
+for (const [a, b] of [['wMovies', 'wTv'], ['wTv', 'wMovies']]) $(a).addEventListener('change', () => { if (!$(a).checked && !$(b).checked) $(b).checked = true; });
+const wKind = (t) => (t === 'movie' ? 'фильм' : 'сериал');
+function wThumb(src) {
+  if (!src) return mk('span', 'wthumb');
+  const im = document.createElement('img'); im.className = 'wthumb'; im.alt = ''; im.loading = 'lazy'; im.src = src;
+  im.onerror = () => im.replaceWith(mk('span', 'wthumb'));
+  return im;
+}
+async function renderWatching() {
+  const by = await window.api.watchList();
+  const box = $('wWatching'); box.innerHTML = '';
+  if (!by.movie.length && !by.tv.length) { box.appendChild(mk('div', 'muted', 'Список пуст. Найдите фильм или сериал выше или скажите «я смотрю …».')); return; }
+  for (const t of ['movie', 'tv']) {
+    if (!by[t].length) continue;
+    box.appendChild(mk('div', 'wgh', t === 'movie' ? 'Фильмы' : 'Сериалы'));
+    for (const it of by[t]) {
+      const row = mk('div', 'witem');
+      const name = mk('span', 'wname', it.title); if (it.year) name.appendChild(mk('em', null, String(it.year)));
+      name.title = it.title;
+      const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Убрать из «Что смотрю»';
+      del.onclick = async () => { await window.api.watchRemove(it.type + ':' + it.id); };
+      row.append(wThumb(it.poster), name, del); box.appendChild(row);
+    }
+  }
+}
+async function renderWatchInfo() {
+  const { shown } = await window.api.watchInfo();
+  $('wShown').textContent = shown ? `Уже показано: ${shown}.` : 'Пока ничего не показывал.';
+  $('btnWShownReset').disabled = !shown;
+}
+$('btnWSearch').onclick = async () => {
+  const q = $('wSearch').value.trim();
+  if (!q) { $('wSearch').focus(); return; }
+  $('btnWSearch').disabled = true; $('wSearchResult').textContent = 'Ищу…'; $('wFound').innerHTML = '';
+  const r = await window.api.watchSearch(q);
+  $('btnWSearch').disabled = false;
+  if (!r.ok) { $('wSearchResult').textContent = '✗ ' + r.text; return; }
+  $('wSearchResult').textContent = r.items.length ? 'Выберите, что добавить:' : 'Ничего не нашёл. Попробуйте другое написание или оригинальное название.';
+  for (const it of r.items) {
+    const row = mk('div', 'witem');
+    const name = mk('span', 'wname', it.title);
+    name.appendChild(mk('em', null, [wKind(it.type), it.year].filter(Boolean).join(', ')));
+    name.title = [it.title + (it.original ? ` (${it.original})` : ''), it.overview].filter(Boolean).join('\n\n');
+    const add = mk('button', null, '+ Смотрю'); add.type = 'button';
+    add.onclick = async () => {
+      add.disabled = true;
+      const a = await window.api.watchAdd(it);
+      add.textContent = a.ok ? '✓ В списке' : '✗ ' + a.text;
+    };
+    row.append(wThumb(it.poster), name, add); $('wFound').appendChild(row);
+  }
+};
+$('wSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnWSearch').click(); } });
+$('btnWShownReset').onclick = async () => { await window.api.watchResetShown(); renderWatchInfo(); };
+$('btnWatchNow').onclick = async () => {
+  const b = $('btnWatchNow'); b.disabled = true; $('wResult').textContent = 'Подбираю…';
+  const r = await window.api.watchNow(readWatch());
+  b.disabled = false;
+  $('wResult').textContent = r.ok ? '✓ Подборка в чате: ' + r.counts.map((c) => `${c.title.toLowerCase()} — ${c.n}`).join(', ') + '.' : '✗ ' + r.text;
+  renderWatchInfo();
+};
+window.api.onWatchChanged(() => {
+  if ($('settings').classList.contains('open')) { renderWatching(); renderWatchInfo(); }
+  // в чате: отметить «+» у того, что добавили в «Что смотрю»
+  window.api.watchList().then((by) => {
+    const have = new Set([...by.movie, ...by.tv].map((w) => w.type + ':' + w.id));
+    for (const b of document.querySelectorAll('.wadd')) { const on = have.has(b.dataset.key); b.classList.toggle('done', on); b.textContent = on ? '✓' : '+'; b.title = on ? 'В «Что смотрю»' : 'Добавить в «Что смотрю»'; }
+  });
+});
+
+// Карточка подборки в чате: «Что смотрю», затем ряды фильмов и сериалов. Обложка — ссылка на страницу фильма в IMDb.
+function watchCard(it, canAdd) {
+  const card = mk('div', 'wcard');
+  const cover = mk('button', 'wcover'); cover.type = 'button';
+  const meta = [it.year, it.genres].filter(Boolean).join(' · ');
+  cover.title = [it.title + (it.original ? ` (${it.original})` : ''), [it.year, it.rating ? '★ ' + it.rating : '', it.genres].filter(Boolean).join(' · '), it.overview].filter(Boolean).join('\n');
+  cover.setAttribute('aria-label', it.title + (it.year ? ', ' + it.year : ''));
+  const ph = mk('span', 'ph', it.title);
+  if (it.poster) {
+    const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = it.poster;
+    im.onerror = () => { im.remove(); cover.prepend(ph); };
+    cover.appendChild(im);
+  } else cover.appendChild(ph);
+  if (it.rating) cover.appendChild(mk('span', 'wrate', '★ ' + it.rating.toFixed(1)));
+  cover.onclick = () => window.api.openUrl(it.url);
+  card.append(cover, mk('div', 'wt', it.title));
+  if (meta) card.appendChild(mk('div', 'wm', meta));
+  if (canAdd) {
+    const add = mk('button', 'wadd', '+'); add.type = 'button'; add.dataset.key = it.type + ':' + it.id; add.title = 'Добавить в «Что смотрю»';
+    add.onclick = async (e) => {
+      e.stopPropagation();
+      if (add.classList.contains('done')) return;
+      const r = await window.api.watchAdd(it);
+      if (r.ok) { add.classList.add('done'); add.textContent = '✓'; add.title = 'В «Что смотрю»'; }
+    };
+    card.appendChild(add);
+  }
+  return card;
+}
+function watchRow(items, canAdd) {
+  const box = mk('div', 'wrowbox');
+  const row = mk('div', 'wrow');
+  for (const it of items) row.appendChild(watchCard(it, canAdd));
+  const prev = mk('button', 'wnav prev', '‹'), next = mk('button', 'wnav next', '›');
+  prev.type = next.type = 'button'; prev.title = 'Назад'; next.title = 'Дальше';
+  prev.setAttribute('aria-label', 'Прокрутить назад'); next.setAttribute('aria-label', 'Прокрутить дальше');
+  const sync = () => { prev.hidden = row.scrollLeft < 4; next.hidden = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4; };
+  prev.onclick = () => row.scrollBy({ left: -row.clientWidth * 0.8 });
+  next.onclick = () => row.scrollBy({ left: row.clientWidth * 0.8 });
+  row.addEventListener('scroll', sync, { passive: true });
+  new ResizeObserver(sync).observe(row);
+  box.append(prev, row, next);
+  return box;
+}
+function renderWatchEvent(ev) {
+  const el = add('watchcard', '');
+  const head = mk('div', 'wc-head'); head.append(mk('b', null, '🎬 Что посмотреть'), mk('small', 'muted', ev.filters || ''));
+  el.appendChild(head);
+  // Что смотрю
+  const now = mk('div', 'wsec now');
+  const nm = ev.watching.movie.length, nt = ev.watching.tv.length;
+  now.appendChild(mk('h4', null, 'Что смотрю'));
+  if (!nm && !nt) now.appendChild(mk('div', 'wnote', 'Пока пусто — скажите «я смотрю …» или нажмите «+» на обложке.'));
+  for (const [t, title] of [['movie', 'Фильмы'], ['tv', 'Сериалы']]) {
+    if (!ev.watching[t].length) continue;
+    if (nm && nt) now.appendChild(mk('div', 'wsub', title));
+    else now.querySelector('h4').appendChild(mk('span', null, title.toLowerCase()));
+    now.appendChild(watchRow(ev.watching[t], false));
+  }
+  el.appendChild(now);
+  // Что посмотреть
+  for (const sec of ev.sections) {
+    const box = mk('div', 'wsec');
+    const h = mk('h4', null, sec.title); if (sec.items.length) h.appendChild(mk('span', null, String(sec.items.length)));
+    box.appendChild(h);
+    if (sec.items.length) box.appendChild(watchRow(sec.items, true));
+    if (sec.note) box.appendChild(mk('div', 'wnote', sec.note));
+    el.appendChild(box);
+  }
+}
+
+// ---------- Контакты ----------
+function contactRow(c = { name: '', email: '' }) {
+  const row = document.createElement('div');
+  row.className = 'alias';
+  const name = document.createElement('input'); name.placeholder = 'имя'; name.value = c.name;
+  const email = document.createElement('input'); email.placeholder = 'адрес'; email.type = 'email'; email.value = c.email;
+  const arrow = document.createElement('span'); arrow.textContent = '→';
+  const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Удалить';
+  del.onclick = () => { row.remove(); contactEmptyState(); };
+  row.append(name, arrow, email, del);
+  $('contactList').appendChild(row);
+  contactEmptyState();
+  return name;
+}
+function contactEmptyState() { $('contactEmpty').style.display = $('contactList').children.length ? 'none' : ''; }
+function renderContacts(list) { $('contactList').innerHTML = ''; list.forEach((c) => contactRow(c)); contactEmptyState(); }
+const readContacts = () => [...$('contactList').children].map((r) => { const i = r.querySelectorAll('input'); return { name: i[0].value, email: i[1].value }; });
+$('btnContactAdd').onclick = () => contactRow().focus();
+
+// ---------- Кэш команд ----------
+async function renderCache() {
+  const list = await window.api.listCache();
+  const box = $('cacheList');
+  box.innerHTML = '';
+  if (!list.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Пока пусто: команды попадут сюда после первого выполнения через Claude.'; box.appendChild(e); return; }
+  for (const c of list) {
+    const row = document.createElement('div'); row.className = 'sched';
+    const t = document.createElement('span');
+    t.textContent = `«${c.text}» → ${c.actions}` + (c.hits ? ` · повторов: ${c.hits}` : '');
+    t.title = 'Ответ: ' + c.answer;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Забыть команду';
+    del.onclick = async () => { await window.api.removeCache(c.key); renderCache(); };
+    row.append(t, del);
+    box.appendChild(row);
+  }
+}
+// ---------- Кэш озвучки ----------
+async function renderTtsCache() {
+  const { items, stats } = await window.api.listTtsCache();
+  const mb = (b) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + ' МБ';
+  $('ttsCacheStats').textContent = items.length
+    ? `Фраз: ${stats.count}, на диске ${mb(stats.bytes)}. Повторов без ElevenLabs: ${stats.savedPlays} (сэкономлено ≈ ${stats.savedChars} символов).`
+    : '';
+  const box = $('ttsCacheList');
+  box.innerHTML = '';
+  box.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px;max-height:180px;overflow:auto';
+  if (!items.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Пока пусто: фразы попадут сюда после первой озвучки.'; box.appendChild(e); return; }
+  for (const c of items) {
+    const row = document.createElement('div'); row.className = 'sched';
+    const t = document.createElement('span');
+    t.textContent = `«${c.text}»` + (c.hits ? ` · повторов: ${c.hits}` : '');
+    t.title = c.text;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Удалить фразу (в следующий раз озвучится заново)';
+    del.onclick = async () => { await window.api.removeTtsCache(c.key); renderTtsCache(); };
+    row.append(t, del);
+    box.appendChild(row);
+  }
+}
+$('btnTtsCacheClear').onclick = async () => { await window.api.clearTtsCache(); renderTtsCache(); };
+$('btnCacheClear').onclick = async () => { await window.api.clearCache(); renderCache(); };
+
+// ---------- Запланированные письма ----------
+async function renderScheduled() {
+  const list = await window.api.listScheduled();
+  const box = $('schedList');
+  box.innerHTML = '';
+  if (!list.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Нет. Скажите, например: «напиши Татьяне в 20:00, что я задержусь».'; box.appendChild(e); return; }
+  for (const j of list) {
+    const row = document.createElement('div'); row.className = 'sched';
+    const t = document.createElement('span');
+    const when = new Date(j.sendAt).toLocaleString('ru-RU', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    t.textContent = `${when} → ${j.to.replace(/\s*<[^>]+>/, '')} · ${j.subject || 'без темы'}` + (j.status === 'overdue' ? ' · просрочено' : j.status === 'failed' ? ' · ошибка' : '');
+    t.title = j.text;
+    if (j.status !== 'pending') t.classList.add('warn');
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = 'Отменить';
+    del.onclick = async () => { await window.api.cancelScheduled(j.id); renderScheduled(); };
+    row.append(t, del);
+    box.appendChild(row);
+  }
+}
+// ---------- Напоминания ----------
+// ---------- Громкость Windows ----------
+async function loadSysVolume() {
+  const r = await window.api.getSysVolume();
+  $('sysVolume').disabled = $('sysMute').disabled = !r.ok;
+  if (!r.ok) { $('sysVolumeVal').textContent = '—'; $('sysVolumeInfo').textContent = '✗ ' + r.text; return; }
+  $('sysVolume').value = r.volume; $('sysVolumeVal').textContent = r.volume + '%'; $('sysMute').checked = r.muted;
+}
+let sysVolTimer = null;
+$('sysVolume').oninput = () => {
+  $('sysVolumeVal').textContent = $('sysVolume').value + '%';
+  clearTimeout(sysVolTimer);
+  sysVolTimer = setTimeout(async () => { const r = await window.api.setSysVolume({ volume: Number($('sysVolume').value) }); if (r.ok) $('sysMute').checked = r.muted; }, 250);
+};
+$('sysMute').onchange = () => window.api.setSysVolume({ mute: $('sysMute').checked });
+
+
+// ---------- Браузер для ссылок ----------
+async function fillBrowsers(sel = 'default', customPath = '') {
+  const list = await window.api.detectBrowsers();
+  const box = $('browser');
+  box.innerHTML = '';
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; box.appendChild(o); };
+  opt('default', 'Браузер Windows по умолчанию');
+  for (const b of list) opt(b.id, b.name);
+  if (sel !== 'default' && sel !== 'custom' && !list.some((b) => b.id === sel)) opt(sel, `${sel} (не найден)`);
+  opt('custom', 'Другой… (указать .exe)');
+  box.value = sel;
+  $('browserPath').value = customPath;
+  $('browserCustomRow').classList.toggle('hide', sel !== 'custom');
+  $('browserInfo').dataset.found = list.length;
+}
+$('browser').addEventListener('change', () => {
+  $('browserCustomRow').classList.toggle('hide', $('browser').value !== 'custom');
+  if ($('browser').value === 'custom' && !$('browserPath').value) $('btnBrowserPick').click();
+});
+$('btnBrowserPick').onclick = async () => { const p = await window.api.pickBrowser(); if (p) $('browserPath').value = p; };
+$('btnBrowserTest').onclick = async () => {
+  const r = await window.api.testBrowser({ browser: $('browser').value, browserPath: $('browserPath').value.trim() });
+  $('browserInfo').textContent = r.ok ? `✓ Открыто в: ${r.name}.` : '✗ ' + r.text;
+};
+
+// ---------- Версии ----------
+const VER_TYPE = { new: 'Новое', change: 'Изменено', fix: 'Исправлено', remove: 'Удалено' };
+// ---------- Обновления ----------
+const UPD_PILL = { none: ['ok', 'последняя'], ready: ['warn', 'скачано'], available: ['warn', 'есть новее'], incompatible: ['warn', 'нужен установщик'], error: ['bad', 'ошибка'], bad: ['bad', 'отключено'] };
+function renderUpdate(u) {
+  if (!u) return;
+  $('updCur').textContent = 'Версия ' + u.current;
+  const l = u.last;
+  const pill = $('updBadge'); pill.className = 'pill'; pill.textContent = '';
+  if (l && UPD_PILL[l.status]) { pill.classList.add(UPD_PILL[l.status][0]); pill.textContent = UPD_PILL[l.status][1]; }
+  const when = l && l.checkedAt ? ' Проверено ' + new Date(l.checkedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : '';
+  $('updState').textContent = !u.repo ? 'Репозиторий обновлений не задан.' : l ? (l.text || '') + when : 'Ещё не проверял.';
+  const act = $('btnUpdAction'); act.hidden = true; act.onclick = null;
+  if (l && l.status === 'available') { act.hidden = false; act.textContent = `Установить ${l.latest}`; act.onclick = () => updAction(() => window.api.updateInstall(), 'Скачиваю…'); }
+  if (l && l.status === 'ready') { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
+  if (l && l.status === 'incompatible' && (l.setupUrl || l.url)) { act.hidden = false; act.textContent = 'Скачать установщик'; act.onclick = () => window.api.openUrl(l.setupUrl || l.url); }
+  $('updAuto').checked = !!u.auto;
+  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}. ` : '') + 'Проверка — при запуске и раз в 6 часов. Скачивается только код программы (несколько МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
+    (u.updated ? ` Установлена с диска версия ${u.base}, работает обновлённая ${u.current}.` : '');
+}
+async function updAction(fn, busyText) {
+  for (const b of [$('btnUpdCheck'), $('btnUpdAction')]) b.disabled = true;
+  $('updState').textContent = busyText;
+  try { renderUpdate(await fn()); } finally { for (const b of [$('btnUpdCheck'), $('btnUpdAction')]) b.disabled = false; }
+}
+$('btnUpdCheck').onclick = () => updAction(() => window.api.updateCheck(), 'Проверяю…');
+$('updAuto').addEventListener('change', async () => renderUpdate(await window.api.updateSetAuto($('updAuto').checked)));
+window.api.onUpdateStatus((u) => renderUpdate(u));
+
+async function renderVersions() {
+  window.api.updateInfo().then(renderUpdate);
+  const { version, log } = await window.api.getChangelog();
+  const box = $('verList'); box.innerHTML = '';
+  for (const v of log) {
+    const sec = document.createElement('div'); sec.className = 'ver';
+    const h = document.createElement('h3'); h.textContent = v.version;
+    const d = document.createElement('small'); d.className = 'muted';
+    d.textContent = new Date(v.date + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    h.appendChild(d);
+    if (v.version === version) { const c = document.createElement('span'); c.className = 'cur'; c.textContent = 'установлена'; h.appendChild(c); }
+    const ul = document.createElement('ul');
+    for (const [t, text] of v.items) {
+      const li = document.createElement('li'); const e = document.createElement('em'); e.className = t; e.textContent = VER_TYPE[t] || t;
+      li.append(e, document.createTextNode(text)); ul.appendChild(li);
+    }
+    sec.append(h, ul); box.appendChild(sec);
+  }
+}
+
+// ---------- Запланированные напоминания ----------
+function dailyRow(it = {}) {
+  const row = document.createElement('div'); row.className = 'meal';
+  if (it.id) row.dataset.id = it.id;
+  if (it.speech) row.dataset.speech = it.speech;
+  const on = document.createElement('input'); on.type = 'checkbox'; on.checked = it.on !== false; on.title = 'Включено';
+  const name = document.createElement('input'); name.className = 'dname'; name.placeholder = 'Название, например «Таблетки»'; name.maxLength = 80; name.value = it.name || '';
+  if (it.speech) name.title = 'Скажет: ' + it.speech;
+  const time = document.createElement('input'); time.className = 'mtime'; time.placeholder = 'ЧЧ:ММ'; time.maxLength = 5; time.inputMode = 'numeric'; time.autocomplete = 'off'; time.value = it.time || '';
+  const del = document.createElement('button'); del.type = 'button'; del.className = 'ddel'; del.textContent = '✕'; del.title = 'Удалить';
+  const sync = () => { name.classList.toggle('off', !on.checked); time.classList.toggle('off', !on.checked); };
+  on.onchange = sync; sync();
+  time.addEventListener('blur', () => { if (time.value.trim()) fixMealTime(time); });
+  del.onclick = () => { row.remove(); dailyEmpty(); };
+  row.append(on, name, time, del);
+  return row;
+}
+function dailyEmpty() {
+  const box = $('dailyList');
+  const e = $('dailyEmpty');
+  if (!box.querySelector('.meal') && !e) { const d = document.createElement('div'); d.id = 'dailyEmpty'; d.textContent = 'Запланированных напоминаний нет.'; box.appendChild(d); }
+  else if (box.querySelector('.meal') && e) e.remove();
+}
+function renderDaily(list = []) {
+  const box = $('dailyList'); box.innerHTML = '';
+  for (const it of list) box.appendChild(dailyRow(it));
+  dailyEmpty();
+}
+// null — есть строка с неверным временем (подсвечена); пустые строки пропускаем.
+function readDaily() {
+  const out = [];
+  let ok = true;
+  for (const row of $('dailyList').querySelectorAll('.meal')) {
+    const [on, name, time] = row.querySelectorAll('input');
+    const n = name.value.trim();
+    if (!n && !time.value.trim()) continue;
+    if (!n) { name.classList.add('bad'); ok = false; continue; }
+    name.classList.remove('bad');
+    if (!fixMealTime(time)) { ok = false; continue; }
+    out.push({ id: row.dataset.id, name: n, time: time.value, on: on.checked, speech: row.dataset.speech || '' });
+  }
+  return ok ? out : null;
+}
+$('btnDailyAdd').onclick = () => {
+  const row = dailyRow({ on: true });
+  $('dailyList').appendChild(row); dailyEmpty();
+  row.querySelector('.dname').focus();
+};
+// Время — 24 часа, ЧЧ:ММ. «930», «9.30», «9:3» приводим к виду 09:30 при выходе из поля.
+function fixMealTime(el) {
+  const raw = el.value.trim().replace(/[.,\s-]/g, ':');
+  let m = raw.match(/^(\d{1,2}):(\d{1,2})$/) || raw.match(/^(\d{1,2})(\d{2})$/) || (raw.match(/^(\d{1,2})$/) && [raw, raw, '0']);
+  const ok = m && +m[1] < 24 && +m[2] < 60;
+  if (ok) el.value = `${String(+m[1]).padStart(2, '0')}:${String(+m[2]).padStart(2, '0')}`;
+  el.classList.toggle('bad', !ok);
+  return ok;
+}
+
+// ---------- Zoho MCP ----------
+let zohoState = { activeId: null, projects: [] };
+let zohoDelArmed = false;
+async function refreshZoho() {
+  zohoState = await window.api.zohoList();
+  const a = zohoState.projects.find((p) => p.id === zohoState.activeId);
+  const b = $('zohoBadge');
+  b.textContent = a ? 'Zoho-MCP: ' + a.name + (a.status && a.status.ok ? ' ✓' : '') : '';
+  b.classList.toggle('hide', !a);
+  return a;
+}
+function showZohoStatus(a) {
+  const el = $('zohoStatus');
+  const st = a && a.status;
+  el.className = 'zstatus' + (st ? (st.ok ? ' ok' : ' bad') : '');
+  if (!a) el.textContent = '';
+  else if (!st) el.textContent = 'Соединение ещё не проверено.';
+  else el.textContent = (st.ok ? '✓ ' : '✗ Не подключено: ') + st.text + (st.at ? '  (' + new Date(st.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ')' : '');
+}
+async function renderZoho() {
+  const a = await refreshZoho();
+  const sel = $('zohoSelect');
+  sel.innerHTML = '';
+  const off = document.createElement('option'); off.value = ''; off.textContent = zohoState.projects.length ? '— Zoho выключен —' : '— проектов пока нет —';
+  sel.appendChild(off);
+  for (const p of zohoState.projects) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + '  (' + p.masked + ')'; sel.appendChild(o); }
+  sel.value = a ? a.id : '';
+  zohoDelArmed = false;
+  $('btnZohoDel').textContent = 'Удалить проект';
+  $('btnZohoDel').classList.toggle('hide', !a);
+  $('btnZohoCheck').classList.toggle('hide', !a);
+  showZohoStatus(a);
+  accRender();
+}
+$('zohoSelect').onchange = async () => {
+  const r = await window.api.zohoActivate($('zohoSelect').value || null);
+  $('zohoMsg').textContent = r.ok ? '' : r.text;
+  renderZoho();
+};
+$('btnZohoNew').onclick = () => { $('zohoForm').classList.toggle('hide'); $('zohoName').focus(); };
+$('btnZohoCancel').onclick = () => { $('zohoForm').classList.add('hide'); $('zohoName').value = ''; $('zohoUrl').value = ''; };
+$('btnZohoSave').onclick = async () => {
+  const r = await window.api.zohoAdd({ name: $('zohoName').value, url: $('zohoUrl').value });
+  $('zohoMsg').textContent = r.ok ? 'Проект сохранён. Нажмите «Проверить connection».' : r.text;
+  if (r.ok) { $('btnZohoCancel').onclick(); renderZoho(); }
+};
+$('btnZohoDel').onclick = async () => {
+  if (!zohoDelArmed) { zohoDelArmed = true; $('btnZohoDel').textContent = 'Точно удалить?'; return; }
+  await window.api.zohoRemove(zohoState.activeId);
+  $('zohoMsg').textContent = 'Проект удалён.';
+  renderZoho();
+};
+$('btnZohoCheck').onclick = async () => {
+  const id = zohoState.activeId;
+  if (!id) return;
+  const btn = $('btnZohoCheck');
+  btn.disabled = true;
+  accRender();
+  $('zohoStatus').className = 'zstatus';
+  $('zohoStatus').textContent = 'Проверяю… если откроется браузер — войдите в Zoho и нажмите «Разрешить».';
+  try { await window.api.zohoCheck(id); } finally { btn.disabled = false; }
+  renderZoho();
+};
+$('twLink').onclick = (e) => { e.preventDefault(); window.api.openUrl('https://dev.twitch.tv/console/apps'); };
+$('zohoLink').onclick = (e) => { e.preventDefault(); window.api.openUrl('https://mcp.zoho.com/'); };
+$('zohoBadge').onclick = () => openSettings('zoho');
+window.api.onZohoChanged(() => { refreshZoho().then(accRender); if ($('settings').classList.contains('open') && !$('btnZohoCheck').disabled) renderZoho(); });
+refreshZoho();
+
+// ---------- YouTube ----------
+async function renderYt() {
+  const list = await window.api.ytList();
+  const box = $('ytList');
+  box.innerHTML = '';
+  box.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px';
+  if (!list.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Каналов пока нет.'; box.appendChild(e); return; }
+  for (const c of list) {
+    const row = document.createElement('div'); row.className = 'sched';
+    const t = document.createElement('span');
+    t.textContent = c.name + (c.title && c.title !== c.name ? ` (${c.title})` : '');
+    t.title = c.url + (c.lastCheck ? '\nПроверен: ' + new Date(c.lastCheck).toLocaleString('ru-RU') : '');
+    if (c.error) { const w = document.createElement('em'); w.className = 'warn'; w.textContent = ' — ' + c.error; w.style.fontStyle = 'normal'; t.appendChild(w); }
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Не следить';
+    del.onclick = async () => { await window.api.ytRemove(c.id); renderYt(); };
+    row.append(t, del);
+    box.appendChild(row);
+  }
+}
+$('btnYtAdd').onclick = async () => {
+  const v = $('ytInput').value.trim();
+  if (!v) { $('ytInput').focus(); return; }
+  $('btnYtAdd').disabled = true; $('ytResult').textContent = 'Ищу канал…';
+  const r = await window.api.ytAdd({ input: v });
+  $('btnYtAdd').disabled = false;
+  $('ytResult').textContent = r.ok ? (r.existed ? `«${r.title}» уже в списке.` : `✓ Добавлен канал «${r.title}».`) : '✗ ' + r.text;
+  if (r.ok) $('ytInput').value = '';
+  renderYt();
+};
+$('ytInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnYtAdd').click(); } });
+$('btnYtCheck').onclick = async () => {
+  $('btnYtCheck').disabled = true; $('ytResult').textContent = 'Проверяю…';
+  const r = await window.api.ytCheck();
+  $('btnYtCheck').disabled = false;
+  $('ytResult').textContent = !r.ok ? '✗ ' + r.text : r.found ? `Новых видео: ${r.found}.` : 'Новых видео нет.';
+  renderYt();
+};
+// ---------- Twitch: слежение ----------
+async function renderTw() {
+  const list = await window.api.twList();
+  const box = $('twList');
+  box.innerHTML = '';
+  box.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px';
+  if (!list.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Каналов пока нет.'; box.appendChild(e); return; }
+  for (const c of list) {
+    const row = document.createElement('div'); row.className = 'sched';
+    const t = document.createElement('span');
+    t.textContent = (c.live ? '🟣 ' : '') + c.name + (c.live ? ' — в эфире' : '');
+    t.title = c.url + (c.lastCheck ? '\nПроверен: ' + new Date(c.lastCheck).toLocaleString('ru-RU') : '');
+    if (c.error) { const w = document.createElement('em'); w.className = 'warn'; w.textContent = ' — ' + c.error; w.style.fontStyle = 'normal'; t.appendChild(w); }
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Не следить';
+    del.onclick = async () => { await window.api.twRemove(c.login); renderTw(); };
+    row.append(t, del);
+    box.appendChild(row);
+  }
+}
+$('btnTwAdd').onclick = async () => {
+  const v = $('twInput').value.trim();
+  if (!v) { $('twInput').focus(); return; }
+  $('btnTwAdd').disabled = true; $('twResult').textContent = 'Ищу канал…';
+  const r = await window.api.twAdd({ input: v });
+  $('btnTwAdd').disabled = false;
+  $('twResult').textContent = r.ok ? (r.existed ? `«${r.name}» уже в списке.` : `✓ Добавлен канал «${r.name}».`) : '✗ ' + r.text;
+  if (r.ok) $('twInput').value = '';
+  renderTw();
+};
+$('twInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnTwAdd').click(); } });
+$('btnTwCheck').onclick = async () => {
+  $('btnTwCheck').disabled = true; $('twResult').textContent = 'Проверяю…';
+  const r = await window.api.twCheck();
+  $('btnTwCheck').disabled = false;
+  $('twResult').textContent = !r.ok ? '✗ ' + r.text : r.live ? `Сейчас в эфире: ${r.live}.` : 'Сейчас никто не в эфире.';
+  renderTw();
+};
+window.api.onTwitchChanged(() => { if ($('settings').classList.contains('open')) renderTw(); });
+window.api.onYouTubeChanged(() => { if ($('settings').classList.contains('open')) renderYt(); });
+window.api.onRemindersChanged(async () => {
+  if (!$('settings').classList.contains('open')) return;
+  if (!$('dailyList').contains(document.activeElement)) renderDaily((await window.api.getSettings()).daily); // изменили голосом
+});
+window.api.onScheduledChanged(() => { if ($('settings').classList.contains('open')) renderScheduled(); });
+
+// ---------- Аккаунты: статус каждого сервиса, которому нужен ваш ключ или вход ----------
+// Статусы: none — не настроено, unused — не нужен сейчас, unk — не проверено, checking, ok, bad.
+// Результат проверки запоминается (localStorage) вместе со временем; ключ поменяли — статус сбрасывается.
+const ACC_KEYS = ['claude', 'eleven', 'gmail', 'zoho', 'twitch', 'whispaste'];
+const ACC_NAME = { claude: 'Claude', eleven: 'ElevenLabs', gmail: 'Gmail', zoho: 'Zoho MCP', twitch: 'Twitch', whispaste: 'WhisPaste' };
+const ACC_IMPACT = {
+  claude: 'Пока ключ не исправлен, помощник не понимает команды.',
+  eleven: 'Пока ключ не исправлен, не работают озвучка ответов и облачное распознавание.',
+  gmail: 'Пока вход не исправлен, письма не читаются и не отправляются.',
+  zoho: 'Инструменты Zoho в командах сейчас недоступны.',
+  twitch: 'Стримы и предложения Twitch сейчас не работают.',
+  whispaste: 'Распознавание через WhisPaste сейчас не работает.'
+};
+const ACC_SHORT = { claude: 'ключ Claude не подходит', eleven: 'ключ ElevenLabs не подходит', gmail: 'не удаётся войти в Gmail', zoho: 'Zoho MCP не подключён', twitch: 'Twitch не подключён', whispaste: 'нет связи с WhisPaste' };
+const ACC_FIELDS = { claude: ['apiKey'], eleven: ['elevenKey'], gmail: ['mailEmail', 'mailPassword'], twitch: ['twId', 'twSecret'], whispaste: ['wpToken'] };
+const ACC_BTN = { claude: 'btnClaudeCheck', eleven: 'btnElevenCheck', gmail: 'btnMailTest', twitch: 'btnTwTest', whispaste: 'btnWpTest' };
+const ACC_OUT = { claude: 'claudeResult', eleven: 'elevenResult', gmail: 'mailTestResult', twitch: 'twTestResult', whispaste: 'wpTestResult' };
+const ACC_TEST = {
+  claude: () => window.api.testClaude(readSecret('apiKey')),
+  eleven: () => window.api.testEleven(readSecret('elevenKey')),
+  gmail: () => window.api.testMail({ mailEmail: $('mailEmail').value, mailPassword: readSecret('mailPassword') }),
+  twitch: async () => { const r = await window.api.twitchTest({ id: $('twId').value, secret: readSecret('twSecret') }); if (r.ok) fillSecret('twSecret', true); return r; },
+  whispaste: () => window.api.testWhispaste(readSecret('wpToken'))
+};
+let accState = {};
+try { accState = JSON.parse(localStorage.getItem('accState') || '{}') || {}; } catch (_) { accState = {}; }
+function accStore() {
+  const o = {};
+  for (const k of Object.keys(accState)) if (accState[k] && accState[k].st !== 'checking') o[k] = accState[k];
+  try { localStorage.setItem('accState', JSON.stringify(o)); } catch (_) {}
+}
+const filled = (id) => !!($(id).dataset.saved || readSecret(id).trim());
+function accHas(k) {
+  if (k === 'claude') return filled('apiKey');
+  if (k === 'eleven') return filled('elevenKey');
+  if (k === 'gmail') return !!$('mailEmail').value.trim() && filled('mailPassword');
+  if (k === 'twitch') return !!$('twId').value.trim() && filled('twSecret');
+  if (k === 'whispaste') return filled('wpToken');
+  if (k === 'zoho') return !!zohoState.activeId;
+  return false;
+}
+const typedNew = (k) => (ACC_FIELDS[k] || []).some((id) => $(id).type === 'password' && readSecret(id).trim());
+function accView(k) {
+  if (k === 'zoho') {
+    const a = zohoState.projects.find((p) => p.id === zohoState.activeId);
+    if (!a) return { st: 'none' };
+    const who = 'проект «' + a.name + '»';
+    if ($('btnZohoCheck').disabled) return { st: 'checking', who };
+    if (!a.status) return { st: 'unk', who };
+    return { st: a.status.ok ? 'ok' : 'bad', text: a.status.text, at: a.status.at, who };
+  }
+  const who = k === 'gmail' ? $('mailEmail').value.trim() : '';
+  if (!accHas(k)) return { st: k === 'whispaste' && $('sttEngine').value !== 'whispaste' ? 'unused' : 'none', who };
+  return { ...(accState[k] || { st: 'unk' }), who };
+}
+function whenText(at) {
+  if (!at) return '';
+  const d = new Date(at), now = new Date();
+  const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  return 'проверено ' + (diff === 0 ? 'сегодня в ' + t : diff === 1 ? 'вчера в ' + t : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }));
+}
+const PILL = { ok: 'Подключено', bad: 'Ошибка', checking: 'Проверяю…', none: 'Не настроено', unused: 'Не используется', unk: 'Не проверено' };
+function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const ICON_SVG = {
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',
+  warn: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>'
+};
+function svgIcon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', '1.8'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = ICON_SVG[name]; // статичная разметка иконки, не данные
+  return s;
+}
+const accAutoOpened = new Set();
+function accRender() {
+  const views = {};
+  for (const k of ACC_KEYS) views[k] = accView(k);
+  // карточки
+  for (const k of ACC_KEYS) {
+    const v = views[k], card = $('acc-' + k);
+    card.classList.remove('ok', 'bad', 'none', 'unused', 'unk', 'checking');
+    card.classList.add(v.st);
+    $('accWho-' + k).textContent = v.who || '';
+    const pill = $('accPill-' + k);
+    pill.className = 'pill ' + (v.st === 'unused' ? 'none' : v.st);
+    pill.textContent = '';
+    if (v.st === 'checking') pill.append(mk('span', 'spin'));
+    else if (v.st === 'ok' || v.st === 'bad') pill.append(mk('span', 'dot ' + v.st));
+    pill.append(PILL[v.st]);
+    $('accWhen-' + k).textContent = (v.st === 'ok' || v.st === 'bad') ? whenText(v.at) : '';
+    $('accMsg-' + k).textContent = v.st === 'bad' ? (v.text ? v.text.replace(/\s*$/, '') + (/[.!?]$/.test(v.text.trim()) ? ' ' : '. ') : '') + ACC_IMPACT[k] : '';
+    if (v.st === 'bad' && !accAutoOpened.has(k)) { accAutoOpened.add(k); accToggle(k, true); }
+  }
+  // сводка
+  const n = { ok: 0, bad: 0, none: 0, unk: 0 };
+  for (const k of ACC_KEYS) { const st = views[k].st; if (st in n) n[st]++; else if (st === 'checking') n.unk++; }
+  const sum = $('accSum'); sum.textContent = '';
+  const part = (cls, text) => { const sp = mk('span'); sp.append(mk('i', 'dot ' + cls), text); sum.append(sp); };
+  if (n.ok) part('ok', n.ok + ' ' + (n.ok % 10 === 1 && n.ok % 100 !== 11 ? 'работает' : 'работают'));
+  if (n.bad) part('bad', n.bad + ' с ошибкой');
+  if (n.unk) part('', n.unk + ' не проверено');
+  if (n.none) part('none', n.none + ' не настроено');
+  $('btnAccCheckAll').disabled = !ACC_KEYS.some((k) => ['ok', 'bad', 'unk'].includes(views[k].st));
+  // точка в меню — только при ошибке
+  $('accDot').hidden = !ACC_KEYS.some((k) => views[k].st === 'bad');
+  // подписи «Аккаунт: …» внутри разделов
+  for (const box of document.querySelectorAll('.src[data-acc]')) {
+    const k = box.dataset.acc, v = views[k];
+    // Ошибку показываем сверху блока (под заголовком), в остальное время подпись живёт внизу
+    if (!box._home) { box._home = document.createComment('src'); box.parentNode.insertBefore(box._home, box); }
+    const head = box._home.parentNode.closest('.group') && box._home.parentNode.closest('.group').querySelector(':scope > .ghead');
+    if (v.st === 'bad' && head) head.after(box); else if (box.previousSibling !== box._home) box._home.after(box);
+    box.textContent = '';
+    const link = mk('a', null, k === 'gmail' && box.closest('#pane-reminders') ? 'Gmail' : ACC_NAME[k]);
+    link.href = '#'; link.onclick = (e) => { e.preventDefault(); openAcc(k); };
+    if (v.st === 'bad') {
+      box.classList.add('bad');
+      const t = mk('span'); const fix = mk('a', null, 'Исправить в «Аккаунтах»'); fix.href = '#'; fix.onclick = link.onclick;
+      const first = ACC_SHORT[k]; t.append(first[0].toUpperCase() + first.slice(1) + '. ' + ACC_IMPACT[k] + ' ', fix);
+      box.append(svgIcon('warn'), t);
+    } else {
+      box.classList.remove('bad');
+      const t = mk('span'); t.append('Аккаунт: ', link);
+      if (v.st === 'none' || v.st === 'unused') t.append(' — не настроен');
+      box.append(svgIcon('key'), t);
+      if (v.st === 'ok') box.append(mk('i', 'dot ok'));
+      else if (v.st === 'checking') box.append(mk('span', 'spin'));
+    }
+  }
+}
+function accToggle(k, open) {
+  const row = $('acc-' + k).querySelector('.acc-row');
+  const body = $('accBody-' + k);
+  if (open === undefined) open = body.hidden;
+  body.hidden = !open;
+  row.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function openAcc(k) {
+  if (currentTab !== 'accounts') showTab('accounts');
+  accToggle(k, true);
+  requestAnimationFrame(() => $('acc-' + k).scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+}
+async function accCheck(k) {
+  if (k === 'zoho') { if (zohoState.activeId && !$('btnZohoCheck').disabled) await $('btnZohoCheck').onclick(); return; }
+  if (!accHas(k) || (accState[k] && accState[k].st === 'checking')) return;
+  const b = $(ACC_BTN[k]), out = $(ACC_OUT[k]);
+  b.disabled = true; out.textContent = 'Проверяю…';
+  accState[k] = { st: 'checking' }; accRender();
+  let r;
+  try { r = await ACC_TEST[k](); } catch (e) { r = { ok: false, text: (e && e.message) || String(e) }; }
+  b.disabled = false;
+  accState[k] = { st: r.ok ? 'ok' : 'bad', text: r.text, at: Date.now() };
+  let tail = '';
+  if (r.ok && k === 'twitch') tail = ' Подключение сохранено.';
+  else if (r.ok && typedNew(k)) tail = ' Новые данные сохранятся кнопкой «Сохранить».';
+  out.textContent = r.ok ? '✓ ' + r.text + tail : ''; // текст ошибки показывается вверху карточки
+  accStore(); accRender();
+}
+// Тихая автопроверка при первом заходе в «Аккаунты» за сеанс: только бесплатные проверки, не чаще раза в 6 часов.
+// Zoho сам не проверяем — может открыть браузер для входа.
+let accAutoDone = false;
+function accAuto() {
+  if (accAutoDone) return;
+  accAutoDone = true;
+  for (const k of ['claude', 'eleven', 'gmail', 'twitch', 'whispaste']) {
+    if (k === 'whispaste' && $('sttEngine').value !== 'whispaste') continue;
+    const st = accState[k];
+    if (accHas(k) && (!st || !st.at || Date.now() - st.at > 6 * 3600e3)) accCheck(k);
+  }
+}
+for (const k of Object.keys(ACC_BTN)) $(ACC_BTN[k]).onclick = () => accCheck(k);
+for (const k of ACC_KEYS) $('acc-' + k).querySelector('.acc-row').onclick = () => accToggle(k);
+// Данные поменяли — прежний результат проверки больше не про них
+for (const [k, ids] of Object.entries(ACC_FIELDS)) for (const id of ids) $(id).addEventListener('input', () => {
+  if (accState[k] && accState[k].st !== 'checking') { delete accState[k]; accStore(); }
+  $(ACC_OUT[k]).textContent = '';
+  accRender();
+});
+$('btnAccCheckAll').onclick = () => { for (const k of ACC_KEYS) if (['ok', 'bad', 'unk'].includes(accView(k).st)) accCheck(k); };
+// Внешние ссылки в «Аккаунтах» — в браузере, а не в окне помощника
+for (const a of document.querySelectorAll('a.ext')) a.onclick = (e) => { e.preventDefault(); window.api.openUrl(a.href); };
+
+// ---------- Вкладки настроек ----------
+const TAB_KEYS = [...document.querySelectorAll('#tabs [role=tab]')].map((b) => b.dataset.tab);
+let currentTab = 'general';
+function showTab(key, focus = false) {
+  if (key === 'voice') key = 'ai';
+  if (key === 'zoho' || key === 'mcp' || key === 'connections') key = 'accounts';
+  if (!TAB_KEYS.includes(key)) key = 'general';
+  for (const b of document.querySelectorAll('#tabs [role=tab]')) {
+    const on = b.dataset.tab === key;
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    b.tabIndex = on ? 0 : -1;
+    if (on) { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (focus) b.focus(); }
+  }
+  for (const p of document.querySelectorAll('#panes .pane')) p.hidden = p.id !== 'pane-' + key;
+  currentTab = key;
+  if (key === 'ai') loadSysVolume();
+  if (key === 'versions') renderVersions();
+  if (key === 'accounts') { renderZoho(); if (settingsLoaded) accAuto(); }
+  if (key === 'avatar' && typeof fillAvPacks === 'function' && $('avPack').options.length) fillAvPacks($('avPack').value);
+  $('panes').scrollTop = 0;
+}
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[role=tab]'); if (b) showTab(b.dataset.tab); });
+$('tabs').addEventListener('keydown', (e) => {
+  const cur = TAB_KEYS.indexOf(document.activeElement && document.activeElement.dataset.tab);
+  if (cur < 0) return;
+  const n = TAB_KEYS.length;
+  const next = { ArrowDown: cur + 1, ArrowUp: cur - 1 + n, ArrowRight: cur + 1, ArrowLeft: cur - 1 + n, Home: 0, End: n - 1 }[e.key];
+  if (next === undefined) return;
+  e.preventDefault();
+  showTab(TAB_KEYS[next % n], true);
+});
+// Подсказка с названием раздела — видна, когда меню свёрнуто до иконок.
+for (const b of document.querySelectorAll('#tabs [role=tab]')) b.title = b.textContent.trim();
+// Сворачивание бокового меню. Выбор запоминается; по умолчанию в узком окне меню свёрнуто.
+const SIDE_KEY = 'settingsSideCollapsed';
+function setSide(collapsed, remember) {
+  $('settings').classList.toggle('collapsed', collapsed);
+  const t = collapsed ? 'Развернуть меню' : 'Свернуть меню';
+  $('btnSide').title = t; $('btnSide').setAttribute('aria-label', t);
+  $('btnSide').setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  if (remember) { try { localStorage.setItem(SIDE_KEY, collapsed ? '1' : '0'); } catch (_) {} }
+}
+{
+  let saved = null;
+  try { saved = localStorage.getItem(SIDE_KEY); } catch (_) {}
+  setSide(saved === null ? window.innerWidth < 500 : saved === '1', false);
+}
+$('btnSide').onclick = () => setSide(!$('settings').classList.contains('collapsed'), true);
+
+$('btnSettings').onclick = () => openSettings();
+$('btnClose').onclick = () => { player.volume = savedVolume / 100; $('settings').classList.remove('open'); };
+$('btnSave').onclick = async () => {
+  const daily = readDaily();
+  if (!daily) { showTab('reminders'); const b = $('dailyList').querySelector('.bad'); if (b) b.focus(); return; } // неверное время или пустое название
+  await window.api.saveSettings({
+    apiKey: readSecret('apiKey'), whispasteToken: readSecret('wpToken'),
+    model: $('model').value, language: $('language').value, sttEngine: $('sttEngine').value,
+    gender: $('gender').value, ttsEnabled: $('ttsEnabled').checked, elevenKey: readSecret('elevenKey'),
+    ttsVoiceId: $('ttsVoiceId').value, ttsModel: $('ttsModel').value, ttsVolume: Number($('ttsVolume').value),
+    mailEmail: $('mailEmail').value, mailPassword: readSecret('mailPassword'), mailName: $('mailName').value,
+    mailWatch: $('mailWatch').checked, autostart: $('autostart').checked, weather: { on: true, city: $('weatherCity').value },
+    mailNotify: $('mailNotify').value, mailPrimaryOnly: $('mailPrimaryOnly').checked, mailBlacklist: readBlacklist(), suggest: readSuggest(), watch: readWatch(), avatar: readAvatar(),
+    commandCache: $('commandCache').checked,
+    ttsCache: $('ttsCacheOn').checked, ytWatch: $('ytWatch').checked, twWatch: $('twWatch').checked, ytSkipShorts: $('ytSkipShorts').checked, daily, browser: $('browser').value, browserPath: $('browserPath').value.trim()
+  });
+  await window.api.saveContacts(readContacts());
+  savedVolume = Number($('ttsVolume').value);
+  await window.api.saveAliases(readAliases());
+  applyAvatar(readAvatar());
+  $('settings').classList.remove('open');
+};
+$('btnReset').onclick = async () => { await window.api.reset(); log.innerHTML = ''; };
+
+// ---------- Чат ----------
+$('chat').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (busy) { window.api.cancel(); return; }
+  const text = $('input').value.trim();
+  if (!text) return;
+  $('input').value = '';
+  window.api.send(text); // сообщение появится в ленте по событию 'user' (одинаково для чата и голоса)
+});
+$('btnMic').onclick = () => window.api.micToggle();
+
+// ---------- Аватар ----------
+// Состояния: idle, talk, laugh, sad, read, search, mail, curious. Вариант (1–4) — случайно;
+// настроение ответа выбирает Claude (метка [[mood:X]] приходит событием 'mood').
+const AV = { on: false, pack: null, state: null, src: null, mood: null, speaking: false, busy: false, listening: false, back: null, idleT: null };
+const AV_SEARCH = new Set(['what_to_watch', 'find_contact', 'yt_latest_videos', 'yt_check_now', 'list_dir', 'open_url']);
+const AV_READ = new Set(['list_emails', 'read_email', 'read_file', 'ideas_list', 'list_reminders', 'list_scheduled_emails', 'yt_list_channels']);
+function avShow(state, label = '', fresh = false) {
+  if (!AV.on || !AV.pack) return;
+  const st = AV.pack.states;
+  const list = st[state] && st[state].length ? st[state] : st.idle;
+  if (fresh || AV.state !== state || !AV.src) {
+    let pick = list[Math.floor(Math.random() * list.length)];
+    if (list.length > 1 && pick === AV.src) pick = list[(list.indexOf(pick) + 1) % list.length];
+    AV.src = pick; $('avatarImg').src = pick;
+  }
+  AV.state = state;
+  $('avatarLabel').textContent = label;
+  clearTimeout(AV.idleT);
+  if (state === 'idle' && !label) AV.idleT = setTimeout(() => { if (AV.state === 'idle') avShow('idle', '', true); }, 8000 + Math.random() * 7000);
+}
+const avMoodState = () => (AV.mood && AV.mood !== 'idle' && AV.mood !== 'talk' ? AV.mood : 'talk');
+function avRest() {
+  clearTimeout(AV.back);
+  if (AV.listening) return avShow('curious', 'Слушаю…');
+  if (AV.speaking) return avShow(avMoodState());
+  if (AV.busy) return avShow('idle', 'Думаю…');
+  avShow('idle');
+}
+function avFor(state, ms, label = '') { avShow(state, label); clearTimeout(AV.back); AV.back = setTimeout(avRest, ms); }
+function avSpeak(on) {
+  if (AV.speaking === on) return;
+  AV.speaking = on;
+  if (on) { clearTimeout(AV.back); avShow(avMoodState()); }
+  else { const m = AV.mood; AV.mood = null; if (m && m !== 'talk' && m !== 'idle') avFor(m, 1200); else avRest(); }
+}
+function avEvent(ev) {
+  if (!AV.on) return;
+  switch (ev.type) {
+    case 'mic':
+      AV.listening = ev.state === 'starting' || ev.state === 'recording';
+      if (ev.state === 'transcribing') avShow('curious', 'Распознаю…'); else avRest();
+      break;
+    case 'user': AV.busy = true; AV.mood = null; avShow('idle', 'Думаю…'); break;
+    case 'tool_start':
+      if (AV_SEARCH.has(ev.name)) avShow('search', 'Ищу…');
+      else if (AV_READ.has(ev.name)) avShow('read', 'Читаю…');
+      else if (ev.name === 'send_email' || ev.name === 'send_scheduled_now') avShow('mail', 'Отправляю…');
+      break;
+    case 'tool_end':
+      if (ev.isError) avFor('sad', 2500);
+      else if (ev.name === 'send_email' || ev.name === 'send_scheduled_now') avFor('mail', 3000, 'Готово');
+      break;
+    case 'mood': AV.mood = ev.mood; if (!AV.speaking) avShow(ev.mood === 'talk' || ev.mood === 'idle' ? 'idle' : ev.mood); break;
+    case 'done':
+      AV.busy = false;
+      if (AV.speaking) break;
+      if (AV.mood && AV.mood !== 'talk' && AV.mood !== 'idle') { const m = AV.mood; setTimeout(() => { if (!AV.speaking) { AV.mood = null; avFor(m, 3500); } }, 1500); }
+      else setTimeout(() => { if (!AV.speaking) avRest(); }, 1500);
+      break;
+    case 'error': AV.busy = false; AV.mood = 'sad'; avFor('sad', 4000); break;
+    case 'mail': AV.mood = 'read'; avFor('read', 5000, 'Новое письмо'); break;
+    case 'yt': AV.mood = 'search'; avFor('search', 5000, 'Новое видео'); break;
+    case 'suggest': AV.mood = 'curious'; avFor('curious', 5000, 'Предлагаю'); break;
+    case 'proactive': AV.mood = 'curious'; avFor('curious', 5000); break;
+    case 'reminder': AV.mood = 'curious'; avFor('curious', 4000, 'Напоминаю'); break;
+  }
+}
+async function applyAvatar(cfg) {
+  const bar = $('avatarBar');
+  AV.on = !!(cfg && cfg.on);
+  bar.classList.toggle('on', AV.on);
+  if (!AV.on) return;
+  const [vert, horiz] = String(cfg.pos || 'top-right').split('-');
+  bar.classList.toggle('center', horiz === 'center');
+  bar.classList.toggle('right', horiz === 'right');
+  bar.classList.toggle('bottom', vert === 'bottom');
+  const app = $('app');
+  if (vert === 'bottom') app.insertBefore(bar, $('status')); else app.insertBefore(bar, $('log'));
+  bar.style.setProperty('--av', { s: '64px', m: '96px', l: '132px' }[cfg.size] || '96px');
+  if (!AV.pack || AV.pack.id !== cfg.pack) AV.pack = await window.api.avatarLoad(cfg.pack);
+  AV.state = null; avRest();
+}
+window.api.avatarConfig().then(applyAvatar);
+// Быстрая смена скинпака: клик по аватару — следующий по кругу (сохраняется в настройках).
+$('avatarImg').addEventListener('click', () => window.api.avatarSetPack('next'));
+window.api.onAvatarChanged(async (cfg) => {
+  await applyAvatar(cfg);
+  if (AV.pack) { $('avatarLabel').textContent = AV.pack.name; clearTimeout(AV.back); AV.back = setTimeout(avRest, 2000); }
+  if ($('avPack').querySelector(`option[value="${CSS.escape(cfg.pack)}"]`)) { $('avPack').value = cfg.pack; renderAvPreview(); }
+});
+
+window.api.onEvent((ev) => {
+  avEvent(ev);
+  if (ev.type === 'user') {
+    botEl = null;
+    setBusy(true);
+    const el = add('msg user', ev.source === 'mail' ? '📧 Новое письмо — пересказываю' : (ev.source === 'voice' ? '🎤 ' : '') + ev.text);
+    if (ev.heard) {
+      const h = document.createElement('small');
+      h.className = 'heard';
+      h.textContent = 'услышано: ' + ev.heard;
+      el.appendChild(h);
+    }
+  } else if (ev.type === 'text') {
+    if (!botEl) botEl = add('msg bot', '');
+    botEl.textContent += ev.text;
+    if (ev.cached) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = '⚡ из кэша'; botEl.appendChild(b); }
+    log.scrollTop = log.scrollHeight;
+  } else if (ev.type === 'tool_start') {
+    botEl = null;
+    add('tool', (ev.cached ? '⚡ ' : '⚙ ') + ev.name + ' ' + JSON.stringify(ev.input));
+  } else if (ev.type === 'tool_end') {
+    add('tool' + (ev.isError ? ' err' : ''), (ev.isError ? '✗ ' : '✓ ') + ev.result.slice(0, 200));
+    botEl = null;
+  } else if (ev.type === 'info') {
+    add('tool', ev.text);
+  } else if (ev.type === 'mic') {
+    if (ev.state === 'starting') setStatus('🎤 Запускаю запись…', true);
+    else if (ev.state === 'recording') setStatus('🎤 Слушаю… (отпустите Ctrl+Alt, когда закончите)', true);
+    else if (ev.state === 'transcribing') setStatus('Распознаю речь…', false);
+    else setStatus('', false);
+  } else if (ev.type === 'partial') {
+    setStatus('🎤 ' + (ev.text ? '«' + ev.text + '»' : 'Слушаю…'), true);
+  } else if (ev.type === 'error') {
+    add('err-msg', ev.message);
+    setBusy(false);
+  } else if (ev.type === 'mail') {
+    const el = add('mailcard', '');
+    const h = document.createElement('b');
+    h.textContent = `📧 ${ev.from} — «${ev.subject}»`;
+    el.appendChild(h);
+    if (ev.summary) el.appendChild(document.createTextNode(ev.summary));
+    if (ev.cost) add('cost', '≈ $' + ev.cost.toFixed(5));
+  } else if (ev.type === 'yt') {
+    const el = add('mailcard', '');
+    const h = document.createElement('b');
+    const total = ev.videos.length + ev.more;
+    h.textContent = `▶ ${ev.channel}` + (total > 1 ? ` — ${total} новых видео` : ' — новое видео');
+    el.appendChild(h);
+    for (const v of ev.videos) {
+      const a = document.createElement('a');
+      a.href = '#'; a.textContent = v.title; a.title = v.url;
+      a.style.cssText = 'display:block;color:var(--text);text-decoration:none;cursor:pointer';
+      a.onmouseenter = () => (a.style.textDecoration = 'underline'); a.onmouseleave = () => (a.style.textDecoration = 'none');
+      a.onclick = (e) => { e.preventDefault(); window.api.openUrl(v.url); };
+      el.appendChild(a);
+    }
+  } else if (ev.type === 'suggest') {
+    // одна строка, без карточки: текст + кликабельное название
+    const el = add('msg bot', '');
+    const pre = ev.text.slice(0, ev.text.indexOf(ev.title));
+    const a = document.createElement('a'); a.href = '#'; a.textContent = ev.title; a.title = ev.url;
+    a.onclick = (e) => { e.preventDefault(); window.api.openUrl(ev.url); };
+    if (pre && ev.text.includes(ev.title)) el.append('🎬 ' + pre, a, ev.text.slice(ev.text.indexOf(ev.title) + ev.title.length));
+    else el.append('🎬 ' + ev.text + ' ', a);
+  } else if (ev.type === 'watch') {
+    renderWatchEvent(ev);
+  } else if (ev.type === 'proactive') {
+    const el = add('mailcard', '');
+    const h = document.createElement('b'); h.textContent = '💡 Помощник';
+    el.append(h, document.createTextNode(ev.text));
+  } else if (ev.type === 'reminder') {
+    const el = add('mailcard', '');
+    const h = document.createElement('b');
+    h.textContent = ev.missed ? `⏰ Пропущенное напоминание (${ev.when})` : `⏰ Напоминание · ${ev.when}`;
+    el.appendChild(h);
+    el.appendChild(document.createTextNode(ev.text));
+  } else if (ev.type === 'tg') {
+    const el = add('mailcard', '');
+    const h = document.createElement('b');
+    h.textContent = `✈ ${ev.from}` + (ev.count > 1 ? ` — ${ev.count} сообщ.` : '');
+    el.appendChild(h);
+    if (ev.summary) el.appendChild(document.createTextNode(ev.summary));
+    if (ev.cost) add('cost', '≈ $' + ev.cost.toFixed(5));
+  } else if (ev.type === 'done') {
+    botEl = null;
+    setBusy(false);
+    if (ev.cached) add('cost', '$0 — выполнено локально, без Claude');
+    else if (ev.cost) add('cost', '≈ $' + (ev.cost < 0.01 ? ev.cost.toFixed(4) : ev.cost.toFixed(3)) + (ev.savedToCache ? ' · команда запомнена ⚡' : ''));
+  }
+});
+window.api.onFocus(() => $('input').focus());
+window.api.onOpenSettings((tab) => openSettings(tab));
+window.api.getSettings().then((s) => { $('ver').textContent = 'v' + s.version; savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
+</script>
+</body>
+</html>

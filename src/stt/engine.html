@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<!-- Скрытое окно движка распознавания. WASM-сборке Vosk нужны eval и blob-воркер. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; worker-src blob:; connect-src 'self' data: blob:">
+<title>Vosk engine</title>
+</head>
+<body>
+<script src="../vendor/vosk.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

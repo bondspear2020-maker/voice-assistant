@@ -1,0 +1,21 @@
+{
+  "name": "claude-assistant",
+  "productName": "Голосовой помощник",
+  "version": "1.48.0",
+  "description": "Голосовой агент-помощник на основе Claude (встроенное офлайн-распознавание речи Vosk)",
+  "main": "src/main.js",
+  "updateRepo": "bondspear2020-maker/voice-assistant",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "33.4.11"
+  },
+  "dependencies": {
+    "imapflow": "^2.11.0",
+    "mailparser": "^3.14.3",
+    "nodemailer": "^10.5.0",
+    "telegram": "^2.26.22",
+    "ws": "^8.22.2"
+  }
+}

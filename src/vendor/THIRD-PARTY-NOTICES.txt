@@ -1,0 +1,5 @@
+vosk.js — vosk-browser 0.0.8 (https://github.com/ccoreilly/vosk-browser), Apache License 2.0.
+  Включает WebAssembly-сборку Vosk (https://github.com/alphacep/vosk-api, Apache License 2.0) и Kaldi (Apache License 2.0).
+
+../models/vosk-model-small-ru-0.4.tar.gz — малая русская модель Vosk (https://alphacephei.com/vosk/models),
+  Apache License 2.0. Взята из репозитория vosk-browser (ветка gh-pages).

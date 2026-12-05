@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Голосовой помощник</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 15px/1.6 "Segoe UI", system-ui, sans-serif; color: #1f2430; background: #f4f5f7; }
+  .wrap { display: flex; flex-direction: column; height: 100%; }
+  header { padding: 18px 28px; background: #1f2430; color: #fff; }
+  header .t { font-size: 18px; font-weight: 600; }
+  header .v { font-size: 13px; color: #aab1c4; margin-top: 2px; }
+  main { flex: 1; display: none; align-items: center; justify-content: center; text-align: center; padding: 0 56px; }
+  main.active { display: flex; }
+  .box { max-width: 520px; width: 100%; }
+  h1 { font-size: 22px; margin: 0 0 14px; }
+  p { margin: 0 0 12px; }
+  .note { color: #6b7388; font-size: 13px; }
+  .warn { background: #fff4e5; border: 1px solid #f0c98a; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+  .err { color: #c0392b; }
+  input[type=password], input[type=text] { width: 100%; padding: 10px 12px; border: 1px solid #c9cedb; border-radius: 8px; font: inherit; outline: none; }
+  input:focus { border-color: #d9825b; }
+  a { color: #b5603a; cursor: pointer; text-decoration: underline; }
+  label.chk { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
+  .bar { height: 8px; background: #dfe2e9; border-radius: 4px; overflow: hidden; margin-top: 18px; }
+  .bar i { display: block; height: 100%; width: 35%; background: #d9825b; border-radius: 4px; animation: mv 1.2s infinite ease-in-out; }
+  @keyframes mv { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+  footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 28px; border-top: 1px solid #dfe2e9; background: #fff; }
+  button { background: #d9825b; color: #1b1108; border: 0; border-radius: 8px; padding: 9px 26px; font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: #e4926d; }
+  button#btnBack { background: #e6e8ee; color: #1f2430; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="t" id="hTitle"></div><div class="v" id="hSub"></div></header>
+
+  <main id="s-welcome"><div class="box">
+    <h1>Добро пожаловать!</h1>
+    <p>Приветствую и благодарю за то, что вы решили скачать эту программу.</p>
+    <p>Она нужна для голосового управления при работе с ИИ.</p>
+    <p>Текущая версия: <span class="ver"></span>. Пожалуйста, пройдите установку, нажимая «Далее», чтобы начать пользоваться приложением.</p>
+    <p class="warn" id="reinstallNote" style="display:none"></p>
+  </div></main>
+
+  <main id="s-key"><div class="box">
+    <h1>Подключение Claude</h1>
+    <p>Мозг программы использует Claude. Для работы нужен ваш API-ключ Anthropic.</p>
+    <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+    <p class="note" style="margin-top:10px">Ключ хранится только на этом компьютере в зашифрованном виде. Его можно пропустить и ввести позже в окне программы.<br>
+    <a id="keyLink">Где получить ключ</a></p>
+  </div></main>
+
+  <main id="s-progress"><div class="box">
+    <h1 id="progTitle">Установка…</h1>
+    <p class="note">Если Windows запросит разрешение, нажмите «Да».</p>
+    <div class="bar"><i></i></div>
+  </div></main>
+
+  <main id="s-done"><div class="box">
+    <h1>Установка завершена</h1>
+    <p>Программа работает в области уведомлений (трее). Открыть окно можно ярлыком или клавишами Ctrl+Shift+Space, закрыть — через значок в трее.</p>
+    <label class="chk"><input type="checkbox" id="launch" checked> Запустить программу</label>
+  </div></main>
+
+  <main id="s-error"><div class="box">
+    <h1 class="err">Не удалось выполнить</h1>
+    <p id="errText"></p>
+  </div></main>
+
+  <main id="s-u-confirm"><div class="box">
+    <h1>Удаление программы</h1>
+    <p>Программа «Голосовой помощник» будет удалена с этого компьютера.</p>
+    <label class="chk"><input type="checkbox" id="purge"> Удалить также мои настройки и сохранённый ключ</label>
+  </div></main>
+
+  <main id="s-u-done"><div class="box">
+    <h1>Программа удалена</h1>
+    <p>Спасибо, что пользовались «Голосовым помощником».</p>
+  </div></main>
+
+  <footer><button id="btnBack" style="display:none"></button><button id="btnNext" style="display:none"></button></footer>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let info;
+
+  function show(step) {
+    document.querySelectorAll('main').forEach((m) => m.classList.toggle('active', m.id === 's-' + step));
+  }
+  function render(step) {
+    show(step);
+    const b = $('btnBack'), n = $('btnNext');
+    b.style.display = n.style.display = 'none';
+    const set = (btn, label, fn) => { btn.style.display = ''; btn.textContent = label; btn.onclick = fn; };
+    if (step === 'welcome') {
+      if (info.hasKey) set(n, 'Установить', doInstall);
+      else set(n, 'Далее', () => { render('key'); $('key').focus(); });
+    }
+    else if (step === 'key') { set(b, 'Назад', () => render('welcome')); set(n, 'Установить', doInstall); }
+    else if (step === 'done') set(n, 'Готово', () => ($('launch').checked ? api.launch() : api.close()));
+    else if (step === 'error') set(b, 'Назад', () => render(info.mode === 'uninstall' ? 'u-confirm' : (info.hasKey ? 'welcome' : 'key')));
+    else if (step === 'u-confirm') { set(b, 'Отмена', () => api.close()); set(n, 'Удалить', doUninstall); }
+    else if (step === 'u-done') set(n, 'Закрыть', () => api.close());
+  }
+  function fail(r, what) {
+    $('errText').textContent = r.canceled
+      ? what + ' отменено: не получено разрешение администратора.'
+      : 'Ошибка: ' + (r.error || 'неизвестная ошибка');
+    render('error');
+  }
+  async function doInstall() {
+    $('progTitle').textContent = 'Установка…';
+    render('progress');
+    const r = await api.install($('key').value.trim());
+    r.ok ? render('done') : fail(r, 'Установка');
+  }
+  async function doUninstall() {
+    $('progTitle').textContent = 'Удаление…';
+    render('progress');
+    const r = await api.uninstall($('purge').checked);
+    r.ok ? render('u-done') : fail(r, 'Удаление');
+  }
+
+  $('keyLink').onclick = () => api.open('https://console.anthropic.com/settings/keys');
+
+  (async () => {
+    info = await api.info();
+    document.querySelectorAll('.ver').forEach((e) => (e.textContent = info.version));
+    if (info.mode === 'uninstall') {
+      $('hTitle').textContent = 'Удаление «Голосовой помощник»';
+      $('hSub').textContent = 'Версия ' + (info.installed || info.version);
+      render('u-confirm');
+    } else {
+      $('hTitle').textContent = 'Установка «Голосовой помощник»';
+      $('hSub').textContent = 'Версия ' + info.version;
+      if (info.installed) {
+        const note = $('reinstallNote');
+        note.style.display = '';
+        note.textContent = info.installed === info.version
+          ? 'Версия ' + info.installed + ' уже установлена. Программа будет переустановлена.'
+          : 'Установлена версия ' + info.installed + '. Она будет заменена на ' + info.version + '.';
+      }
+      render('welcome');
+    }
+  })();
+</script>
+</body>
+</html>

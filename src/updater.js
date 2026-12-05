@@ -1,8 +1,8 @@
 'use strict';
-// Обновление программы с GitHub. Версия = метка (тег) в репозитории: v1.48.0, v1.49.0 …
-// Программа смотрит список меток, берёт самую новую, читает её package.json (версия, Electron, библиотеки)
-// и скачивает архив кода этой метки, который GitHub собирает сам (codeload.github.com). Из архива берутся
-// только package.json и src/ (модель речи и библиотеки — из установленной программы).
+// Обновление программы с GitHub. Выпущенная версия — то, что лежит в ветке release репозитория
+// (в main идёт работа, в release попадает только готовое). Программа читает package.json ветки
+// (версия, Electron, библиотеки) и, если версия новее, скачивает архив ветки, который GitHub собирает сам
+// (codeload.github.com). Из архива берутся только package.json и src/ (модель речи и библиотеки — из установленной программы).
 // Скачанная версия распаковывается в %APPDATA%\VoiceAssistant\updates\1.48.0 и включается со следующего запуска
 // (см. runtime.js). Если новой версии нужна другая оболочка Electron или другие библиотеки — сама не ставится:
 // нужен полный установщик.
@@ -13,7 +13,6 @@ const runtime = require('./runtime');
 
 const UA = 'VoiceAssistant-Updater';
 const MAX_SIZE = 100 * 1024 * 1024;
-const TAG = /^v(\d+\.\d+\.\d+)$/;
 
 // ---------- tar — своя маленькая распаковка, без сторонних библиотек (ustar + pax/GNU длинные имена) ----------
 function untar(buf) {
@@ -55,8 +54,9 @@ const manifestOf = (pkg) => ({
 });
 
 class Updater {
-  constructor({ repo, userData, rt, fetchImpl, electronVersion } = {}) {
+  constructor({ repo, branch = 'release', userData, rt, fetchImpl, electronVersion } = {}) {
     this.repo = repo;
+    this.branch = branch;
     this.userData = userData;
     this.rt = rt || { version: runtime.basePkg().version };
     this.fetch = fetchImpl || ((...a) => fetch(...a));
@@ -79,24 +79,25 @@ class Updater {
     return as === 'json' ? res.json() : Buffer.from(await res.arrayBuffer());
   }
 
-  // Есть ли новая версия. Ничего не скачивает, кроме списка меток и package.json.
+  // Есть ли новая версия. Скачивает только package.json ветки.
   async check() {
     if (!this.repo) return (this.last = { status: 'off', current: this.current, text: 'Репозиторий обновлений не задан.' });
-    const tags = await this._get(`https://api.github.com/repos/${this.repo}/tags?per_page=100`);
-    const versions = (Array.isArray(tags) ? tags : []).map((t) => (String(t && t.name).match(TAG) || [])[1]).filter(Boolean).sort((a, b) => runtime.cmp(b, a));
-    const latest = versions[0];
-    const base = { current: this.current, latest: latest || null, url: `https://github.com/${this.repo}`, checkedAt: Date.now() };
-    if (!latest) return (this.last = { ...base, status: 'none', text: 'Выпущенных версий пока нет.' });
-    if (runtime.cmp(latest, this.current) <= 0) return (this.last = { ...base, status: 'none', text: `Установлена последняя версия (${this.current}).` });
+    const base = { current: this.current, latest: null, url: `https://github.com/${this.repo}`, checkedAt: Date.now() };
+    let pkg;
+    try { pkg = await this._get(`https://raw.githubusercontent.com/${this.repo}/${this.branch}/package.json?t=${Date.now()}`); } catch (e) {
+      if (e.notFound) return (this.last = { ...base, status: 'none', text: 'Выпущенных версий пока нет.' });
+      throw e;
+    }
+    const manifest = manifestOf(pkg || {});
+    const latest = manifest.version;
+    base.latest = latest || null;
+    if (!/^\d+\.\d+\.\d+$/.test(String(latest)) || runtime.cmp(latest, this.current) <= 0) return (this.last = { ...base, status: 'none', text: `Установлена последняя версия (${this.current}).` });
     const st = runtime.loadState(this.userData);
     if (st.active === latest && fs.existsSync(path.join(this.dir(), latest, 'src', 'app-mode.js'))) return (this.last = { ...base, status: 'ready', text: `Версия ${latest} скачана — применится после перезапуска.` });
     if (st.bad.includes(latest)) return (this.last = { ...base, status: 'bad', text: `Версия ${latest} не запустилась на этом компьютере и отключена.` });
-    const pkg = await this._get(`https://raw.githubusercontent.com/${this.repo}/v${latest}/package.json`);
-    const manifest = manifestOf(pkg || {});
-    if (manifest.version !== latest) return (this.last = { ...base, status: 'error', text: `Метка v${latest} не совпадает с версией в package.json (${manifest.version}).` });
     const comp = runtime.compatible(manifest, this.electron);
     if (!comp.ok) return (this.last = { ...base, status: 'incompatible', why: comp.why, text: `Есть версия ${latest}: ${comp.why} — её нужно поставить полным установщиком.` });
-    return (this.last = { ...base, status: 'available', manifest, packageUrl: `https://codeload.github.com/${this.repo}/tar.gz/refs/tags/v${latest}`, text: `Доступна версия ${latest}.` });
+    return (this.last = { ...base, status: 'available', manifest, packageUrl: `https://codeload.github.com/${this.repo}/tar.gz/refs/heads/${this.branch}`, text: `Доступна версия ${latest}.` });
   }
 
   // Скачать, проверить и подготовить. Включится со следующего запуска.
@@ -128,7 +129,8 @@ class Updater {
       fs.writeFileSync(out, f.data);
     }
     let pkg = null; try { pkg = JSON.parse(fs.readFileSync(path.join(tmp, 'package.json'), 'utf8')); } catch (_) {}
-    if (!pkg || pkg.version !== v || !fs.existsSync(path.join(tmp, 'src', 'app-mode.js')) || !fs.existsSync(path.join(tmp, 'src', 'index.html'))) {
+    if (pkg && pkg.version !== v) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error('версия в репозитории сменилась во время скачивания — попробую позже.'); }
+    if (!pkg || !fs.existsSync(path.join(tmp, 'src', 'app-mode.js')) || !fs.existsSync(path.join(tmp, 'src', 'index.html'))) {
       fs.rmSync(tmp, { recursive: true, force: true });
       throw new Error('В обновлении не хватает файлов — не устанавливаю.');
     }

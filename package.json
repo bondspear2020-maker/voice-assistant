@@ -5,6 +5,7 @@
   "description": "Голосовой агент-помощник на основе Claude (встроенное офлайн-распознавание речи Vosk)",
   "main": "src/main.js",
   "updateRepo": "bondspear2020-maker/voice-assistant",
+  "updateBranch": "release",
   "scripts": {
     "start": "electron ."
   },

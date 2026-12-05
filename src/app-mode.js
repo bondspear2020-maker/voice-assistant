@@ -504,7 +504,7 @@ async function processSuggest({ item }) {
 const UPDATE_EVERY = 6 * 3600 * 1000;
 let updaterObj = null;
 const rtInfo = () => global.__vaRuntime || { updated: false, version: getVersion(), baseVersion: getVersion() };
-const updater = () => updaterObj || (updaterObj = new Updater({ repo: require('../package.json').updateRepo, userData: app.getPath('userData'), rt: rtInfo() }));
+const updater = () => updaterObj || (updaterObj = new Updater({ repo: require('../package.json').updateRepo, branch: require('../package.json').updateBranch || 'release', userData: app.getPath('userData'), rt: rtInfo() }));
 const autoUpdate = () => loadSettings().autoUpdate !== false;
 const sendUpdate = () => send('update:status', updateInfo());
 function updateInfo() {

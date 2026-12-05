@@ -13,7 +13,18 @@
   #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
   /* конфетти и блёстки (confetti-fx.js) — над погодным фоном, под сообщениями */
   #confetti { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0; }
-  #app > :not(#fx):not(#confetti):not(#settings) { position:relative; z-index:1; }
+  #app > :not(#fx):not(#confetti):not(#tinsel):not(#settings) { position:relative; z-index:1; }
+  /* дождик-мишура по контуру чата (decor-fx.js) — поверх ленты сообщений, клики проходят насквозь */
+  #log.tinsel { padding:38px 28px 28px; }
+  #tinsel { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; z-index:2; }
+  /* ёлочка — в полосе аватара, с другой стороны от него */
+  #tree { display:none; height:var(--av, 96px); width:calc(var(--av, 96px) * 0.72); flex:none; pointer-events:none; }
+  #avatarBar.tree #tree { display:block; margin-left:auto; }
+  #avatarBar.tree.right #tree { margin-left:0; margin-right:auto; }
+  #avatarBar.tree.center #tree { position:absolute; left:14px; top:6px; margin:0; }
+  #avatarBar.tree.center.bottom #tree { top:2px; }
+  #avatarBar:not(.on) #avatarImg, #avatarBar:not(.on) #avatarLabel { display:none; }
+  #btnConfetti[aria-pressed="false"] { opacity:.45; filter:grayscale(1); }
   form#chat { background:linear-gradient(to top, rgba(20,22,26,0.85), rgba(20,22,26,0.55)); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
@@ -38,7 +49,7 @@
   .hint { color:var(--muted); text-align:center; margin:auto; padding:0 20px; }
   /* Аватар: полоса над чатом или над полем ввода */
   #avatarBar { display:none; align-items:center; gap:10px; padding:6px 14px 2px; flex:none; }
-  #avatarBar.on { display:flex; }
+  #avatarBar.on, #avatarBar.tree { display:flex; }
   #avatarBar.center { justify-content:center; }
   #avatarBar.right { flex-direction:row-reverse; }
   #avatarBar.bottom { padding:2px 14px 4px; }
@@ -306,12 +317,14 @@
   <header>
     <span><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span></span>
     <span class="btns">
+      <button id="btnConfetti" type="button" title="Конфетти: включить / выключить" aria-pressed="true">🎉</button>
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
   </header>
-  <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span></div>
+  <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span><canvas id="tree" aria-hidden="true"></canvas></div>
   <div id="log"><div class="hint" id="hint">Напишите или скажите (удерживайте Ctrl+Alt) задачу, например:<br>«открой проводник» или «открой загрузки».</div></div>
+  <canvas id="tinsel" aria-hidden="true"></canvas>
   <div id="status"></div>
   <form id="chat">
     <button type="button" id="btnMic" title="Голосовой ввод (Ctrl+Alt)">🎤</button>
@@ -499,7 +512,9 @@
               <option value="3">Сильно</option>
             </select>
           </div>
-          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие)</label>
+          <label class="check"><input type="checkbox" id="confettiOn"> Конфетти и блёстки (зелёные и синие) — то же, что кнопка 🎉 вверху</label>
+          <label class="check"><input type="checkbox" id="tinselOn"> Дождик по краям чата (синие, зелёные и белые блёстки)</label>
+          <label class="check"><input type="checkbox" id="treeOn"> Ёлочка рядом с аватаром (с другой стороны)</label>
           <small id="fxNow" aria-live="polite"></small>
           <small>Погода берётся для города из «Напоминаний» (Open-Meteo, без ключа) и обновляется каждые 20 минут. Меняется сразу, без «Сохранить». Если в Windows включено «уменьшение анимации», фон и конфетти стоят на месте.</small>
         </div>
@@ -822,6 +837,7 @@
 
 <script src="weather-fx.js"></script>
 <script src="confetti-fx.js"></script>
+<script src="decor-fx.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const log = $('log');
@@ -1436,11 +1452,34 @@ setInterval(fxRefresh, FX_EVERY);
 let confettiOn = true;
 try { confettiOn = localStorage.getItem('va.confetti') !== '0'; } catch (_) {}
 ConfettiFx.start($('confetti'));
-ConfettiFx.set(confettiOn);
-$('confettiOn').checked = confettiOn;
-$('confettiOn').addEventListener('change', () => {
-  ConfettiFx.set($('confettiOn').checked);
-  try { localStorage.setItem('va.confetti', $('confettiOn').checked ? '1' : '0'); } catch (_) {}
+function setConfetti(v) {
+  ConfettiFx.set(v);
+  $('confettiOn').checked = v;
+  $('btnConfetti').setAttribute('aria-pressed', v ? 'true' : 'false');
+  $('btnConfetti').title = v ? 'Конфетти включено — нажмите, чтобы выключить' : 'Конфетти выключено — нажмите, чтобы включить';
+  try { localStorage.setItem('va.confetti', v ? '1' : '0'); } catch (_) {}
+}
+setConfetti(confettiOn);
+$('confettiOn').addEventListener('change', () => setConfetti($('confettiOn').checked));
+$('btnConfetti').addEventListener('click', () => setConfetti(!ConfettiFx.on));
+// дождик по контуру чата и ёлочка рядом с аватаром: включены по умолчанию, выбор запоминается на этом компьютере
+const decorPref = (k) => { try { return localStorage.getItem(k) !== '0'; } catch (_) { return true; } };
+TinselFx.start($('tinsel'), $('log'));
+TinselFx.set(decorPref('va.tinsel'));
+$('tinselOn').checked = TinselFx.on;
+$('tinselOn').addEventListener('change', () => {
+  TinselFx.set($('tinselOn').checked);
+  try { localStorage.setItem('va.tinsel', $('tinselOn').checked ? '1' : '0'); } catch (_) {}
+});
+$('treeOn').checked = decorPref('va.tree');
+$('avatarBar').classList.toggle('tree', $('treeOn').checked);
+TreeFx.start($('tree'));
+TreeFx.set($('treeOn').checked);
+$('treeOn').addEventListener('change', () => {
+  const v = $('treeOn').checked;
+  $('avatarBar').classList.toggle('tree', v);
+  TreeFx.set(v); TinselFx.relayout();
+  try { localStorage.setItem('va.tree', v ? '1' : '0'); } catch (_) {}
 });
 for (const id of ['fxMode', 'fxStrength']) $(id).addEventListener('change', async () => {
   await window.api.fxSet({ mode: $('fxMode').value, strength: Number($('fxStrength').value) });
@@ -2073,7 +2112,7 @@ async function applyAvatar(cfg) {
   const bar = $('avatarBar');
   AV.on = !!(cfg && cfg.on);
   bar.classList.toggle('on', AV.on);
-  if (!AV.on) return;
+  if (!AV.on) { if (window.TinselFx) TinselFx.relayout(); return; }
   const [vert, horiz] = String(cfg.pos || 'top-right').split('-');
   bar.classList.toggle('center', horiz === 'center');
   bar.classList.toggle('right', horiz === 'right');
@@ -2081,6 +2120,7 @@ async function applyAvatar(cfg) {
   const app = $('app');
   if (vert === 'bottom') app.insertBefore(bar, $('status')); else app.insertBefore(bar, $('log'));
   bar.style.setProperty('--av', { s: '64px', m: '96px', l: '132px' }[cfg.size] || '96px');
+  if (window.TinselFx) TinselFx.relayout();
   if (!AV.pack || AV.pack.id !== cfg.pack) AV.pack = await window.api.avatarLoad(cfg.pack);
   AV.state = null; avRest();
 }

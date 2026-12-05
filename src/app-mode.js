@@ -554,6 +554,19 @@ let applyTimer = null;
 let devObj = null;
 const devReq = () => devObj || (devObj = new DevRequests(path.join(app.getPath('userData'), 'dev-requests.json')));
 const devChanged = () => send('dev:changed', devReq().list());
+// Доработки, сделанные в версиях после from (по полю requests журнала): отмечаем «готово» и возвращаем их короткие тексты.
+function devDoneIn(from, to) {
+  let log = [];
+  try { log = require('./changelog'); } catch (_) {}
+  const map = {};
+  for (const e of log) {
+    if (runtime.cmp(e.version, from) <= 0 || runtime.cmp(e.version, to) > 0) continue;
+    for (const id of e.requests || []) map[id] = { status: 'done', version: e.version };
+  }
+  const changed = devReq().applyStatuses(map);
+  if (changed.length) devChanged();
+  return changed.map((it) => it.text.replace(/\s+/g, ' ').slice(0, 60));
+}
 // Ключевое слово — «доработка» в начале фразы: «Доработка, сделай …», «доработка: добавь …».
 const DEV_RE = /^\s*доработка[\s,:.\-—!]+([\s\S]{3,})$/i;
 async function sendDevRequest(text) {
@@ -1818,7 +1831,9 @@ function init() {
       const updatedFrom = s.lastSeenVersion && s.lastSeenVersion !== app.getVersion() ? s.lastSeenVersion : null;
       if (s.lastSeenVersion !== app.getVersion()) { s.lastSeenVersion = app.getVersion(); saveSettings(s); }
       const news = updatedFrom ? whatsNew(updatedFrom, app.getVersion()) : '';
-      const newsText = updatedFrom ? `${fem() ? 'Я обновилась' : 'Я обновился'} до версии ${app.getVersion()}.${news ? ' Что нового: ' + news : ''}` : '';
+      const doneReqs = updatedFrom ? devDoneIn(updatedFrom, app.getVersion()) : [];
+      const reqText = doneReqs.length ? ' ' + (doneReqs.length === 1 ? `Готова доработка «${doneReqs[0]}».` : `Готовы доработки: ${doneReqs.map((t) => '«' + t + '»').join(', ')}.`) : '';
+      const newsText = updatedFrom ? `${fem() ? 'Я обновилась' : 'Я обновился'} до версии ${app.getVersion()}.${reqText}${news ? ' Что нового: ' + news : ''}` : '';
       // приветствие — первым сообщением; после обновления — сразу рассказ о новом (одной фразой голосом)
       if (getSecret('apiKey')) greet({ silent: quiet || !!updatedFrom });
       setTimeout(() => devStatuses().catch(() => {}), 20000);

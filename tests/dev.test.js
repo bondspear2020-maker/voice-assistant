@@ -24,3 +24,17 @@ dr.applyStatuses({ [c.id]: { status: 'done', version: '1.54.0' } });
 assert.strictEqual(new DevRequests(file).get(c.id).doneIn, '1.54.0', 'сохраняется');
 assert.deepStrictEqual(dr.applyStatuses({ [c.id]: { status: 'weird' } }), []);
 console.log('доработки: ок');
+// после обновления: какие доработки готовы (по полю requests журнала)
+{
+  const fn = src.slice(src.indexOf('function devDoneIn('), src.indexOf('// Ключевое слово — «доработка»'));
+  const runtime = require(APP + '/src/runtime.js');
+  const d2 = new DevRequests(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dev2-')), 'd.json'));
+  d2.add('VA-1', 'Добавь кнопку погоды в шапку чата', '1.53.0'); d2.add('VA-2', 'Тёмная тема', '1.53.0');
+  const devReq = () => d2, devChanged = () => {};
+  const LOG = [{ version: '1.55.0', requests: ['VA-2'] }, { version: '1.54.0', requests: ['VA-1'] }, { version: '1.53.0' }];
+  const devDoneIn = eval('(' + fn.replace("require('./changelog')", 'LOG') + ')');
+  assert.deepStrictEqual(devDoneIn('1.53.0', '1.54.0'), ['Добавь кнопку погоды в шапку чата']);
+  assert.strictEqual(d2.get('VA-1').doneIn, '1.54.0'); assert.strictEqual(d2.get('VA-2').status, 'sent');
+  assert.deepStrictEqual(devDoneIn('1.53.0', '1.55.0'), ['Тёмная тема'], 'уже отмеченные не повторяются');
+  console.log('готовые доработки после обновления: ок');
+}

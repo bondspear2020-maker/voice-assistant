@@ -131,13 +131,14 @@ class Ollama {
     }
   }
 
-  async chat(model, messages, { signal, timeout = 180000 } = {}) {
+  // maxTokens — потолок длины ответа: Qwen3 иногда «заговаривается» и пишет без остановки, а без потолка мы ждём до тайм-аута.
+  async chat(model, messages, { signal, timeout = 120000, maxTokens = 300 } = {}) {
     const r = await this.withCpuFallback(() => {
-      const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096 }) };
+      const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096, num_predict: maxTokens, repeat_penalty: 1.15 }) };
       return this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal, timeoutMs: timeout }, signal ? 0 : timeout);
     });
     const j = await r.json();
-    return String((j.message && j.message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    return String((j.message && j.message.content) || '').replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
   }
 }
 
@@ -219,8 +220,10 @@ function parseComposed(answer, source = '') {
   if (source && t.length > Math.max(600, source.length * 4)) return null;
   return { subject: subject.slice(0, 80), body: t };
 }
-async function composeEmail(o, model, { text, toName, timeout = 180000 }) {
-  const answer = await o.chat(model, [{ role: 'system', content: composePrompt({ toName }) }, { role: 'user', content: text }], { timeout });
+async function composeEmail(o, model, { text, toName, timeout = 120000 }) {
+  // /no_think — Qwen3 не «рассуждает вслух» перед ответом (дублирует think: false для старых версий Ollama)
+  const maxTokens = Math.min(500, 120 + Math.ceil(String(text).length / 2) * 2);
+  const answer = await o.chat(model, [{ role: 'system', content: composePrompt({ toName }) }, { role: 'user', content: text + ' /no_think' }], { timeout, maxTokens });
   return parseComposed(answer, text);
 }
 

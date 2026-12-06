@@ -1220,7 +1220,7 @@ let llmHistory = [];
 async function askLocalLlm(text) {
   llmApplyCpu();
   const { model } = llmConfig();
-  const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: text }];
+  const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: text + ' /no_think' }];
   const answer = await ollama.chat(model, messages);
   if (localLlm.isPass(answer)) return null;
   llmHistory.push({ role: 'user', content: text }, { role: 'assistant', content: answer });

@@ -1,6 +1,7 @@
 'use strict';
 // Новогоднее украшение чата:
-//   TinselFx — пушистый «дождик»-мишура по контуру чата (синие, зелёные и белые блёстки) и свисающие сверху нити дождика.
+//   TinselFx — пушистый «дождик»-мишура по контуру чата (синие, зелёные и белые блёстки), свисающие сверху нити дождика
+//              и круглые ёлочные шары, подвешенные на дождике вдоль верхнего края.
 //   TreeFx   — ёлочка с мигающими огоньками рядом с аватаром (с другой стороны от него).
 //   TinselFx.start(canvas, target) — canvas накрывает элемент target (лента сообщений), клики проходят насквозь
 //   TinselFx.set(on), TreeFx.start(canvas), TreeFx.set(on)
@@ -56,7 +57,7 @@
   }
 
   // ---------- Дождик-мишура по контуру чата ----------
-  const T = { cv: null, ctx: null, target: null, W: 0, H: 0, DPR: 1, on: true, base: null, path: [], glints: [], strands: [], time: 0 };
+  const T = { cv: null, ctx: null, target: null, W: 0, H: 0, DPR: 1, on: true, base: null, path: [], glints: [], strands: [], balls: [], time: 0 };
   const INSET = 9;      // отступ середины мишуры от края чата
   const FLUFF = 8;      // «пушистость» — длина ворсинок
 
@@ -105,6 +106,61 @@
       const len = rnd(10, 24);
       T.strands.push({ x, y: INSET + 2, len, color: pick(FIBER), alpha: rnd(0.55, 0.9), ph: rnd(0, TAU), sp: rnd(0.8, 1.6), amp: rnd(1.5, 4), tip: pick(GLINT), tph: rnd(0, TAU) });
     }
+    // круглые ёлочные шары на нитях дождика вдоль верхнего края: через ~80 px, разной длины подвеса
+    T.balls = [];
+    const span = W - 2 * (INSET + 30);
+    const nb = Math.max(2, Math.round(span / 80));
+    for (let i = 0; i < nb; i++) {
+      const x = INSET + 30 + span * (nb === 1 ? 0.5 : i / (nb - 1)) + rnd(-6, 6);
+      T.balls.push({ x, y: INSET + 1, len: [8, 15, 11, 18][i % 4] + rnd(-2, 2), r: rnd(9, 11), col: BALL[i % BALL.length],
+        ph: rnd(0, TAU), sp: rnd(0.9, 1.5), amp: rnd(0.06, 0.12), gph: rnd(0, TAU) });
+    }
+  }
+  // цвета шаров: [светлый блик, основной, тень]
+  const BALL = [
+    ['#bfdbfe', '#2563eb', '#1e3a8a'],   // синий
+    ['#bbf7d0', '#16a34a', '#14532d'],   // зелёный
+    ['#ffffff', '#cbd5e1', '#64748b'],   // серебряный
+    ['#93c5fd', '#0ea5e9', '#0c4a6e'],   // голубой
+    ['#fef3c7', '#eab308', '#854d0e'],   // золотой
+    ['#fecaca', '#dc2626', '#7f1d1d']    // красный
+  ];
+
+  // шар: нить дождика, колпачок с ушком и круглое стеклянное тело с бликом
+  function drawBall(ctx, b, still) {
+    const a = still ? 0 : Math.sin(T.time * b.sp + b.ph) * b.amp;   // качается, как маятник
+    const L = b.len + b.r;
+    const bx = b.x + Math.sin(a) * L, by = b.y + Math.cos(a) * L;
+    const cx = b.x + Math.sin(a) * b.len, cy = b.y + Math.cos(a) * b.len; // верх шара — колпачок
+    // нить
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(cx, cy); ctx.stroke();
+    ctx.globalAlpha = 1;
+    // тень под шаром, чтобы он читался на светлом фоне
+    ctx.fillStyle = 'rgba(8,12,24,0.28)';
+    ctx.beginPath(); ctx.arc(bx + 1, by + 1.5, b.r + 0.6, 0, TAU); ctx.fill();
+    // тело
+    const [hi, mid, lo] = b.col;
+    const g = ctx.createRadialGradient(bx - b.r * 0.38, by - b.r * 0.42, b.r * 0.1, bx, by, b.r);
+    g.addColorStop(0, hi); g.addColorStop(0.45, mid); g.addColorStop(1, lo);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, b.r, 0, TAU); ctx.fill();
+    // поясок-узор
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(bx, by + b.r * 0.15, b.r * 0.97, b.r * 0.28, a, 0, Math.PI); ctx.stroke();
+    // колпачок
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-a);
+    const cw = b.r * 0.62, ch = b.r * 0.36;
+    const cg = ctx.createLinearGradient(-cw / 2, 0, cw / 2, 0);
+    cg.addColorStop(0, '#a16207'); cg.addColorStop(0.5, '#fde68a'); cg.addColorStop(1, '#a16207');
+    ctx.fillStyle = cg; ctx.fillRect(-cw / 2, -ch * 0.2, cw, ch + 0.5);
+    ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(0, -ch * 0.45, ch * 0.4, 0, TAU); ctx.stroke();
+    ctx.restore();
+    // блик и мерцание
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.ellipse(bx - b.r * 0.38, by - b.r * 0.4, b.r * 0.26, b.r * 0.16, -0.7, 0, TAU); ctx.fill();
+    const k = still ? 0.4 : Math.max(0, Math.sin(T.time * 1.7 + b.gph)) ** 4;
+    sparkle(ctx, bx + b.r * 0.35, by - b.r * 0.25, 2.4, '255,255,255', k);
   }
   function newGlint() {
     const p = T.path.length ? pick(T.path) : [0, 0];
@@ -128,6 +184,7 @@
       sparkle(ctx, s.x + sw, s.y + s.len, 2.6, s.tip, k);
     }
     ctx.drawImage(T.base, 0, 0, W, H);
+    for (const b of T.balls) drawBall(ctx, b, still);
     // переливы: мягкая световая волна бежит по кругу
     if (!still && T.path.length) {
       const i = Math.floor((T.time * 140) % T.path.length);

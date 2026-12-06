@@ -35,6 +35,8 @@
   #pipe .run { display:flex; align-items:center; flex:none; padding:0 7px; border-left:1px solid var(--line); }
   #pipe .run:first-child { border-left:0; }
   #pipe .arr { color:var(--line); font-size:11px; margin:0 1px; }
+  #pipe .ptime { margin-left:8px; font:600 12px/1 ui-monospace, Consolas, monospace; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  #pipe .ptime.run { color:var(--accent); }
   #pipe .pi { position:relative; display:inline-flex; width:18px; height:18px; color:var(--text); flex:none; }
   #pipe .pi.wide { width:24px; }
   #pipe .pi svg { width:100%; height:100%; }
@@ -2329,6 +2331,7 @@ function pipeNewRun() {
   box.innerHTML = '';
   pipeRun = document.createElement('span');
   pipeRun.className = 'run';
+  pipeRun.dataset.acc = 0; pipeRun.dataset.since = Date.now();
   box.appendChild(pipeRun);
 }
 function onPipe(ev) {
@@ -2348,10 +2351,35 @@ function onPipe(ev) {
   let t = `${PIPE_NAME[ev.step] || ev.step}` + (ev.step === 'stt' && ev.engine ? ` — ${STT_ENGINE[ev.engine] || ev.engine}` : '') + `: ${PIPE_STATE[ev.state] || ev.state}${secs} (${time})`;
   if (ev.cost) t += ` · ≈ $${ev.cost.toFixed(4)}`;
   if (ev.note) t += '\n' + String(ev.note).slice(0, 200);
+  if (ev.phase === 'transcribing') { pipeRun.dataset.acc = 0; pipeRun.dataset.since = Date.now(); } // время — от конца речи
+  pipeTime();
   if (ev.step === 'stt' && ev.engine) el.dataset.engine = ev.engine;
   else if (ev.step === 'stt' && el.dataset.engine) t = t.replace(PIPE_NAME.stt, PIPE_NAME.stt + ' — ' + (STT_ENGINE[el.dataset.engine] || el.dataset.engine));
   el.title = t;
   pipeSave();
+}
+// Время выполнения команды — в конце строки значков: тикает, пока команда идёт, и замирает, когда она закончилась.
+let pipeTick = null;
+function pipeTime() {
+  if (!pipeRun) return;
+  let t = pipeRun.querySelector('.ptime');
+  if (!t) { t = document.createElement('span'); t.className = 'ptime'; }
+  pipeRun.appendChild(t); // всегда последним
+  const running = !!pipeRun.querySelector('.pi.active');
+  // Считаем только время, когда что-то выполняется: пока открыто окно «Отправить письмо?» и ждём вас — часы стоят.
+  const d = pipeRun.dataset;
+  if (running && !d.since) d.since = Date.now();
+  if (!running && d.since) { d.acc = Number(d.acc || 0) + (Date.now() - Number(d.since)); d.since = ''; }
+  const show = () => {
+    const sec = (Number(d.acc || 0) + (d.since ? Date.now() - Number(d.since) : 0)) / 1000;
+    t.textContent = '⏱ ' + (sec < 60 ? sec.toFixed(1).replace('.', ',') + ' с' : Math.floor(sec / 60) + ' мин ' + Math.round(sec % 60) + ' с');
+  };
+  clearInterval(pipeTick); pipeTick = null;
+  show();
+  t.classList.toggle('run', running);
+  t.title = running ? 'Команда выполняется…' : 'Время выполнения команды: от конца вашей речи (или отправки текста) до результата' +
+    (pipeRun.querySelector('.pi.wait') ? '. Сейчас ждём вашего ответа — время остановлено.' : '. Время, пока ждали вашего ответа, не считается.');
+  if (running) pipeTick = setInterval(() => { if (pipeRun && pipeRun.querySelector('.pi.active')) show(); else pipeTime(); }, 100);
 }
 function pipeApply() { $('pipe').classList.toggle('off', !pipeOn); $('pipeOn').checked = pipeOn; }
 try { const h = localStorage.getItem('va.pipe'); if (h) { $('pipe').innerHTML = h; $('pipe').querySelectorAll('.pi.active').forEach((i) => i.classList.replace('active', 'cancel')); } } catch (_) {}

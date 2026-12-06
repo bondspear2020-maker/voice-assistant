@@ -1308,6 +1308,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
   };
   if (!windowVisible()) showWindow();
   const r = windowVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  if (r.response === 0) pipe('mail', 'active', { note: 'отправляю' });
   return r.response === 0;
 }
 
@@ -1634,6 +1635,7 @@ async function stopVoice() {
   if (micState === 'starting') { pendingStop = true; return; }
   if (micState !== 'recording') return;
   setMic('transcribing');
+  pipe('stt', 'active', { phase: 'transcribing' }); // отсюда считается время выполнения команды
   let text = '';
   try {
     text = activeEngine === 'vosk' ? await vosk.stop()

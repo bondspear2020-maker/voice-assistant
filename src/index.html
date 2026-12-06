@@ -2538,6 +2538,7 @@ $('llmPage').onclick = (e) => { e.preventDefault(); window.api.llmOpenPage(); };
 // ---------- Визуализация исполнения ----------
 // Главный процесс шлёт { type:'pipe', step, state }: каждый шаг команды — значок в шапке.
 const PIPE_SVG = {
+  tg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg>',
   stt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/></svg>',
   dev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0 5 5L21 13l-2 2-1.5-1.5a4 4 0 0 1-5-5L5 16l3 3 7.5-7.5"/><path d="M14.5 6.5 16 5l3 3"/></svg>',
@@ -2550,7 +2551,7 @@ const PIPE_SVG = {
 };
 const PIPE_NAME = {
   stt: 'Распознавание речи', chat: 'Команда текстом', dev: 'Доработка разработчику', local: 'Локальный обработчик (без Claude)',
-  cache: 'Кэш команд (без Claude)', claude: 'Claude', mail: 'Почта', llm: 'Локальная LLM', pc: 'Действие на компьютере'
+  cache: 'Кэш команд (без Claude)', claude: 'Claude', mail: 'Почта', tg: 'Telegram', llm: 'Локальная LLM', pc: 'Действие на компьютере'
 };
 const PIPE_STATE = { active: 'выполняется…', done: 'готово', miss: 'не распознал — дальше Claude', wait: 'ждёт вашего ответа', cancel: 'отменено', fail: 'ошибка' };
 const STT_ENGINE = { vosk: 'встроенное (Vosk)', elevenlabs: 'ElevenLabs', whispaste: 'WhisPaste' };

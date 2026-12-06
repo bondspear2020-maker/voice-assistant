@@ -138,5 +138,30 @@ assert.deepStrictEqual(emails(['маше']), []);
   assert.match((await h.handle('отправь письмо маме')).reply, /не настроена/);
 
   assert.strictEqual(sent.length, 0);
+
+  // --- Telegram: «напиши в чат <имя> <текст>» — сразу, без подтверждения ---
+  const chats = [{ id: '1', name: 'Таня', title: 'Татьяна Иванова' }, { id: '2', name: 'мама', title: 'Мама' }, { id: '3', name: '', title: 'Семья' }, { id: '4', name: '', title: 'Работа Офис' }];
+  const pt = (t) => { const r = I.parseTg(t, chats); return r && [r.chats.map((c) => c.id).join(','), r.text]; };
+  assert.deepStrictEqual(pt('напиши в чат семья едем в восемь'), ['3', 'едем в восемь']);
+  assert.deepStrictEqual(pt('Напиши в чат Семья: едем'), ['3', 'едем']);
+  assert.deepStrictEqual(pt('напиши в чат работа офис буду в десять'), ['4', 'буду в десять']);
+  assert.deepStrictEqual(pt('Напиши Тане привет, как дела?'), ['1', 'привет, как дела?']);
+  assert.deepStrictEqual(pt('напиши маме в телеграм: я задержусь'), ['2', 'я задержусь']);
+  assert.deepStrictEqual(pt('отправь маме сообщение что я скоро буду'), ['2', 'я скоро буду']);
+  for (const t of ['Таня, привет!', 'напиши письмо маме привет', 'напиши в чат Петя привет', 'я написал маме', 'какая погода'])
+    assert.strictEqual(I.parseTg(t, chats), null, t);
+  const tgSent = [];
+  const th = new I.IntentHandler({ contacts: () => [], tgChats: () => chats, tgSend: async (id, text) => { tgSent.push([id, text]); } });
+  let tr = await th.handle('напиши в чат семья едем в восемь');
+  assert.ok(tr.tg && tr.done && tr.sent, 'отправлено сразу');
+  assert.deepStrictEqual(tgSent, [['3', 'Едем в восемь']]);
+  assert.match(tr.reply, /Телеграм — Семья: «Едем в восемь»/);
+  tr = await th.handle('напиши маме');
+  assert.match(tr.reply, /Что написать в Телеграм — мама/);
+  tr = await th.handle('скоро буду');
+  assert.ok(tr.sent);
+  assert.deepStrictEqual(tgSent[1], ['2', 'Скоро буду']);
+  const th2 = new I.IntentHandler({ contacts: () => [], tgChats: () => [], tgSend: async () => {} });
+  assert.strictEqual(await th2.handle('напиши в чат семья привет'), null, 'Telegram не подключён — решает Claude');
   console.log('intents: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

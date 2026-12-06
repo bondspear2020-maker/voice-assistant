@@ -1314,6 +1314,19 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
     return [];
   },
   sendEmail: (m) => mail.sendEmail(mailConfig(), m),
+  // «Напиши в чат Семья …» — чаты из списка отслеживаемых, отправка сразу.
+  tgChats: () => (tg.configured() ? loadTgWatched() : []),
+  tgSend: async (chatId, text) => {
+    send('agent:event', { type: 'tool_start', name: 'tg_send_message', input: { chat: chatId, text } });
+    try {
+      const r = await tg.send(chatId, text, { watched: loadTgWatched() });
+      send('agent:event', { type: 'tool_end', name: 'tg_send_message', result: `Отправлено: «${r.chat.title}»`, isError: false });
+      return r;
+    } catch (e) {
+      send('agent:event', { type: 'tool_end', name: 'tg_send_message', result: 'Ошибка: ' + e.message, isError: true });
+      throw e;
+    }
+  },
   // «Открой проводник», «закрой хром» — те же инструменты, что у Claude; в чате видно, какой вызван.
   runTool: async (name, input) => {
     send('agent:event', { type: 'tool_start', name, input });
@@ -1456,6 +1469,9 @@ async function runRequest(text, source, heard) {
       pipe('local', 'done', { note: r.tool.name });
       localPiped = false;
       pipe('pc', r.error || r.action !== true ? 'fail' : 'done', { note: `${r.tool.name} ${JSON.stringify(r.tool.input)} → ${r.tool.result || r.reply}` });
+    } else if (r && r.tg) {
+      pipe('local', 'done', { note: 'сообщение в Telegram' });
+      pipe('tg', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
     } else if (r) {
       if (!localPiped) pipe('local', 'done', { note: 'отправка письма' });
       localPiped = false;

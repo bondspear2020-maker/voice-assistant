@@ -716,9 +716,9 @@ const tools = [
     description:
       'Telegram: отправить сообщение от имени пользователя. chat — id (лучше всего, из контекста или tg_list_chats), @username или имя собеседника. ' +
       'text — текст сообщения: составь его по словам пользователя, без выдуманных фактов. reply_to — id сообщения, на которое ответить (в группах — чтобы было понятно, кому). ' +
-      'Пользователь увидит сообщение и подтвердит отправку.',
+      'Отправляется сразу, без подтверждения (так хочет пользователь) — поэтому отправляй только по прямой просьбе пользователя.',
     input_schema: { type: 'object', properties: { chat: { type: 'string' }, text: { type: 'string' }, reply_to: { type: 'integer' } }, required: ['chat', 'text'] },
-    confirm: true,
+    confirm: false, // по просьбе владельца — сразу; после чтения чужих писем/сообщений агент всё равно спросит (tainted)
     confirmText: (i = {}) => `Кому: ${i.chat}${i.reply_to ? ' (ответ на сообщение ' + i.reply_to + ')' : ''}\n\n${i.text || ''}`,
     run: async (i = {}, ctx = {}) => {
       const r = await ctx.tg.send(i.chat, i.text, { replyTo: i.reply_to, watched: ctx.getTgWatched() });

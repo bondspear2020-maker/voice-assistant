@@ -192,6 +192,54 @@ function parseApp(text) {
   return null;
 }
 
+// ---------- «Напиши Тане: …» — сообщение в Telegram ----------
+// Чат называется голосом: «имя для голоса» или название из списка отслеживаемых чатов (настройки → Telegram).
+// Формы: «напиши в чат Семья едем в восемь», «напиши Тане привет», «телеграм, напиши маме: я задержусь».
+// Отправляется сразу, без подтверждения (так попросил владелец), поэтому нужен глагол «напиши / отправь / передай…»
+// и чат из списка. «Письмо», «почта» — это почта, не сюда. Чат не из списка — решает Claude (с подтверждением).
+const TG_VERB = /^(напиш|отправ|пошл|скаж|передай|передайте|черкн|ответь|ответьте)/;
+const TG_WORD = /^(телеграм|телеграмм|telegram|тг|телеге|телега)/;
+const TG_SKIP = new Set(['в', 'во', 'на', 'чат', 'чате', 'чату', 'группу', 'группе', 'сообщение', 'сообщением', 'мне', 'пожалуйста', 'ну', 'давай', 'ка', 'с', 'со', 'для', 'к', 'слушай']);
+const MAIL_OBJ = /^(письм|email|имейл|емейл|мейл|почт|электронк)/;
+function tgAliases(c) { return [c.name, c.title].map((a) => words(a)).filter((a) => a.length); }
+// Сколько слов с позиции i — имя чата: самый длинный префикс (до 3 слов), совпавший с алиасом. → { chats, k }
+function matchTgChat(ws, i, chats, full = false) {
+  for (let k = Math.min(3, ws.length - i); k >= 1; k--) {
+    const rec = ws.slice(i, i + k);
+    const found = chats.filter((c) => tgAliases(c).some((al) => {
+      const hit = rec.filter((r) => al.some((w) => sameName(w, r))).length;
+      return hit === rec.length && (!full || hit === al.length);
+    }));
+    if (found.length) return { chats: found, k };
+  }
+  return null;
+}
+function parseTg(text, chats) {
+  if (!chats || !chats.length) return null;
+  const { raw, out } = tokens(text);
+  const ws = out.map((t) => t.w);
+  if (!ws.length) return null;
+  if (ws.slice(0, 5).some((w) => MAIL_OBJ.test(w) && w !== 'почти')) return null;
+  let i = 0, verb = false;
+  // вступление: «слушай», «телеграм», «в телеграм», «напиши», «отправь сообщение»
+  for (let n = 0; n < 6 && i < ws.length; n++) {
+    const w = ws[i];
+    if (TG_WORD.test(w)) { i++; continue; }
+    if (!verb && i <= 2 && TG_VERB.test(w) && !/^(написал|отправил|отправлен|сказал|ответил)/.test(w)) { verb = true; i++; continue; }
+    if (TG_SKIP.has(w)) { i++; continue; }
+    break;
+  }
+  if (!verb) return null;
+  const m = matchTgChat(ws, i, chats);
+  if (!m) return null;
+  let j = i + m.k;
+  // после имени: «в телеграм», «в телеграме», «сообщение»
+  while (j < ws.length && (TG_WORD.test(ws[j]) || /^сообщени/.test(ws[j]) || (ws[j] === 'в' && j + 1 < ws.length && TG_WORD.test(ws[j + 1])))) j++;
+  const body = j < out.length ? cleanBody(tailFrom(raw, out[j].i)) : '';
+  return { chats: m.chats, name: ws.slice(i, i + m.k).join(' '), text: body.replace(/^[«"“„]\s*/, '').replace(/\s*[»"”]+([.!?…]*)\s*$/, '$1') };
+}
+const tgName = (c) => c.name || c.title;
+
 // ---------- Получатель ----------
 // contacts: [{ name: 'Мама, Татьяна', email }] — имя может содержать несколько алиасов через запятую.
 function matchContacts(recipient, contacts, strict = false) {
@@ -261,6 +309,8 @@ class IntentHandler {
     if (this.state) return this.continue(text);
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);
+    const t = this.deps.tgChats ? parseTg(text, this.deps.tgChats()) : null;
+    if (t) return this.startTg(t);
     const p = parse(text);
     if (!p) return null;
     if (p.intent === 'send_email') return this.startEmail(p);
@@ -284,6 +334,58 @@ class IntentHandler {
       ? `Папка «${what}» ${a.op === 'open' ? 'открыта' : 'закрыта'}.`
       : `${what} ${a.op === 'open' ? 'открыт' + fem : 'закрыт' + fem}.`;
     return { reply, done: true, action: true, tool: { name, input, result } };
+  }
+
+  // Telegram: чат назван голосом → текст → отправка сразу (без подтверждения).
+  startTg(t) {
+    if (t.chats.length > 1) {
+      this.state = { kind: 'tg', step: 'tgpick', candidates: t.chats.slice(0, 4), text: t.text, tries: 0, until: this.now() + this.ttl };
+      return { reply: 'В какой чат: ' + this.state.candidates.map((c, i) => `${i + 1}) ${tgName(c)}`).join(', ') + '?', tg: true };
+    }
+    this.state = { kind: 'tg', step: '', chat: t.chats[0], text: t.text, tries: 0, until: this.now() + this.ttl };
+    return this.tgNext();
+  }
+  async tgNext() {
+    const s = this.state;
+    s.until = this.now() + this.ttl;
+    if (!s.text) { s.step = 'tgtext'; return { reply: `Что написать в Телеграм — ${tgName(s.chat)}?`, tg: true }; }
+    return this.tgSendNow();
+  }
+  async tgSendNow() {
+    const s = this.state;
+    this.state = null;
+    const text = cap(s.text);
+    try {
+      await this.deps.tgSend(s.chat.id, text);
+    } catch (e) {
+      return { reply: 'Сообщение не отправлено: ' + e.message, done: true, error: true, tg: true };
+    }
+    return { reply: `${this.f('Отправил', 'Отправила')} в Телеграм — ${tgName(s.chat)}: «${text}»`, done: true, sent: { chat: s.chat.id, text }, tg: true };
+  }
+  async tgContinue(text) {
+    const s = this.state;
+    const ws = words(text).join(' ');
+    if (/^(отмена|отмени|стоп|не надо|не отправляй)$/.test(ws) || (s.step !== 'tgtext' && isNo(text))) {
+      this.state = null; return { reply: 'Хорошо, не отправляю.', done: true, tg: true };
+    }
+    if (s.step === 'tgpick') {
+      const ord = words(text).map((w) => ORD.findIndex((o) => w.startsWith(o))).find((i) => i >= 0);
+      let c = ord != null && ord >= 0 ? s.candidates[ord] : null;
+      if (!c) { const m = matchTgChat(words(text), 0, s.candidates); if (m && m.chats.length === 1) c = m.chats[0]; }
+      if (!c) {
+        if (++s.tries >= 2) { this.state = null; return { reply: `Не ${this.f('понял', 'поняла')}, в какой чат. Сообщение не отправлено.`, done: true, tg: true }; }
+        return { reply: 'Скажите номер: первый, второй… или «отмена».', tg: true };
+      }
+      s.chat = c; s.tries = 0;
+      return this.tgNext();
+    }
+    if (s.step === 'tgtext') {
+      s.text = cleanBody(text);
+      if (!s.text) return { reply: 'Что написать?', tg: true };
+      return this.tgNext();
+    }
+    this.state = null;
+    return null;
   }
 
   async startEmail(p) {
@@ -369,6 +471,7 @@ class IntentHandler {
 
   async continue(text) {
     const s = this.state;
+    if (s.kind === 'tg') return this.tgContinue(text);
     if (isNo(text) && s.step !== 'text') { this.state = null; return { reply: 'Хорошо, не отправляю.', done: true }; }
     if (/^(отмена|отмени|стоп)$/.test(words(text).join(' '))) { this.state = null; return { reply: 'Хорошо, отменено.', done: true }; }
     if (s.step === 'to') {
@@ -406,4 +509,4 @@ class IntentHandler {
   }
 }
 
-module.exports = { parseApp, cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };
+module.exports = { parseApp, parseTg, cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };

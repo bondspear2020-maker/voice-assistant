@@ -59,7 +59,7 @@ const tools = require(APP + '/src/tools.js');
   // 3) инструменты агента
   const names = tools.schemas().map((s) => s.name);
   for (const n of ['tg_list_chats', 'tg_read_messages', 'tg_send_message', 'tg_watch_chat', 'tg_unwatch_chat', 'tg_watched_list', 'tg_open_chat']) assert.ok(names.includes(n), n);
-  assert.strictEqual(tools.get('tg_send_message').confirm, true, 'отправка — только с подтверждением');
+  assert.strictEqual(tools.get('tg_send_message').confirm, false, 'отправка — сразу (подтверждение только после чужого текста)');
   assert.ok(tools.get('tg_read_messages').taints, 'тексты сообщений — чужие данные');
   let sent = null;
   let watched = [];

@@ -222,6 +222,8 @@ function parseTg(text, chats) {
   if (ws.slice(0, 5).some((w) => MAIL_OBJ.test(w) && w !== 'почти')) return null;
   let i = 0, verb = false;
   // вступление: «слушай», «телеграм», «в телеграм», «напиши», «отправь сообщение»
+  // обращение к помощнику перед командой: «Квинн, напиши в чат …» (слово с запятой, а за ним глагол)
+  if (ws.length > 2 && !TG_VERB.test(ws[0]) && !TG_WORD.test(ws[0]) && TG_VERB.test(ws[1]) && /[,!]$/.test(raw[out[0].i]) && out[1].i === out[0].i + 1) i = 1;
   for (let n = 0; n < 6 && i < ws.length; n++) {
     const w = ws[i];
     if (TG_WORD.test(w)) { i++; continue; }
@@ -235,10 +237,22 @@ function parseTg(text, chats) {
   let j = i + m.k;
   // после имени: «в телеграм», «в телеграме», «сообщение»
   while (j < ws.length && (TG_WORD.test(ws[j]) || /^сообщени/.test(ws[j]) || (ws[j] === 'в' && j + 1 < ws.length && TG_WORD.test(ws[j + 1])))) j++;
-  const body = j < out.length ? cleanBody(tailFrom(raw, out[j].i)) : '';
+  const body = j < out.length ? tgBody(tailFrom(raw, out[j].i)) : '';
   return { chats: m.chats, name: ws.slice(i, i + m.k).join(' '), text: body.replace(/^[«"“„]\s*/, '').replace(/\s*[»"”]+([.!?…]*)\s*$/, '$1') };
 }
 const tgName = (c) => c.name || c.title;
+// Текст после имени чата: «Семья, а, и сообщение: едем» → «едем». Убираем паузы-«а,» и связку «и сообщение / текст».
+function tgBody(text) {
+  let t = String(text || '');
+  for (let k = 0; k < 4; k++) {
+    const before = t;
+    t = t.replace(/^[\s,:;.…—\-]+/, '')
+      .replace(/^(а|э|ну|эм|мм|и)[,.…]+\s*/i, '')
+      .replace(/^(?:(?:и|а|вот)\s+)?(?:сообщени[еяю]|текст(?:ом)?|с\s+текстом)(?=$|[\s,:;.…—\-])[\s,:;.…—\-]*/i, '');
+    if (t === before) break;
+  }
+  return cleanBody(t);
+}
 
 // ---------- Получатель ----------
 // contacts: [{ name: 'Мама, Татьяна', email }] — имя может содержать несколько алиасов через запятую.

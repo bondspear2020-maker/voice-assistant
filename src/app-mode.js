@@ -1290,7 +1290,7 @@ async function composeWithLlm({ text, toName }) {
   pipe('llm', 'active', { note: 'оформляет письмо' });
   try {
     const c = await localLlm.composeEmail(ollama, model, { text, toName });
-    pipe('llm', c ? 'done' : 'miss', { note: c ? 'письмо оформлено' : 'ответ не похож на письмо — отправляю как продиктовано' });
+    pipe('llm', c ? 'done' : 'miss', { note: c ? 'письмо оформлено' : 'модель добавила лишнее или ответила не письмом — текст как продиктовано' });
     return c;
   } catch (e) {
     pipe('llm', 'fail', { note: 'Локальная модель: ' + e.message + ' — отправляю как продиктовано' });

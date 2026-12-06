@@ -235,8 +235,8 @@ function composePrompt({ toName = '' } = {}) {
     toName ? `Получатель: ${toName}.` : '',
     'Если продиктован готовый текст — сохрани его слова и смысл: исправь только ошибки распознавания речи, пунктуацию и заглавные буквы,',
     'убери повторы и слова-паразиты («э-э», «ну», «как бы», повторённые слова). Ничего не добавляй от себя.',
-    'Письмо читает сам получатель, поэтому обращайся к нему напрямую на «ты»: пользователь диктует о нём в третьем лице',
-    '(«я её очень люблю», «передай ему, что он молодец»), а в письме должно быть «я тебя очень люблю», «ты молодец».',
+    'Письмо читает сам получатель, поэтому если пользователь говорит о нём в третьем лице («её», «ему», «она»),',
+    'замени это на «тебя», «тебе», «ты». Других слов не меняй и не добавляй.',
     toName ? `Можно начать с обращения по имени: «${toName}, …».` : '',
     'Если продиктована просьба, что написать («пригласи её на чай», «поздравь с днём рождения», «напомни про встречу»), — напиши короткое тёплое письмо',
     'на 1–4 предложения. Не выдумывай факты, даты, места и подписи, которых нет в тексте.',
@@ -246,7 +246,17 @@ function composePrompt({ toName = '' } = {}) {
     '<текст письма>'
   ].filter((l) => l !== null).join('\n');
 }
-function parseComposed(answer, source = '') {
+// Защита от отсебятины: в продиктованном тексте модель не должна добавлять новых слов
+// (маленькие модели любят вставлять фразы из примеров — «ты молодец»). Если добавила — берём продиктованное.
+// Исключение — просьба написать («пригласи её на чай», «поздравь…»): там текст сочиняется.
+const REQUEST_RE = /^\s*(пригласи|поздравь|напомни|извинись|поблагодари|спроси|предложи|попроси|расскажи|объясни|узнай|пожелай|сочини|придумай)/i;
+const OK_WORDS = new Set(['тебя', 'тебе', 'тобой', 'твой', 'твоя', 'твое', 'твоё', 'твои', 'твоих', 'твоей', 'твоего', 'твоим', 'будешь']);
+function addedWords(body, source, toName = '') {
+  const pre = (w) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 4);
+  const have = new Set(((String(source) + ' ' + toName).match(/[а-яёА-ЯЁ]+/g) || []).map(pre));
+  return ((String(body).match(/[а-яёА-ЯЁ]+/g)) || []).filter((w) => w.length >= 4 && !OK_WORDS.has(w.toLowerCase()) && !have.has(pre(w)));
+}
+function parseComposed(answer, source = '', toName = '') {
   let t = String(answer || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
   if (!t || isPass(t)) return null;
   let subject = '';
@@ -256,13 +266,14 @@ function parseComposed(answer, source = '') {
   if (!t) return null;
   // Защита: модель не должна превращать короткую фразу в простыню
   if (source && t.length > Math.max(600, source.length * 4)) return null;
+  if (source && !REQUEST_RE.test(source) && addedWords(t, source, toName).length > 0) return null;
   return { subject: subject.slice(0, 80), body: t };
 }
 async function composeEmail(o, model, { text, toName, timeout = 120000 }) {
   // /no_think — Qwen3 не «рассуждает вслух» перед ответом (дублирует think: false для старых версий Ollama)
   const maxTokens = Math.min(500, 120 + Math.ceil(String(text).length / 2) * 2);
   const answer = await o.chat(model, [{ role: 'system', content: composePrompt({ toName }) }, { role: 'user', content: text + ' /no_think' }], { timeout, maxTokens });
-  return parseComposed(answer, text);
+  return parseComposed(answer, text, toName);
 }
 
-module.exports = { isThinkingOnly, CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };
+module.exports = { addedWords, isThinkingOnly, CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };

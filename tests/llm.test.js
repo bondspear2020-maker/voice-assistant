@@ -113,6 +113,8 @@ srv.listen(0, '127.0.0.1', async () => {
       assert.strictEqual(got.msgs[0].content, MS.SYSTEM); assert.match(got.msgs[1].content, /Тема: Встреча[\s\S]*Завтра в 10/);
       assert.strictEqual(MS.plainGist('Ок, договорились.\n\nOn Mon, Dec 1 Tanya wrote:\n> старое'), 'Ок, договорились.');
       assert.strictEqual(MS.plainGist('Привет! Встреча в 10. https://x.y\n-- \nИван'), 'Привет! Встреча в 10.');
+      assert.strictEqual(MS.plainGist('Хорошо, я уже иду.\n\nпн, 6 дек. 2026 г. в 11:10, Dmitry <d@gmail.com>:\n> Пирог'), 'Хорошо, я уже иду.');
+      assert.deepStrictEqual(['Tatyana', 'Таня', 'Дмитрий', 'Никита', 'noreply@x.com'].map(MS.pronoun), ['Она', 'Она', 'Он', 'Он', '']);
     }
     console.log('llm: ok');
     srv.close();

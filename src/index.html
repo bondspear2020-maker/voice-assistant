@@ -577,10 +577,11 @@
           <div class="src" data-acc="gmail"></div>
           <label>Ваше имя для писем (подпись в поле «От»)</label>
           <input id="mailName" placeholder="Например, Иван Петренко" autocomplete="off">
-          <label class="hide">Что делать с новым письмом</label>
-          <select id="mailNotify" class="hide">
-            <option value="summary">Коротко пересказать (Haiku 5.5, доли цента за письмо)</option>
-            <option value="headers">Только сказать, от кого и тема (без Claude, бесплатно)</option>
+          <label>Как рассказывать о новом письме</label>
+          <select id="mailNotify">
+            <option value="text">Прочитать само письмо: «Письмо от Тани. Она пишет: …» (бесплатно)</option>
+            <option value="retell">Коротко пересказать (локальная модель или Claude)</option>
+            <option value="headers">Только сказать, от кого и тема</option>
           </select>
           <label class="check hide"><input type="checkbox" id="mailPrimaryOnly"> Только вкладка «Основные» (без промоакций, соцсетей и рассылок)</label>
           <div class="ghead" style="margin-top:14px"><b>Алиасы</b><span>Имя → адрес. Несколько имён через запятую: «Мама, Ольга». Кого нет в списке, помощник поищет в переписке</span></div>
@@ -2432,7 +2433,7 @@ window.api.onEvent((ev) => {
     if (ev.summary) el.appendChild(document.createTextNode(ev.summary));
     if (ev.cost) add('cost', '≈ $' + ev.cost.toFixed(5));
     else if (ev.how === 'local') add('cost', '$0 — пересказала локальная модель');
-    else if (ev.how === 'text') add('cost', '$0 — начало письма, без пересказа');
+    else if (ev.how === 'text') add('cost', '$0 — текст письма, без пересказа');
   } else if (ev.type === 'yt') {
     const el = add('mailcard', '');
     const h = document.createElement('b');

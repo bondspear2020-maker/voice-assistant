@@ -72,17 +72,35 @@ async function summarizeLocal({ ollama, model, mail }) {
   return { text: text.replace(/\s+/g, ' ').trim() };
 }
 
-// Без моделей: начало самого письма, очищенное от цитат, подписей и ссылок.
-function plainGist(text, max = 280) {
-  let t = String(text || '');
-  t = t.split(/\n-- ?\n|\n_{3,}|\nС уважением|\nBest regards|\nSent from|\nОтправлено с/i)[0];
-  t = t.split(/\n.{0,80}(wrote|писал|пишет)\s*:\s*\n/i)[0];
+// Текст самого письма для чтения вслух: без цитат прошлой переписки, подписей и ссылок.
+const QUOTE_HEAD = [
+  /\n[^\n]{0,160}(wrote|писал|писала|пишет)\s*:\s*\n/i,          // On Mon, … Tanya wrote:
+  /\n[^\n]{0,160}<[^>\s]+@[^>\s]+>\s*:?\s*\n/,                  // пн, 6 дек. 2026 г. в 11:10, Dmitry <d@x>:
+  /\n-{2,}\s*(Original Message|Исходное сообщение|Пересылаемое сообщение|Forwarded message)/i,
+  /\n(От|From)\s*:[^\n]*\n(Отправлено|Sent|Дата|Date|Кому|To)\s*:/i
+];
+const SIGN = /\n-- ?\n|\n_{3,}|\n(С уважением|С наилучшими|Best regards|Kind regards|Regards|Sent from|Отправлено с|Отправлено из)/i;
+function plainGist(text, max = 600) {
+  let t = '\n' + String(text || '').replace(/\r/g, '');
+  for (const re of QUOTE_HEAD) { const m = t.search(re); if (m >= 0) t = t.slice(0, m); }
+  const sg = t.search(SIGN); if (sg > 0) t = t.slice(0, sg);
   t = t.split('\n').filter((l) => !/^\s*>/.test(l)).join(' ');
   t = t.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
   const cut = t.slice(0, max);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
-  return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…').trim();
+  return (end > max / 3 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…').trim();
 }
 
-module.exports = { summarize, summarizeChat, summarizeLocal, plainGist, SYSTEM };
+// «Она пишет» / «Он пишет» по имени отправителя (русские и латинские имена на -а/-я — обычно женские).
+const MALE_A = /^(никита|илья|саша|миша|гоша|паша|дима|женя|ваня|петя|коля|толя|сережа|серёжа|леша|лёша|вова|костя|фома|лука|nikita|ilya|sasha|misha|pasha|dima|vanya|kolya|andrea|luca|joshua)$/i;
+function pronoun(fromName) {
+  const first = String(fromName || '').replace(/["']/g, '').trim().split(/[\s,]+/)[0] || '';
+  if (!first || /@/.test(first)) return '';
+  if (MALE_A.test(first)) return 'Он';
+  if (/[аяa]$/i.test(first)) return 'Она';
+  if (/[бвгджзйклмнпрстфхцчшщbdfgjklmnprstvz]$/i.test(first)) return 'Он';
+  return '';
+}
+
+module.exports = { summarize, summarizeChat, summarizeLocal, plainGist, pronoun, SYSTEM };

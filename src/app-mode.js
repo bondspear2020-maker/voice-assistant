@@ -899,6 +899,8 @@ async function processTg(b) {
 // Новое письмо: либо только «от кого и тема» (бесплатно), либо короткий пересказ отдельным дешёвым запросом
 // (Haiku, без истории и инструментов). В историю агента письмо целиком не попадает — только сводка.
 let mailBusy = false;
+// Как рассказывать о новом письме. Старое значение 'summary' (было по умолчанию) → 'text': читать само письмо.
+const mailNotifyMode = () => { const v = loadSettings().mailNotify; return v === 'headers' || v === 'retell' ? v : 'text'; };
 async function processMailQueue() {
   if (mailBusy || !mailQueue.length || micState !== 'idle') return;
   mailBusy = true;
@@ -940,14 +942,20 @@ async function processMailQueue() {
   }
   try {
     const who = m.from.replace(/\s*<[^>]+>/, '') || m.from;
-    // Содержание письма: локальная модель (если включена) → Claude (если есть ключ) → начало самого письма.
+    // Содержание письма. По умолчанию ('text') — читаем само письмо: «Она пишет: …», без пересказа.
+    // 'retell' — пересказ: локальная модель → Claude → начало письма. 'headers' — только от кого и тема.
     let summary = '', how = '';
     runCost = 0;
-    if (loadSettings().mailNotify !== 'headers') {
+    const notifyMode = mailNotifyMode();
+    if (notifyMode !== 'headers') {
       let full = null;
       try { full = await mail.readEmail(mailConfig(), { uid: m.uid, markRead: false }); } // в Gmail письмо остаётся непрочитанным
       catch (e) { console.log('mail read failed: ' + e.message); }
-      if (full && llmEnabled()) {
+      if (full && notifyMode === 'text') {
+        const g = mailSummary.plainGist(full.text);
+        if (g) { summary = `${mailSummary.pronoun(who) || ''} пишет: ${g}`.trim(); summary = summary.charAt(0).toUpperCase() + summary.slice(1); how = 'text'; }
+      }
+      if (full && !summary && llmEnabled()) {
         try { llmApplyCpu(); summary = (await mailSummary.summarizeLocal({ ollama, model: llmConfig().model, mail: full })).text; how = 'local'; }
         catch (e) { console.log('mail summary (local) failed: ' + e.message); }
         if (localLlm.isPass(summary)) summary = '';
@@ -968,7 +976,7 @@ async function processMailQueue() {
     while (recentMail.length > 3) recentMail.shift();
     send('agent:event', { type: 'mail', from: who, subject: m.subject, summary, cost: how === 'claude' ? runCost : 0, how });
     if (!windowVisible() && Notification.isSupported()) new Notification({ title: '📧 ' + who + ': ' + m.subject, body: summary || 'Новое письмо' }).show();
-    if (!agentBusy) speak(summary ? `Письмо от ${who}${how === 'text' ? ', тема: ' + m.subject : ''}. ${summary}` : `Новое письмо от ${who}: ${m.subject}`, { cache: false });
+    if (!agentBusy) speak(summary ? `Письмо от ${who}. ${summary}` : `Новое письмо от ${who}: ${m.subject}`, { cache: false });
   } finally {
     mailBusy = false;
     if (mailQueue.length) setTimeout(processMailQueue, 300);
@@ -1687,7 +1695,7 @@ function registerIpc() {
     tts: { ...ttsConfig(), hasKey: !!getSecret('elevenKey'), models: tts.MODELS },
     mail: { email: loadSettings().mailEmail || '', name: loadSettings().mailName || '', watch: !!loadSettings().mailWatch, hasPassword: !!getSecret('mailPassword') },
     autostart: autostartEnabled(),
-    mailNotify: loadSettings().mailNotify === 'headers' ? 'headers' : 'summary',
+    mailNotify: mailNotifyMode(),
     mailPrimaryOnly: loadSettings().mailPrimaryOnly !== false,
     mailBlacklist: getMailBlacklist(),
     proactive: proConfig(),
@@ -1740,7 +1748,7 @@ function registerIpc() {
     if (typeof autostart === 'boolean') setAutostart(autostart);
     if (weatherIn && typeof weatherIn === 'object') { s.weatherOn = !!weatherIn.on; s.weatherCity = String(weatherIn.city || '').trim().slice(0, 60); }
     if (watchIn && typeof watchIn === 'object') s.watch = watchLib.normFilters(watchIn);
-    if (mailNotify === 'summary' || mailNotify === 'headers') s.mailNotify = mailNotify;
+    if (['text', 'retell', 'headers'].includes(mailNotify)) s.mailNotify = mailNotify;
     if (typeof mailPrimaryOnly === 'boolean') s.mailPrimaryOnly = mailPrimaryOnly;
     if (typeof cmdCacheOn === 'boolean') s.commandCache = cmdCacheOn;
     if (typeof localConf === 'boolean') s.localConfirm = localConf;

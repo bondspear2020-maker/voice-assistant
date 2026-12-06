@@ -113,6 +113,22 @@ assert.deepStrictEqual(emails(['маше']), []);
     assert.strictEqual(sent.pop().text, 'Я задержусь');
   }
 
+  // «Открой / закрой …» — вызывает настоящие инструменты
+  {
+    const ran = [];
+    const ha = mk({ runTool: async (name, input) => { ran.push({ name, input }); return name === 'close_app' ? 'Закрыто: chrome' : 'ok'; } });
+    assert.strictEqual((await ha.handle('Открой проводник.')).reply, 'Проводник открыт.');
+    assert.strictEqual((await ha.handle('Закрой проводник')).reply, 'Проводник закрыт.');
+    assert.strictEqual((await ha.handle('открой загрузки')).reply, 'Папка «Загрузки» открыта.');
+    assert.strictEqual((await ha.handle('запусти блокнот')).reply, 'Блокнот открыт.');
+    assert.strictEqual((await ha.handle('закрой хром')).reply, 'Chrome закрыт.');
+    assert.deepStrictEqual(ran, [{ name: 'open_explorer', input: {} }, { name: 'close_folder', input: { all: true } },
+      { name: 'open_explorer', input: { location: 'downloads' } }, { name: 'open_app', input: { target: 'notepad' } }, { name: 'close_app', input: { name: 'chrome' } }]);
+    for (const t of ['открой проводник и найди файл', 'открой сайт ютуб', 'закрой его', 'Як ви проводник?']) assert.strictEqual(await ha.handle(t), null, t);
+    const hb = mk({ runTool: async () => { throw new Error('нет доступа'); } });
+    assert.match((await hb.handle('открой блокнот')).reply, /Не получилось: нет доступа/);
+  }
+
   // ожидание ответа истекло — фраза снова идёт как новая команда
   o = await talk(h, ['отправь письмо маме']); t += 5000;
   assert.strictEqual(await h.handle('какая погода'), null);

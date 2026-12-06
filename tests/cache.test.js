@@ -32,4 +32,13 @@ c.rememberAnswer('Как называется эта языковая модел
 assert.strictEqual(c.list()[0].hits, 1);
 // после перезапуска — с диска
 assert.strictEqual(new CommandCache(file).list().length, 1);
+// ответы локальной модели на команды-действия — выдумка: не запоминаем, а старые удаляем при загрузке
+const { isCommand } = require(process.argv[2] + '/src/command-cache.js');
+assert.ok(isCommand('Открой проводник.') && isCommand('слушай, закрой хром') && !isCommand('напиши поздравление маме') && !isCommand('что такое проводник'));
+assert.ok(!c.rememberAnswer('Открой проводник.', { answer: 'Проводник открыт.', gender: 'female', source: 'qwen:m' }));
+assert.ok(!c.rememberAnswer('Что делать с котом?', { answer: 'Напоминание сохранено.', gender: 'female', source: 'qwen:m' }));
+const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+raw['открой проводник'] = { text: 'Открой проводник.', actions: [], answer: 'Проводник открыт.', gender: 'female', source: 'qwen:m', hits: 1 };
+fs.writeFileSync(file, JSON.stringify(raw));
+assert.ok(!new CommandCache(file).list().some((e) => e.text === 'Открой проводник.'));
 console.log('cache: ok');

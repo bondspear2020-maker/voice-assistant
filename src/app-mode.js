@@ -38,7 +38,7 @@ const runtime = require('./runtime');
 const { Updater } = require('./updater');
 const { DevRequests, STATUS_TEXT, fireRoutine, ROUTINE_URL, ROUTINE_TOKEN } = require('./devrequests');
 const { IntentHandler } = require('./intents');
-const { CommandCache } = require('./command-cache');
+const { CommandCache, isCommand } = require('./command-cache');
 const tools = require('./tools');
 
 // Локальный кэш команд: повторная «открой проводник» исполняется без запроса к Claude.
@@ -1303,6 +1303,18 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
     return [];
   },
   sendEmail: (m) => mail.sendEmail(mailConfig(), m),
+  // «Открой проводник», «закрой хром» — те же инструменты, что у Claude; в чате видно, какой вызван.
+  runTool: async (name, input) => {
+    send('agent:event', { type: 'tool_start', name, input });
+    try {
+      const r = String(await tools.get(name).run(input, toolContext()));
+      send('agent:event', { type: 'tool_end', name, result: r, isError: false });
+      return r;
+    } catch (e) {
+      send('agent:event', { type: 'tool_end', name, result: 'Ошибка: ' + e.message, isError: true });
+      throw e;
+    }
+  },
   // Текст письма оформляет локальная LLM (если включена и разрешено в «Дополнениях»).
   get compose() { return llmEnabled() && llmConfig().composeMail ? composeWithLlm : null; },
   // Окно «Отправить письмо?» с черновиком (Распознавание речи → Продвинутый обработчик).
@@ -1429,10 +1441,16 @@ async function runRequest(text, source, heard) {
     pipe('local', 'active');
     try { r = await intentHandler().handle(text); } catch (e) { r = { reply: 'Ошибка обработчика: ' + e.message, done: true, error: true }; }
     if (!r) pipe('local', 'miss', { note: 'команда не распознана — передаю Claude' });
-    if (r) {
+    if (r && r.tool) { // «открой/закрой …» — действие на компьютере
+      pipe('local', 'done', { note: r.tool.name });
+      localPiped = false;
+      pipe('pc', r.error || r.action !== true ? 'fail' : 'done', { note: `${r.tool.name} ${JSON.stringify(r.tool.input)} → ${r.tool.result || r.reply}` });
+    } else if (r) {
       if (!localPiped) pipe('local', 'done', { note: 'отправка письма' });
       localPiped = false;
       pipe('mail', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
+    }
+    if (r) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
@@ -1477,7 +1495,7 @@ async function runRequest(text, source, heard) {
 
   // 1.5. Локальная языковая модель (Ollama): вопросы на знания, тексты, советы — бесплатно.
   //      Если ей нужно действие или свежие данные, она отвечает «CLAUDE», и запрос идёт дальше.
-  if (!untrusted && llmEnabled()) {
+  if (!untrusted && llmEnabled() && !isCommand(text)) { // команды-действия («открой…») — не к ней: она их не выполняет
     pipe('llm', 'active', { note: llmConfig().model });
     let ans = null, err = null;
     // голос — по предложениям, друг за другом, пока модель дописывает остальное

@@ -141,6 +141,57 @@ function splitFree(p, k) {
   return { recipient: p.recipient.slice(0, k), text: cleanBody(tailFrom(p.raw, p.cut[k])) };
 }
 
+// ---------- «Открой / закрой …» — программы и папки ----------
+// Только фразы целиком из словаря: «открой проводник», «закрой загрузки», «запусти блокнот».
+// Если в фразе есть ещё что-то («открой проводник и найди файл») — команда не наша, решает Claude.
+const OPEN_RE = /^(откр|запуст|включ)/;
+const CLOSE_RE = /^(закр|выключ|выруб)/;
+const APP_SKIP = new Set(['мне', 'пожалуйста', 'плиз', 'программу', 'программа', 'приложение', 'папку', 'окно', 'ка', 'ну', 'давай', 'быстро', 'сейчас']);
+const LOCATIONS = [
+  [/^загрузк/, 'downloads', 'Загрузки'], [/^документ/, 'documents', 'Документы'], [/^рабоч(ий|ем)?$/, 'desktop', 'Рабочий стол', /^стол/],
+  [/^(изображени|картинк|фотограф|фото$)/, 'pictures', 'Изображения'], [/^музык/, 'music', 'Музыка'], [/^видео/, 'videos', 'Видео'],
+  [/^(этот|мой)$/, 'this_pc', 'Этот компьютер', /^компьютер/], [/^домашн/, 'home', 'Домашняя папка', /^папк/]
+];
+// фраза → [имя для ответа, что запустить, имя процесса для закрытия]
+const APPS = [
+  [['проводник'], 'Проводник', null, null],
+  [['блокнот'], 'Блокнот', 'notepad', 'notepad'],
+  [['калькулятор'], 'Калькулятор', 'calc', 'calculatorapp'],
+  [['хром'], 'Chrome', 'chrome', 'chrome'], [['гугл', 'хром'], 'Chrome', 'chrome', 'chrome'], [['chrome'], 'Chrome', 'chrome', 'chrome'],
+  [['firefox'], 'Firefox', 'firefox', 'firefox'], [['файрфокс'], 'Firefox', 'firefox', 'firefox'], [['фаерфокс'], 'Firefox', 'firefox', 'firefox'], [['мозиллу'], 'Firefox', 'firefox', 'firefox'], [['мозилла'], 'Firefox', 'firefox', 'firefox'],
+  [['edge'], 'Edge', 'msedge', 'msedge'], [['эдж'], 'Edge', 'msedge', 'msedge'],
+  [['телеграм'], 'Telegram', 'tg://', 'telegram'], [['телеграмм'], 'Telegram', 'tg://', 'telegram'], [['telegram'], 'Telegram', 'tg://', 'telegram'],
+  [['пейнт'], 'Paint', 'mspaint', 'mspaint'], [['паинт'], 'Paint', 'mspaint', 'mspaint'], [['paint'], 'Paint', 'mspaint', 'mspaint'],
+  [['ворд'], 'Word', 'winword', 'winword'], [['word'], 'Word', 'winword', 'winword'],
+  [['эксель'], 'Excel', 'excel', 'excel'], [['excel'], 'Excel', 'excel', 'excel'],
+  [['диспетчер', 'задач'], 'Диспетчер задач', 'taskmgr', 'taskmgr'],
+  [['панель', 'управления'], 'Панель управления', 'control', null],
+  [['phpstorm'], 'PhpStorm', 'phpstorm64', 'phpstorm64'], [['пхпшторм'], 'PhpStorm', 'phpstorm64', 'phpstorm64']
+];
+function parseApp(text) {
+  const ws = words(text).filter((w) => !APP_SKIP.has(w));
+  if (!ws.length) return null;
+  const op = OPEN_RE.test(ws[0]) ? 'open' : CLOSE_RE.test(ws[0]) ? 'close' : null;
+  if (!op) return null;
+  const rest = ws.slice(1);
+  if (!rest.length) return null;
+  // папки Windows: «открой загрузки», «открой рабочий стол»
+  for (const [re, loc, label, re2] of LOCATIONS) {
+    if (re.test(rest[0]) && (re2 ? rest.length === 2 && re2.test(rest[1]) : rest.length === 1)) return { op, kind: 'folder', location: loc, label };
+  }
+  if (op === 'close' && /^(все|всё)$/.test(rest[0]) && rest.length === 2 && /^(папк|окна|проводник)/.test(rest[1])) return { op, kind: 'explorer', label: 'Проводник', all: true };
+  if (op === 'close' && rest.length === 1 && /^папк/.test(rest[0])) return { op, kind: 'explorer', label: 'Проводник', all: true };
+  for (const [ph, label, target, proc] of APPS) {
+    const ok = ph.length === rest.length && ph.every((p, i) => rest[i] === p || (p.length >= 4 && rest[i].startsWith(p.slice(0, -1)) && rest[i].length <= p.length + 1));
+    if (!ok) continue;
+    if (!target && !proc && label !== 'Проводник') return null;
+    if (label === 'Проводник') return { op, kind: 'explorer', label, all: op === 'close' };
+    if (op === 'close' && !proc) return null;
+    return { op, kind: 'app', label, target, proc };
+  }
+  return null;
+}
+
 // ---------- Получатель ----------
 // contacts: [{ name: 'Мама, Татьяна', email }] — имя может содержать несколько алиасов через запятую.
 function matchContacts(recipient, contacts, strict = false) {
@@ -208,10 +259,31 @@ class IntentHandler {
   async handle(text) {
     if (this.state && !this.pending) this.state = null;
     if (this.state) return this.continue(text);
+    const a = this.deps.runTool ? parseApp(text) : null;
+    if (a) return this.runApp(a);
     const p = parse(text);
     if (!p) return null;
     if (p.intent === 'send_email') return this.startEmail(p);
     return null;
+  }
+
+  // Открыть/закрыть программу или папку — теми же инструментами, что вызывает Claude.
+  async runApp(a) {
+    let name, input;
+    if (a.kind === 'folder') { name = a.op === 'open' ? 'open_explorer' : 'close_folder'; input = { location: a.location }; }
+    else if (a.kind === 'explorer') { name = a.op === 'open' ? 'open_explorer' : 'close_folder'; input = a.op === 'open' ? {} : { all: true }; }
+    else { name = a.op === 'open' ? 'open_app' : 'close_app'; input = a.op === 'open' ? { target: a.target } : { name: a.proc }; }
+    let result;
+    try { result = String(await this.deps.runTool(name, input)); } catch (e) {
+      return { reply: `Не получилось: ${e.message}`, done: true, error: true, tool: { name, input } };
+    }
+    if (/^Ошибка|не найден|не открыт|нет открыт|не запущен|не все|не удалось/i.test(result)) return { reply: result, done: true, tool: { name, input, result } };
+    const what = a.label;
+    const fem = /^(Панель|Папка)/.test(what) ? 'а' : '';
+    const reply = a.kind === 'folder'
+      ? `Папка «${what}» ${a.op === 'open' ? 'открыта' : 'закрыта'}.`
+      : `${what} ${a.op === 'open' ? 'открыт' + fem : 'закрыт' + fem}.`;
+    return { reply, done: true, action: true, tool: { name, input, result } };
   }
 
   async startEmail(p) {
@@ -334,4 +406,4 @@ class IntentHandler {
   }
 }
 
-module.exports = { cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };
+module.exports = { parseApp, cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };

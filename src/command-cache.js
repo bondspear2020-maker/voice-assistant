@@ -26,6 +26,12 @@ const FILLERS = /(?<![\p{L}\p{N}])(пожалуйста|плиз|please|будь
 // Слова-отсылки: смысл команды зависит от предыдущего разговора — такие не кэшируем.
 const DEICTIC = /(^|\s)(его|её|ее|их|него|неё|нее|это|этот|эту|эти|этого|этой|там|туда|тот|ту|те|того|той|оттуда|ещё|еще|снова|опять|обратно|предыдущ\S*|последн\S*|it|this|that|them)(\s|$)/u;
 
+// Команда-действие («открой …», «закрой …», «напомни …»): локальная модель такие не выполняет — только Claude
+// или продвинутый обработчик. Её ответ на такое — выдумка («Проводник открыт», а ничего не открылось).
+const COMMAND = /^(?:(?:слушай|ну|а|так|эй|алиса|помощник)\s+)?(откр|закр|запуст|включ|выключ|выруб|удал|напомн|найд|покаж|отправ|перешл|ответь|постав|установ|скача|перейд|смени|переключ|сверн|разверн|сохран|созда|запиш|прочит|провер|очист|останов|убав|прибав|сделай\s+(громче|тише)|позвон|скинь|пошли|добав|убери|отмен|скопир|вставь|переимен|перемест|распечат|выдел|запомн|забудь)/u;
+const ACTION_CLAIM = /(открыт|закрыт|запущен|включен|выключен|удален|удалён|отправлен|выполнен|сохранен|сохранён|установлен|напомню)/iu;
+const isCommand = (text) => COMMAND.test(normalize(text));
+
 function normalize(text) {
   return String(text || '')
     .toLowerCase()
@@ -44,6 +50,12 @@ class CommandCache {
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
       this.entries = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
     } catch (_) { this.entries = {}; }
+    // Ответы локальной модели на команды-действия — выдумка: удаляем (могли попасть в кэш в 1.71.0).
+    let bad = 0;
+    for (const [k, e] of Object.entries(this.entries)) {
+      if (String(e.source || '').startsWith('qwen') && (isCommand(e.text) || ACTION_CLAIM.test(e.answer || ''))) { delete this.entries[k]; bad++; }
+    }
+    if (bad) this._save();
   }
 
   // Удалить записи, которые ни разу не повторились за days дней. → сколько удалено.
@@ -96,6 +108,7 @@ class CommandCache {
   // speech: 'sentences' — ответ озвучивался по предложениям (так же его и повторяем — озвучка возьмётся из кэша).
   rememberAnswer(text, { answer, gender, source, speech = 'whole', untrusted }) {
     if (untrusted || !CommandCache.answerCacheable(text, answer)) return false;
+    if (String(source || '').startsWith('qwen') && (isCommand(text) || ACTION_CLAIM.test(answer))) return false;
     const key = normalize(text);
     const old = this.entries[key];
     const t = new Date(this.now()).toISOString();
@@ -144,4 +157,4 @@ class CommandCache {
   clear() { this.entries = {}; this._save(); }
 }
 
-module.exports = { CommandCache, normalize, REPLAYABLE };
+module.exports = { CommandCache, normalize, isCommand, REPLAYABLE };

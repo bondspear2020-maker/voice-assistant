@@ -1164,7 +1164,7 @@ async function llmStatus() {
   let models = [];
   if (version) { try { models = await ollama.models(); } catch (_) {} }
   const hw = llmHardware();
-  return { version, models, hw, recommended: localLlm.recommend(hw), catalog: localLlm.MODELS, ...llmConfig(), job: llmJob && { kind: llmJob.kind, model: llmJob.model, percent: llmJob.percent, text: llmJob.text, error: llmJob.error, done: llmJob.done } };
+  return { version, models, hw, recommended: localLlm.recommend(hw), catalog: localLlm.MODELS, thinkingOnly: models.map((m) => m.id).filter(localLlm.isThinkingOnly), ...llmConfig(), job: llmJob && { kind: llmJob.kind, model: llmJob.model, percent: llmJob.percent, text: llmJob.text, error: llmJob.error, done: llmJob.done } };
 }
 async function llmInstall() {
   if (llmJob && !llmJob.done && !llmJob.error) return false;
@@ -1201,7 +1201,7 @@ async function llmPull(model) {
       const txt = p.totalGb ? `Скачиваю ${model}: ${p.doneGb.toFixed(1).replace('.', ',')} из ${p.totalGb.toFixed(1).replace('.', ',')} ГБ` : (p.status === 'success' ? 'Готово' : `${model}: ${p.status}`);
       llmProgress({ percent: p.percent, text: txt });
     }, ac.signal);
-    if (!llmConfig().model) setLlmConfig({ model });
+    if (!llmConfig().model || localLlm.isThinkingOnly(llmConfig().model)) setLlmConfig({ model });
     llmProgress({ percent: 100, text: `Модель ${model} скачана.`, done: true });
     return true;
   } catch (e) {
@@ -1217,12 +1217,46 @@ function llmWarmup() {
 }
 // Спросить локальную модель. → строка-ответ или null («это не мне — пусть решает Claude»)
 let llmHistory = [];
-async function askLocalLlm(text) {
+// Ответ идёт потоком: onShow(кусочек) — сразу в чат, onSentence(предложение) — сразу в голос.
+// Первые символы придерживаем, пока не ясно, не «CLAUDE» ли это (тогда ничего не показываем).
+let llmAbort = null, llmSpeakGen = 0;
+async function askLocalLlm(text, { onShow = () => {}, onSentence = () => {} } = {}) {
   llmApplyCpu();
   const { model } = llmConfig();
   const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: text + ' /no_think' }];
-  const answer = await ollama.chat(model, messages);
-  if (localLlm.isPass(answer)) return null;
+  let held = '', gate = 'wait', said = '';
+  const emit = (d) => {
+    onShow(d);
+    said += d;
+    // готовые предложения — в голос
+    let m;
+    while ((m = said.match(/^([\s\S]*?[.!?…]+)(\s+|$)/)) && m[0].length < said.length) {
+      if (m[1].trim()) onSentence(m[1].trim());
+      said = said.slice(m[0].length);
+    }
+  };
+  llmAbort = new AbortController();
+  let answer;
+  try {
+    answer = await ollama.chatStream(model, messages, {
+      signal: llmAbort.signal,
+      onDelta: (d) => {
+        if (gate === 'pass') return;
+        if (gate === 'wait') {
+          held += d;
+          const t = held.trim();
+          // ещё может оказаться «CLAUDE» — ждём следующих кусочков
+          if (/^[\s.,:;!?«»"'*`-]*[a-z]{0,6}[\s.,:;!?«»"'*`-]*$/i.test(t) && 'CLAUDE'.startsWith(t.replace(/[^a-z]/gi, '').toUpperCase())) return;
+          if (/^[\s.,:;!?«»"'*`-]*CLAUDE(?![A-Za-zА-Яа-я])/.test(t)) { gate = 'pass'; return; }
+          gate = 'open'; d = held.trimStart(); held = '';
+        }
+        emit(d);
+      }
+    });
+  } finally { llmAbort = null; }
+  if (gate === 'wait' && held.trim() && !localLlm.isPass(held)) emit(held.trimStart());
+  if (said.trim() && gate !== 'pass') onSentence(said.trim());
+  if (gate === 'pass' || localLlm.isPass(answer)) return null;
   llmHistory.push({ role: 'user', content: text }, { role: 'assistant', content: answer });
   llmHistory = llmHistory.slice(-6);
   return answer;
@@ -1400,13 +1434,26 @@ async function runRequest(text, source, heard) {
   if (!untrusted && llmEnabled()) {
     pipe('llm', 'active', { note: llmConfig().model });
     let ans = null, err = null;
-    try { ans = await askLocalLlm(text); } catch (e) { err = e; }
+    // голос — по предложениям, друг за другом, пока модель дописывает остальное
+    const gen = ++llmSpeakGen;
+    let chain = Promise.resolve();
+    const say = (sentence) => { chain = chain.then(() => (gen === llmSpeakGen ? speakAndWait(sentence, { cache: false }, 60000) : null)).catch(() => {}); };
+    let shown = false;
+    try {
+      ans = await askLocalLlm(text, { onShow: (d) => { shown = true; send('agent:event', { type: 'text', text: d }); }, onSentence: say });
+    } catch (e) { err = e; }
+    if (err && err.name === 'AbortError') {
+      llmSpeakGen++;
+      pipe('llm', 'cancel');
+      send('agent:event', { type: 'done', cancelled: true });
+      agentBusy = false; updateTray();
+      return;
+    }
+    if (!ans && shown) ans = '…'; // начала показываться, но оборвалась — не отдаём Claude повторно
     if (ans) {
       pipe('llm', 'done', { note: llmConfig().model });
-      send('agent:event', { type: 'text', text: ans });
       send('agent:event', { type: 'done', cost: 0, llm: llmConfig().model });
       agent.appendExchange(text, ans);
-      speak(ans).catch(() => {});
       if (!windowVisible() && Notification.isSupported()) new Notification({ title: 'Голосовой помощник', body: ans.slice(0, 240) }).show();
       agentBusy = false;
       updateTray();
@@ -1961,8 +2008,8 @@ function registerIpc() {
     return aliases.save(aliasesPath(), list);
   });
   ipcMain.handle('agent:send', (_e, text) => { runRequest(String(text), 'chat'); });
-  ipcMain.handle('agent:cancel', () => { agent.cancel(); stopSpeaking(); });
-  ipcMain.handle('tts:stop', () => stopSpeaking());
+  ipcMain.handle('agent:cancel', () => { agent.cancel(); if (llmAbort) llmAbort.abort(); llmSpeakGen++; stopSpeaking(); });
+  ipcMain.handle('tts:stop', () => { llmSpeakGen++; stopSpeaking(); });
   ipcMain.on('tts:ended', () => ttsEnded());
   // Проверка голоса из настроек: берём введённые (ещё не сохранённые) значения, пустые — из сохранённых.
   ipcMain.handle('tts:test', async (_e, { elevenKey, ttsVoiceId, ttsModel, gender } = {}) => {

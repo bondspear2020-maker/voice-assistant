@@ -3,10 +3,11 @@ const assert = require('assert'); const http = require('http'); const fs = requi
 const APP = process.argv[2];
 const L = require(APP + '/src/localllm.js');
 
-assert.strictEqual(L.recommend({ ramGb: 8, vramGb: 0 }), 'qwen3:4b');
-assert.strictEqual(L.recommend({ ramGb: 16, vramGb: 2 }), 'qwen3:4b'); // GTX 650 — работает на процессоре
+assert.strictEqual(L.recommend({ ramGb: 8, vramGb: 0 }), 'qwen3:4b-instruct');
+assert.strictEqual(L.recommend({ ramGb: 16, vramGb: 2 }), 'qwen3:4b-instruct'); // GTX 650 — работает на процессоре
 assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 8 }), 'qwen3:8b');
 assert.strictEqual(L.recommend({ ramGb: 32, vramGb: 16 }), 'qwen3:14b');
+assert.ok(L.isThinkingOnly('qwen3:4b') && !L.isThinkingOnly('qwen3:4b-instruct') && !L.isThinkingOnly('qwen3:8b'));
 for (const a of ['CLAUDE', 'claude.', ' CLAUDE ', '', 'Это нужно сделать через CLAUDE']) assert.ok(L.isPass(a), a);
 for (const a of ['Столица Франции — Париж.', 'Claude Моне — французский художник.']) assert.ok(!L.isPass(a), a);
 assert.match(L.systemPrompt({ gender: 'female' }), /женском/);
@@ -36,6 +37,11 @@ const srv = http.createServer((req, res) => {
       return res.end(JSON.stringify({ status: 'success' }) + '\n');
     }
     if (req.url === '/api/delete') { installed.delete(j.model); return res.end(); }
+    if (req.url === '/api/chat' && j.stream) {
+      lastChat = j;
+      for (const d of ['Столица ', 'Франции — ', 'Париж. ', 'Красивый город.']) res.write(JSON.stringify({ message: { content: d }, done: false }) + '\n');
+      return res.end(JSON.stringify({ message: { content: '' }, done: true }) + '\n');
+    }
     if (req.url === '/api/chat') {
       lastChat = j;
       const q = j.messages[j.messages.length - 1].content;
@@ -59,6 +65,13 @@ srv.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(await o.chat('qwen3:8b', [{ role: 'user', content: 'Столица Франции?' }]), 'Париж.');
     assert.strictEqual(lastChat.think, false); assert.strictEqual(lastChat.stream, false);
     assert.ok(L.isPass(await o.chat('qwen3:8b', [{ role: 'user', content: 'Какая погода?' }])));
+    { // поток: кусочки приходят по мере написания
+      const parts = [];
+      const full = await o.chatStream('qwen3:4b-instruct', [{ role: 'user', content: 'Столица Франции?' }], { onDelta: (d) => parts.push(d), maxTokens: 50 });
+      assert.deepStrictEqual(parts, ['Столица ', 'Франции — ', 'Париж. ', 'Красивый город.']);
+      assert.strictEqual(full, 'Столица Франции — Париж. Красивый город.');
+      assert.strictEqual(lastChat.stream, true); assert.strictEqual(lastChat.options.num_predict, 50); assert.strictEqual(lastChat.think, false);
+    }
     await o.remove('qwen3:8b');
     assert.ok(!(await o.models()).some((m) => m.id === 'qwen3:8b'));
     assert.strictEqual(await new L.Ollama({ host: 'http://127.0.0.1:9' }).version(), null); // не запущена

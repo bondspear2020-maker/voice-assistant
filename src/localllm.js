@@ -12,8 +12,11 @@ const INSTALLER_URL = 'https://ollama.com/download/OllamaSetup.exe';
 const DOWNLOAD_PAGE = 'https://ollama.com/download/windows';
 
 // Модели на выбор (размер — как в каталоге Ollama).
+// qwen3:4b в каталоге Ollama — «думающая» версия: перед каждым ответом рассуждает минутами, и выключить это нельзя.
+// Для голоса нужна qwen3:4b-instruct — тот же размер, отвечает сразу.
+const THINKING_ONLY = new Set(['qwen3:4b', 'qwen3:4b-thinking', 'qwen3:4b-thinking-2507-q4_K_M']);
 const MODELS = [
-  { id: 'qwen3:4b', label: 'Qwen3 4B — 2,5 ГБ (без мощной видеокарты — быстрее всего)', gb: 2.5, needGb: 4 },
+  { id: 'qwen3:4b-instruct', label: 'Qwen3 4B Instruct — 2,5 ГБ (отвечает сразу, без рассуждений)', gb: 2.5, needGb: 4 },
   { id: 'qwen3:8b', label: 'Qwen3 8B — 5,2 ГБ (видеокарта от 6 ГБ)', gb: 5.2, needGb: 7 },
   { id: 'qwen3:14b', label: 'Qwen3 14B — 9,3 ГБ (видеокарта от 12 ГБ)', gb: 9.3, needGb: 11 }
 ];
@@ -44,8 +47,9 @@ function hardware(exec = cp.execFileSync) {
 function recommend({ vramGb = 0 } = {}) {
   if (vramGb >= 12) return 'qwen3:14b';
   if (vramGb >= 6) return 'qwen3:8b';
-  return 'qwen3:4b';
+  return 'qwen3:4b-instruct';
 }
+const isThinkingOnly = (model) => THINKING_ONLY.has(String(model || ''));
 
 const CRASH_RE = /forcibly closed|wsarecv|connection reset|EOF|exit status|llama runner|runner process|terminated|0xc0000/i;
 const CRASH_HINT = 'процесс модели в Ollama падает даже без видеокарты. Проверьте: откройте «Командную строку» и выполните «ollama run qwen3:4b» — если и там ошибка, процессор, вероятно, слишком старый (нужен AVX); подробности в файле %LOCALAPPDATA%\\Ollama\\server.log';
@@ -64,6 +68,7 @@ class Ollama {
       r = await this.fetch(this.host + p, { ...opts, signal: opts.signal || (timeout ? AbortSignal.timeout(timeout) : undefined) });
     } catch (e) {
       if (e.name === 'TimeoutError') throw new Error(`модель не ответила за ${Math.round((opts.timeoutMs || timeout) / 1000)} с`);
+      if (opts.signal && opts.signal.aborted && opts.signal.reason instanceof Error) throw opts.signal.reason;
       if (e.name === 'AbortError') throw e;
       throw new Error('Ollama не запущена (' + ((e.cause && e.cause.code) || e.message) + ')');
     }
@@ -132,6 +137,39 @@ class Ollama {
   }
 
   // maxTokens — потолок длины ответа: Qwen3 иногда «заговаривается» и пишет без остановки, а без потолка мы ждём до тайм-аута.
+  // Потоковый ответ: onDelta(кусочек текста) — сразу, по мере того как модель пишет. → весь текст.
+  async chatStream(model, messages, { onDelta = () => {}, signal, timeout = 120000, maxTokens = 300 } = {}) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(new Error(`модель не ответила за ${Math.round(timeout / 1000)} с`)), timeout);
+    if (signal) signal.addEventListener('abort', () => ac.abort(signal.reason), { once: true });
+    try {
+      const r = await this.withCpuFallback(() => {
+        const body = { model, messages, stream: true, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096, num_predict: maxTokens, repeat_penalty: 1.15 }) };
+        return this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal: ac.signal }, 0);
+      });
+      const dec = new TextDecoder();
+      let buf = '', full = '';
+      try {
+        for await (const chunk of r.body) {
+          buf += dec.decode(chunk, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+            if (!line) continue;
+            const j = JSON.parse(line);
+            if (j.error) throw new Error(j.error);
+            const d = (j.message && j.message.content) || '';
+            if (d) { full += d; onDelta(d); }
+          }
+        }
+      } catch (e) {
+        if (ac.signal.aborted && ac.signal.reason instanceof Error) throw ac.signal.reason;
+        throw e;
+      }
+      return full.replace(/^[\s\S]*<\/think>/, '').trim();
+    } finally { clearTimeout(timer); }
+  }
+
   async chat(model, messages, { signal, timeout = 120000, maxTokens = 300 } = {}) {
     const r = await this.withCpuFallback(() => {
       const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096, num_predict: maxTokens, repeat_penalty: 1.15 }) };
@@ -227,4 +265,4 @@ async function composeEmail(o, model, { text, toName, timeout = 120000 }) {
   return parseComposed(answer, text);
 }
 
-module.exports = { CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };
+module.exports = { isThinkingOnly, CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };

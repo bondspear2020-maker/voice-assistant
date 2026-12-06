@@ -693,7 +693,7 @@
           <small>Продиктованный текст модель приводит в порядок (ошибки распознавания, запятые, повторы «э-э»), а просьбу («пригласи её на чай», «поздравь с днём рождения») превращает в короткое письмо. Ничего не выдумывает. Черновик видно в окне «Отправить письмо?».</small>
           <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Установить вручную</summary>
             <small>1) Откройте <a href="#" id="llmPage">ollama.com/download</a> и скачайте Ollama для Windows, установите (права администратора не нужны).<br>
-            2) Откройте «Командную строку» и выполните: <code>ollama pull qwen3:8b</code> (или qwen3:4b для слабого компьютера).<br>
+            2) Откройте «Командную строку» и выполните: <code>ollama pull qwen3:4b-instruct</code> (или qwen3:8b, если видеокарта от 6 ГБ). Не берите просто qwen3:4b — это «думающая» версия, она рассуждает минутами.<br>
             3) Вернитесь сюда, нажмите «Проверить», выберите модель и включите «Использовать LLM».<br>
             Модели хранятся в папке <code>C:\Users\&lt;имя&gt;\.ollama\models</code>; удалить — кнопкой «Удалить» или <code>ollama rm qwen3:8b</code>.</small>
           </details>
@@ -2260,7 +2260,9 @@ function llmButtons() {
   $('llmOn').checked = ready && st.enabled && st.model === $('llmModel').value;
   $('llmCompose').checked = st.composeMail !== false;
   $('llmCompose').disabled = !$('llmOn').checked;
-  $('llmOnHint').textContent = !st.version ? 'Сначала установите Ollama (шаг 1).' : !have ? 'Сначала скачайте выбранную модель (шаг 2).'
+  const thinking = (st.thinkingOnly || []).includes($('llmModel').value);
+  $('llmOnHint').textContent = thinking ? `⚠ ${$('llmModel').value} — «думающая» версия: перед каждым ответом рассуждает по нескольку минут, выключить это нельзя. Скачайте «Qwen3 4B Instruct» — тот же размер, отвечает сразу; помощник переключится на неё сам.`
+    : !st.version ? 'Сначала установите Ollama (шаг 1).' : !have ? 'Сначала скачайте выбранную модель (шаг 2).'
     : $('llmOn').checked ? `Включено: сначала отвечает ${st.model}, а если нужно действие — Claude. В шапке чата у её ответов значок микросхемы.` : 'Включите, чтобы модель отвечала вместо Claude там, где может.';
 }
 function onLlmProgress(j) {

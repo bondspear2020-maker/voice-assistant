@@ -848,12 +848,14 @@ const tgWatchEnabled = () => loadSettings().tgWatch !== false;
 const tg = new TelegramService({
   getConfig: () => ({ apiId: loadSettings().tgApiId || '', apiHash: getSecret('tgApiHash'), session: getSecret('tgSession') }),
   saveSession: (str) => setSecret('tgSession', str || ''),
-  log: (m) => console.log(m)
+  log: (m) => console.log(m),
+  mediaDir: () => path.join(app.getPath('userData'), 'telegram-media')
 });
+const tgAllPrivate = () => loadSettings().tgAllPrivate === true;
 function restartTgWatch() {
   tg.stopWatch();
   if (!tg.configured()) return;
-  if (tgWatchEnabled()) tg.startWatch(loadTgWatched, onTgBatch);
+  if (tgWatchEnabled()) tg.startWatch(loadTgWatched, onTgBatch, { allPrivate: tgAllPrivate });
   else tg.ensure().catch(() => {}); // подключаемся заранее, чтобы первая голосовая команда не ждала
 }
 function onTgBatch(b) {
@@ -866,7 +868,9 @@ const TG_VERBATIM_MAX = 220;
 async function processTg(b) {
   const who = b.name || b.title;
   const mode = ['auto', 'summary', 'headers'].includes(loadSettings().tgNotify) ? loadSettings().tgNotify : 'auto';
-  const texts = b.messages.map((m) => (b.isPrivate ? '' : m.who + ': ') + m.text);
+  // «[фото] подпись» → «фото: подпись» — пометки вложений читаются голосом как слова
+  const say = (t) => String(t || '').replace(/^\[([^\]]+)\]\s+(?=\S)/, '$1: ').replace(/\[([^\]]+)\]/g, '$1');
+  const texts = b.messages.map((m) => (b.isPrivate ? '' : m.who + ': ') + say(m.text));
   const joined = texts.join(' ');
   let summary = '';
   let spoken = '';
@@ -875,9 +879,9 @@ async function processTg(b) {
   const many = n === 1 ? 'сообщение' : n < 5 ? `${n} сообщения` : `${n} сообщений`;
   if (mode === 'headers') {
     spoken = `${who} — ${n === 1 ? 'новое сообщение' : many} в Телеграме.`;
+    summary = '';
   } else if (mode === 'auto' && joined.length <= TG_VERBATIM_MAX && n <= 3) {
-    summary = joined;
-    spoken = `${who} в Телеграме: ${joined}`;
+    spoken = b.isPrivate ? `${who} в Телеграме: ${joined}` : `Телеграм, ${who}. ${joined}`;
   } else if (getSecret('apiKey')) {
     try {
       runCost = 0;
@@ -890,14 +894,19 @@ async function processTg(b) {
       console.log('tg summary failed: ' + e.message);
     }
   }
-  if (!spoken) { summary = joined.length > 300 ? joined.slice(0, 300) + '…' : joined; spoken = `${who} — ${many} в Телеграме.`; }
+  if (!spoken) spoken = `${who} — ${many} в Телеграме.`;
+  const brief = summary || (joined.length > 300 ? joined.slice(0, 300) + '…' : joined);
   const last = b.messages[b.messages.length - 1];
   const prev = recentTg.findIndex((t) => t.chatId === b.chatId);
   if (prev >= 0) recentTg.splice(prev, 1);
-  recentTg.push({ chatId: b.chatId, name: who, count: n, lastId: last.id, summary: summary.slice(0, 300) });
+  recentTg.push({ chatId: b.chatId, name: who, count: n, lastId: last.id, summary: brief.slice(0, 300) });
   while (recentTg.length > 3) recentTg.shift();
-  send('agent:event', { type: 'tg', from: who, count: n, summary, cost });
-  if (!windowVisible() && Notification.isSupported()) new Notification({ title: '✈ ' + who, body: summary || many }).show();
+  // В чат — каждое сообщение отдельно: кто написал, из какого чата, текст и картинка; карточка с кнопкой «Ответить».
+  send('agent:event', {
+    type: 'tg', from: who, chatId: b.chatId, title: b.title || who, isPrivate: !!b.isPrivate, count: n, summary, cost,
+    messages: b.messages.map((m) => ({ id: m.id, who: m.who, text: m.text, date: m.date, image: m.image ? { dataUrl: m.image.dataUrl, file: m.image.file } : null }))
+  });
+  if (!windowVisible() && Notification.isSupported()) new Notification({ title: '✈ ' + (b.isPrivate ? who : `${b.title || who}: ${last.who}`), body: brief || many }).show();
   if (!agentBusy) speak(spoken, { cache: false });
 }
 
@@ -1749,7 +1758,7 @@ function registerIpc() {
     avatar: avConfig(),
     tg: {
       apiId: loadSettings().tgApiId || '', phone: loadSettings().tgPhone || '', hasHash: !!getSecret('tgApiHash'),
-      watch: tgWatchEnabled(), notify: ['auto', 'summary', 'headers'].includes(loadSettings().tgNotify) ? loadSettings().tgNotify : 'auto',
+      watch: tgWatchEnabled(), allPrivate: tgAllPrivate(), notify: ['auto', 'summary', 'headers'].includes(loadSettings().tgNotify) ? loadSettings().tgNotify : 'auto',
       ...tg.status()
     },
     commandCache: cacheEnabled(),
@@ -1771,7 +1780,7 @@ function registerIpc() {
     version: getVersion(),
     encrypted: safeStorage.isEncryptionAvailable()
   }));
-  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, cacheDays: cacheDaysIn, localIntents: localIn, localConfirm: localConf, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
+  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, cacheDays: cacheDaysIn, localIntents: localIn, localConfirm: localConf, tgWatch, tgNotify, tgAllPrivate: tgAllIn, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
     if (apiKey) setSecret('apiKey', apiKey.trim());
     if (elevenKey) setSecret('elevenKey', elevenKey.trim());
     if (mailPassword) setSecret('mailPassword', mailPassword.replace(/\s+/g, ''));
@@ -1837,11 +1846,13 @@ function registerIpc() {
     if (typeof browserPath === 'string') s.browserPath = /\.exe$/i.test(browserPath.trim()) ? browserPath.trim() : '';
     if (Array.isArray(dailyIn)) { s.daily = normDaily(dailyIn); delete s.meals; }
     const tgWas = s.tgWatch !== false;
+    const tgAllWas = s.tgAllPrivate === true;
     if (typeof tgWatch === 'boolean') s.tgWatch = tgWatch;
+    if (typeof tgAllIn === 'boolean') s.tgAllPrivate = tgAllIn;
     if (['auto', 'summary', 'headers'].includes(tgNotify)) s.tgNotify = tgNotify;
     saveSettings(s);
     restartMailWatch();
-    if (tgWas !== (s.tgWatch !== false)) restartTgWatch();
+    if (tgWas !== (s.tgWatch !== false) || tgAllWas !== (s.tgAllPrivate === true)) restartTgWatch();
     if (ytWas !== (s.ytWatch !== false)) restartYouTube();
     if (twWas !== (s.twWatch !== false)) restartTwitchWatch();
     if (proChanged && proactive) proactive.schedule();
@@ -2070,6 +2081,24 @@ function registerIpc() {
       return { ok: false, text: e.message };
     }
   });
+  // Ответ из карточки сообщения в чате: текст набран пользователем сам — отправляем без подтверждения.
+  ipcMain.handle('tg:reply', async (_e, { chatId, text, replyTo } = {}) => {
+    try {
+      const id = String(chatId || '');
+      if (!/^-?\d+$/.test(id)) throw new Error('Не указан чат.');
+      const r = await tg.send(id, String(text || ''), { replyTo, watched: loadTgWatched() });
+      return { ok: true, text: `Отправлено в «${r.chat.title}».` };
+    } catch (e) {
+      return { ok: false, text: e.message };
+    }
+  });
+  ipcMain.handle('tg:openMedia', async (_e, file) => {
+    if (!tg.isMediaFile(file)) return false;
+    return (await shell.openPath(path.resolve(String(file)))) === '';
+  });
+  ipcMain.handle('tg:open', async (_e, chatId) => {
+    try { const { url } = await tg.chatLink(String(chatId || ''), loadTgWatched()); await shell.openExternal(url); return true; } catch (_) { return false; }
+  });
   ipcMain.handle('tg:watched:get', () => loadTgWatched());
   ipcMain.handle('tg:watched:save', (_e, list) => saveTgWatched(list));
   ipcMain.handle('aliases:get', () => aliases.load(aliasesPath()));
@@ -2258,7 +2287,9 @@ function init() {
   // Автозапуск с Windows включён по умолчанию (один раз; дальше — как выбрал пользователь в настройках).
   { const s = loadSettings(); if (!s.autostartDefaulted && process.platform === 'win32') { setAutostart(true); s.autostartDefaulted = true; saveSettings(s); } }
   restartMailWatch();
-  // Telegram отключён (вкладка убрана в 1.20.0); модуль оставлен в коде, чтобы вернуть при необходимости.
+  // Telegram: подключаемся по сохранённой сессии и следим за выбранными чатами; старые картинки (старше недели) удаляем.
+  tg.cleanMedia();
+  restartTgWatch();
   initScheduler();
   initReminders();
   initYouTube();

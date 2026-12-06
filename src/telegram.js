@@ -7,11 +7,15 @@ const { StringSession } = require('telegram/sessions');
 const { NewMessage } = require('telegram/events');
 const { Logger, LogLevel } = require('telegram/extensions/Logger');
 const bigInt = require('big-integer');
+const fs = require('fs');
+const path = require('path');
 
 const MAX_TEXT = 1500; // одно сообщение в ответе инструмента
 const DIALOGS_TTL = 60000;
 const BATCH_QUIET_MS = 5000; // люди пишут несколькими сообщениями подряд — ждём паузу и пересказываем пачкой
 const BATCH_MAX_MS = 20000;
+const IMAGE_MAX_BYTES = 8 * 1024 * 1024; // картинки больше — не скачиваем, только пометка [фото]
+const MEDIA_KEEP_DAYS = 7;
 
 class TgError extends Error {}
 
@@ -64,8 +68,10 @@ function messageText(m) {
 
 class TelegramService {
   // getConfig() -> { apiId, apiHash, session }; saveSession(str|'') ; log(msg)
-  constructor({ getConfig, saveSession, log = () => {} }) {
+  // mediaDir — папка (или функция, возвращающая папку) для присланных картинок, чтобы открыть их в полном размере.
+  constructor({ getConfig, saveSession, log = () => {}, mediaDir = '' }) {
     this.getConfig = getConfig;
+    this._mediaDir = mediaDir;
     this.saveSession = saveSession;
     this.log = log;
     this.client = null;
@@ -357,10 +363,59 @@ class TelegramService {
     return { url: 'tg://', d, approx: true }; // у закрытой группы без ссылки нет адреса — просто откроем Telegram
   }
 
+  // ---------- Картинки ----------
+  get mediaDir() { return typeof this._mediaDir === 'function' ? this._mediaDir() : this._mediaDir; }
+
+  // Фото или картинка-файл из сообщения: { dataUrl (для чата), file (полный размер на диске), mime } или null.
+  async downloadImage(m, chatId = '') {
+    const doc = m.document;
+    let mime = '';
+    if (m.photo) mime = 'image/jpeg';
+    else if (doc && /^image\/(jpeg|png|webp|gif|bmp)$/.test(doc.mimeType || '') && !m.sticker) mime = doc.mimeType;
+    else if (m.sticker && doc && doc.mimeType === 'image/webp') mime = 'image/webp'; // обычный (не анимированный) стикер
+    if (!mime) return null;
+    if (doc && doc.size && Number(doc.size) > IMAGE_MAX_BYTES) return null;
+    const client = this.client || (await this.ensure());
+    const buf = await client.downloadMedia(m, {});
+    if (!buf || !buf.length || buf.length > IMAGE_MAX_BYTES) return null;
+    let file = '';
+    if (this.mediaDir) {
+      try {
+        fs.mkdirSync(this.mediaDir, { recursive: true });
+        const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp' }[mime] || 'jpg';
+        file = path.join(this.mediaDir, `${String(chatId).replace(/[^\d-]/g, '') || 'chat'}_${m.id}.${ext}`);
+        fs.writeFileSync(file, buf);
+      } catch (e) { file = ''; this.log('telegram image save: ' + e.message); }
+    }
+    return { dataUrl: `data:${mime};base64,${buf.toString('base64')}`, file, mime };
+  }
+
+  // Удалить старые сохранённые картинки (старше недели).
+  cleanMedia(now = Date.now()) {
+    if (!this.mediaDir) return 0;
+    let n = 0;
+    try {
+      for (const f of fs.readdirSync(this.mediaDir)) {
+        const p = path.join(this.mediaDir, f);
+        try { if (now - fs.statSync(p).mtimeMs > MEDIA_KEEP_DAYS * 864e5) { fs.unlinkSync(p); n++; } } catch (_) {}
+      }
+    } catch (_) {}
+    return n;
+  }
+
+  // Файл картинки лежит в папке картинок Telegram (а не где-то ещё) — только такие открываем по просьбе окна.
+  isMediaFile(p) {
+    if (!this.mediaDir || !p) return false;
+    const rel = path.relative(path.resolve(this.mediaDir), path.resolve(String(p)));
+    return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel) && fs.existsSync(path.resolve(String(p)));
+  }
+
   // ---------- Слежение за новыми сообщениями ----------
-  // getWatched() -> [{ id, name, title }] ; onBatch({ chatId, title, name, type, messages: [{id, who, text, date}] })
-  startWatch(getWatched, onBatch) {
-    this.watch = { getWatched, onBatch };
+  // getWatched() -> [{ id, name, title }] ;
+  // onBatch({ chatId, title, name, isPrivate, messages: [{ id, who, text, date, image?: { dataUrl, file } }] })
+  // opts.allPrivate() -> true: сообщать и о личных сообщениях от людей, которых нет в списке.
+  startWatch(getWatched, onBatch, opts = {}) {
+    this.watch = { getWatched, onBatch, allPrivate: opts.allPrivate || (() => false) };
     if (this.client && this.me) this._attachWatch();
     else this.ensure().catch((e) => this.log('telegram: ' + e.message));
   }
@@ -380,16 +435,23 @@ class TelegramService {
         const m = ev.message;
         if (!m || m.out) return;
         const chatId = m.chatId ? m.chatId.toString() : '';
-        const w = (this.watch.getWatched() || []).find((x) => x.id === chatId);
+        let w = (this.watch.getWatched() || []).find((x) => x.id === chatId);
+        let sender = m.sender;
+        if (!w && ev.isPrivate && this.watch.allPrivate()) {
+          if (!sender) { try { sender = await m.getSender(); } catch (_) {} }
+          if (!sender || sender.bot) return; // боты — не люди, их сообщения не озвучиваем
+          const t = entityTitle(sender);
+          w = { id: chatId, name: t, title: t };
+        }
         if (!w) return;
         let who = w.name || w.title;
         if (!ev.isPrivate) {
-          let s = m.sender;
-          if (!s) { try { s = await m.getSender(); } catch (_) {} }
-          if (s) who = entityTitle(s);
+          if (!sender) { try { sender = await m.getSender(); } catch (_) {} }
+          if (sender) who = entityTitle(sender);
         }
         this.dialogsCache = null; // счётчики непрочитанных изменились
-        this._queue(w, { id: m.id, who, text: messageText(m), date: (m.date || 0) * 1000 }, !!ev.isPrivate);
+        const image = await this.downloadImage(m, chatId).catch((e) => { this.log('telegram image: ' + e.message); return null; });
+        this._queue(w, { id: m.id, who, text: messageText(m), date: (m.date || 0) * 1000, image }, !!ev.isPrivate);
       } catch (e) {
         this.log('telegram handler: ' + e.message);
       }
@@ -411,7 +473,7 @@ class TelegramService {
     this.batches.delete(id);
     if (!this.watch) return;
     try {
-      this.watch.onBatch({ chatId: id, name: b.w.name || b.w.title, title: b.w.title, isPrivate: b.isPrivate, messages: b.messages });
+      this.watch.onBatch({ chatId: id, name: b.w.name || b.w.title, title: b.w.title || b.w.name, isPrivate: b.isPrivate, messages: b.messages });
     } catch (e) {
       this.log('telegram onBatch: ' + e.message);
     }

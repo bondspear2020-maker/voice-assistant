@@ -71,6 +71,21 @@
   .cost { align-self:flex-start; font-size:11px; color:var(--muted); opacity:.7; margin-top:-6px; }
   .mailcard { align-self:flex-start; max-width:92%; border-left:2px solid var(--accent); padding:4px 0 4px 10px; }
   .mailcard b { display:block; font-size:12px; color:var(--muted); font-weight:500; }
+  .tgcard .tgsrc { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+  .tgcard .tgsrc a { color:var(--muted); font-size:12px; font-weight:600; text-decoration:none; cursor:pointer; }
+  .tgcard .tgsrc a:hover { text-decoration:underline; }
+  .tgcard .tgsrc em { font-style:normal; font-size:11px; color:var(--muted); opacity:.75; }
+  .tgmsg { margin-top:3px; white-space:pre-wrap; word-break:break-word; }
+  .tgmsg .tgwho { font-weight:600; }
+  .tgmsg .tgtime { color:var(--muted); font-size:11px; margin-left:6px; }
+  .tgmsg img { display:block; max-width:min(280px, 100%); max-height:260px; border-radius:8px; margin-top:4px; cursor:zoom-in; }
+  .tgsum { color:var(--muted); font-style:italic; margin-top:2px; }
+  .tgact { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+  .tgact button { padding:3px 10px; font-size:12px; }
+  .tgreply { display:flex; gap:6px; margin-top:6px; }
+  .tgreply input { flex:1; min-width:0; }
+  .tgres { display:block; font-size:12px; color:var(--muted); margin-top:4px; }
+  .tgres.bad { color:#e5484d; }
   .usage { font-size:12px; color:var(--muted); }
   .badge { display:inline-block; font-size:10px; color:var(--accent); border:1px solid var(--line); border-radius:6px; padding:0 5px; margin-left:6px; vertical-align:1px; }
   #pane-cache:not([hidden]) { display:flex; flex-direction:column; }
@@ -386,6 +401,7 @@
       <div class="tgroup" role="presentation"><span>Функции</span></div>
       <button type="button" role="tab" id="tab-stt" data-tab="stt" aria-controls="pane-stt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="tl">Распознавание речи</span></button>
       <button type="button" role="tab" id="tab-mail" data-tab="mail" aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
+      <button type="button" role="tab" id="tab-tg" data-tab="tg" aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
       <button type="button" role="tab" id="tab-watch" data-tab="watch" aria-controls="pane-watch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><span class="tl">Что посмотреть?</span></button>
@@ -607,6 +623,40 @@
             <button type="button" id="btnBlAdd">Добавить</button>
           </div>
           <div id="blList"></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
+        <div class="group">
+          <div class="ghead"><b>Аккаунт Telegram</b><span>Вход от вашего имени — как в Telegram Desktop, чтобы видеть ваши чаты и отвечать в них</span></div>
+          <div id="tgStatus" aria-live="polite"></div>
+          <div id="tgLoginForm">
+            <small>Один раз получите api_id и api_hash: <a href="https://my.telegram.org/apps" class="ext">my.telegram.org</a> → API development tools (название и адрес приложения — любые). Затем введите номер телефона — Telegram пришлёт код.</small>
+            <div class="tgrow"><input id="tgApiId" placeholder="api_id (число)" autocomplete="off" inputmode="numeric"><input id="tgApiHash" type="password" placeholder="api_hash" autocomplete="off"></div>
+            <div class="tgrow"><input id="tgPhone" placeholder="+380XXXXXXXXX" autocomplete="off" inputmode="tel"><button type="button" id="btnTgLogin">Войти</button></div>
+          </div>
+          <div class="tgrow hide" id="tgCodeRow"><input id="tgCode" placeholder="Код из Telegram" autocomplete="one-time-code" inputmode="numeric"><button type="button" id="btnTgCode">Подтвердить</button><button type="button" id="btnTgCancel">Отмена</button></div>
+          <div class="tgrow hide" id="tgPwdRow"><input id="tgPwd" type="password" placeholder="Облачный пароль (двухэтапная проверка)" autocomplete="off"><button type="button" id="btnTgPwd">Подтвердить</button></div>
+          <small id="tgLoginResult" aria-live="polite"></small>
+          <div class="row hide" id="tgLogoutRow" style="margin-top:2px"><button type="button" id="btnTgLogout">Выйти из Telegram</button></div>
+          <small>Ключи и вход хранятся зашифрованными только на этом компьютере. Сообщения отправляются только по вашей команде: голосом (с подтверждением) или кнопкой «Ответить» в чате.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Новые сообщения</b><span>Сообщения из выбранных чатов появляются в чате программы — с картинками, именем собеседника и названием чата</span></div>
+          <label class="check"><input type="checkbox" id="tgWatch"> Следить за выбранными чатами</label>
+          <label class="check"><input type="checkbox" id="tgAllPrivate"> Также все личные сообщения от людей (не только из списка)</label>
+          <label for="tgNotify">Как рассказывать</label>
+          <select id="tgNotify">
+            <option value="auto">Короткие — читать как есть, длинные — пересказывать</option>
+            <option value="summary">Всегда коротко пересказывать (Claude)</option>
+            <option value="headers">Только сказать, кто пишет</option>
+          </select>
+          <div class="ghead" style="margin-top:14px"><b>Отслеживаемые чаты</b><span>«Имя для голоса» — как вы называете собеседника: «мама», «Таня»</span></div>
+          <div id="tgWatchList"></div>
+          <small id="tgWatchEmpty">Пока пусто. Добавьте чаты из списка ниже или скажите: «следи за чатом с Таней в телеграме».</small>
+          <div id="tgPicker">
+            <div class="tgrow"><input id="tgSearch" placeholder="Поиск чата: имя, группа, @username" autocomplete="off"><button type="button" id="btnTgRefresh">Обновить</button></div>
+            <div id="tgPickList"></div>
+          </div>
         </div>
       </section>
       <section class="pane" id="pane-reminders" role="tabpanel" aria-labelledby="tab-reminders" hidden>
@@ -1023,6 +1073,7 @@ async function openSettings(tab) {
   fillSuggest(s.suggest || {});
   fillWatch(s.watch || {});
   fillAvatar(s.avatar || {});
+  fillTg(s.tg || {});
   const money = (v) => '$' + (v < 0.01 ? v.toFixed(4) : v.toFixed(2));
   $('usageInfo').textContent = `Расход Claude (примерно): сегодня ${money(s.usage.today)} (запросов: ${s.usage.todayRequests}), в этом месяце ${money(s.usage.month)}.`;
   $('mailTestResult').textContent = '';
@@ -2120,6 +2171,7 @@ $('btnSave').onclick = async () => {
     commandCache: $('commandCache').checked,
     localIntents: $('localIntents').checked,
     localConfirm: $('localConfirm').checked,
+    tgWatch: $('tgWatch').checked, tgAllPrivate: $('tgAllPrivate').checked, tgNotify: $('tgNotify').value,
     cacheDays: Number($('cacheDays').value), ytWatch: $('ytWatch').checked, twWatch: $('twWatch').checked, ytSkipShorts: $('ytSkipShorts').checked, daily, browser: $('browser').value, browserPath: $('browserPath').value.trim()
   });
   await window.api.saveContacts(readContacts());
@@ -2129,6 +2181,167 @@ $('btnSave').onclick = async () => {
   $('settings').classList.remove('open');
 };
 $('btnReset').onclick = async () => { await window.api.reset(); log.innerHTML = ''; };
+
+// ---------- Telegram (вкладка настроек) ----------
+function tgShowStatus(st = {}) {
+  const on = !!(st.connected && st.me);
+  const el = $('tgStatus');
+  el.textContent = on ? `✓ Подключено: ${st.me.name}${st.me.username ? ' (@' + st.me.username + ')' : ''}`
+    : st.configured ? (st.error ? '⚠ ' + st.error : 'Вход выполнен, подключаюсь…') : 'Не подключено.';
+  $('tgLoginForm').classList.toggle('hide', on || !!st.configured && !st.error);
+  $('tgLogoutRow').classList.toggle('hide', !st.configured);
+  $('tgPicker').classList.toggle('hide', !on);
+  if (on && !$('tgPickList').childElementCount) tgPick();
+}
+async function fillTg(t) {
+  $('tgApiId').value = t.apiId || '';
+  $('tgApiHash').value = ''; $('tgApiHash').placeholder = t.hasHash ? 'api_hash сохранён (••••)' : 'api_hash';
+  $('tgPhone').value = t.phone || '';
+  $('tgWatch').checked = t.watch !== false;
+  $('tgAllPrivate').checked = !!t.allPrivate;
+  $('tgNotify').value = t.notify || 'auto';
+  $('tgLoginResult').textContent = '';
+  $('tgCodeRow').classList.add('hide'); $('tgPwdRow').classList.add('hide');
+  $('tgPickList').innerHTML = '';
+  tgShowStatus(t);
+  renderTgWatched(await window.api.getTgWatched());
+  if (t.configured && !t.connected) tgShowStatus(await window.api.tgStatus()); // подключение по сохранённой сессии
+}
+function renderTgWatched(list) {
+  const box = $('tgWatchList');
+  box.innerHTML = '';
+  $('tgWatchEmpty').classList.toggle('hide', list.length > 0);
+  for (const w of list) {
+    const row = document.createElement('div'); row.className = 'tgrow';
+    const name = document.createElement('input'); name.value = w.name || w.title; name.title = 'Имя для голоса'; name.setAttribute('aria-label', 'Имя для голоса: ' + w.title);
+    const t = document.createElement('span'); t.className = 'tgt'; t.textContent = w.title; t.title = w.title + ' · id ' + w.id;
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Не следить'; del.setAttribute('aria-label', 'Не следить за ' + w.title);
+    name.onchange = async () => { w.name = name.value.trim() || w.title; renderTgWatched(await window.api.saveTgWatched(list)); };
+    del.onclick = async () => { renderTgWatched(await window.api.saveTgWatched(list.filter((x) => x.id !== w.id))); tgPick(); };
+    row.append(name, t, del);
+    box.appendChild(row);
+  }
+}
+const TG_TYPES = { user: 'личный', bot: 'бот', group: 'группа', channel: 'канал' };
+let tgPickSeq = 0;
+async function tgPick() {
+  const seq = ++tgPickSeq;
+  const box = $('tgPickList');
+  const r = await window.api.tgChats($('tgSearch').value.trim());
+  if (seq !== tgPickSeq) return;
+  box.innerHTML = '';
+  if (!r.ok) { const e = document.createElement('small'); e.textContent = r.text; box.appendChild(e); return; }
+  const watched = await window.api.getTgWatched();
+  const ids = new Set(watched.map((w) => w.id));
+  for (const d of r.list) {
+    const row = document.createElement('div'); row.className = 'tgpick' + (ids.has(d.id) ? ' added' : '');
+    row.setAttribute('role', 'button'); row.tabIndex = ids.has(d.id) ? -1 : 0;
+    const n = document.createElement('span'); n.textContent = (ids.has(d.id) ? '✓ ' : '+ ') + d.title + (d.username ? ' @' + d.username : '');
+    const m = document.createElement('em'); m.textContent = TG_TYPES[d.type] + (d.unread ? ' · ' + d.unread : '');
+    row.append(n, m);
+    const addIt = async () => {
+      if (ids.has(d.id)) return;
+      renderTgWatched(await window.api.saveTgWatched([...(await window.api.getTgWatched()), { id: d.id, title: d.title, name: d.title }]));
+      tgPick();
+    };
+    row.onclick = addIt;
+    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addIt(); } };
+    box.appendChild(row);
+  }
+  if (!r.list.length) { const e = document.createElement('small'); e.textContent = 'Ничего не нашлось.'; box.appendChild(e); }
+}
+{ let t = null; $('tgSearch').oninput = () => { clearTimeout(t); t = setTimeout(tgPick, 300); }; }
+$('btnTgRefresh').onclick = tgPick;
+$('btnTgLogin').onclick = async () => {
+  $('tgLoginResult').textContent = 'Отправляю запрос в Telegram…';
+  const r = await window.api.tgLoginStart({ apiId: $('tgApiId').value.trim(), apiHash: $('tgApiHash').value.trim(), phone: $('tgPhone').value.trim() });
+  if (!r.ok) $('tgLoginResult').textContent = r.text;
+};
+$('btnTgCode').onclick = () => { $('tgLoginResult').textContent = 'Проверяю код…'; window.api.tgCode($('tgCode').value); };
+$('tgCode').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnTgCode').click(); } };
+$('btnTgPwd').onclick = () => { $('tgLoginResult').textContent = 'Проверяю пароль…'; window.api.tgPassword($('tgPwd').value); $('tgPwd').value = ''; };
+$('tgPwd').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnTgPwd').click(); } };
+$('btnTgCancel').onclick = async () => { await window.api.tgCancel(); $('tgCodeRow').classList.add('hide'); $('tgPwdRow').classList.add('hide'); $('tgLoginResult').textContent = 'Вход отменён.'; };
+$('btnTgLogout').onclick = async () => {
+  $('tgLoginResult').textContent = 'Выхожу…';
+  await window.api.tgLogout();
+  $('tgLoginResult').textContent = 'Вы вышли из Telegram на этом компьютере.';
+  $('tgPickList').innerHTML = '';
+  tgShowStatus(await window.api.tgStatus());
+};
+let tgLoginErr = '';
+window.api.onTgLogin(async (st) => {
+  $('tgCodeRow').classList.toggle('hide', st.step !== 'code' && !(st.step === 'error' && st.retry && !$('tgCodeRow').classList.contains('hide')));
+  $('tgPwdRow').classList.toggle('hide', st.step !== 'password' && !(st.step === 'error' && st.retry && !$('tgPwdRow').classList.contains('hide')));
+  // после неверного кода/пароля Telegram спрашивает снова — оставляем на экране, что было не так
+  const again = tgLoginErr ? tgLoginErr + ' ' : '';
+  tgLoginErr = st.step === 'error' && st.retry ? st.text : '';
+  if (st.step === 'code') { $('tgLoginResult').textContent = again || (st.viaApp ? 'Код отправлен в приложение Telegram (сообщение от «Telegram»).' : 'Код отправлен по SMS.'); $('tgCode').value = ''; $('tgCode').focus(); }
+  else if (st.step === 'password') { $('tgLoginResult').textContent = again || 'Включена двухэтапная проверка — введите облачный пароль' + (st.hint ? ` (подсказка: ${st.hint})` : '') + '.'; $('tgPwd').focus(); }
+  else if (st.text) $('tgLoginResult').textContent = st.text;
+  if (st.step === 'done' || (st.step === 'error' && st.final) || st.step === 'cancelled') tgShowStatus(await window.api.tgStatus());
+});
+window.api.onTgWatchedChanged(async () => { if ($('settings').classList.contains('open')) renderTgWatched(await window.api.getTgWatched()); });
+
+// ---------- Telegram (сообщения в чате) ----------
+// Карточка: откуда (чат / собеседник), кто написал, текст и картинки; «Ответить» — отправка прямо отсюда.
+function renderTgEvent(ev) {
+  const el = add('mailcard tgcard', '');
+  const src = document.createElement('div'); src.className = 'tgsrc';
+  const a = document.createElement('a'); a.href = '#'; a.title = 'Открыть чат в Telegram';
+  a.textContent = '✈ Telegram · ' + (ev.isPrivate ? ev.from : ev.title);
+  a.onclick = (e) => { e.preventDefault(); window.api.tgOpen(ev.chatId); };
+  const kind = document.createElement('em');
+  kind.textContent = (ev.isPrivate ? 'личный чат' : 'группа') + (ev.count > 1 ? ` · ${ev.count} сообщ.` : '');
+  src.append(a, kind);
+  el.appendChild(src);
+  if (ev.summary) { const sm = document.createElement('div'); sm.className = 'tgsum'; sm.textContent = ev.summary; el.appendChild(sm); }
+  const msgs = Array.isArray(ev.messages) ? ev.messages : [];
+  for (const m of msgs) {
+    const row = document.createElement('div'); row.className = 'tgmsg';
+    const who = document.createElement('span'); who.className = 'tgwho'; who.textContent = m.who + ': ';
+    const imgOnly = m.image && /^\[(фото|стикер|файл[^\]]*)\]$/.test(m.text || '');
+    const txt = (m.image ? String(m.text || '').replace(/^\[(фото|стикер|файл[^\]]*)\]\s*/, '') : m.text) || '';
+    row.append(who, document.createTextNode(imgOnly ? '' : txt));
+    if (m.date) { const t = document.createElement('span'); t.className = 'tgtime'; t.textContent = new Date(m.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); row.appendChild(t); }
+    if (m.image && /^data:image\//.test(m.image.dataUrl || '')) {
+      const img = document.createElement('img'); img.src = m.image.dataUrl; img.alt = 'Картинка от ' + m.who;
+      if (m.image.file) { img.title = 'Открыть в полном размере'; img.onclick = () => window.api.tgOpenMedia(m.image.file); }
+      row.appendChild(img);
+    }
+    el.appendChild(row);
+  }
+  if (!msgs.length && !ev.summary) el.appendChild(document.createTextNode('Новое сообщение'));
+  if (!ev.chatId) return;
+  const last = msgs[msgs.length - 1];
+  const act = document.createElement('div'); act.className = 'tgact';
+  const btn = document.createElement('button'); btn.type = 'button';
+  btn.textContent = ev.isPrivate ? '↩ Ответить ' + ev.from : '↩ Ответить' + (last ? ' ' + last.who : '');
+  act.appendChild(btn);
+  el.appendChild(act);
+  btn.onclick = () => {
+    act.classList.add('hide');
+    const f = document.createElement('form'); f.className = 'tgreply';
+    const inp = document.createElement('input'); inp.placeholder = 'Ответ в Telegram…'; inp.maxLength = 4096; inp.setAttribute('aria-label', 'Текст ответа');
+    const ok = document.createElement('button'); ok.type = 'submit'; ok.textContent = 'Отправить';
+    const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Отмена';
+    const res = document.createElement('small'); res.className = 'tgres';
+    f.append(inp, ok, no);
+    el.append(f, res);
+    inp.focus();
+    no.onclick = () => { f.remove(); res.remove(); act.classList.remove('hide'); };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const text = inp.value.trim();
+      if (!text) { inp.focus(); return; }
+      ok.disabled = true; inp.disabled = true; res.className = 'tgres'; res.textContent = 'Отправляю…';
+      // в группе — ответом на последнее сообщение, чтобы было понятно, кому
+      const r = await window.api.tgReply({ chatId: ev.chatId, text, replyTo: !ev.isPrivate && last ? last.id : undefined });
+      if (r.ok) { f.remove(); res.textContent = '✓ Вы: ' + text; el.insertBefore(res, act); act.classList.remove('hide'); btn.textContent = '↩ Ответить ещё'; }
+      else { res.className = 'tgres bad'; res.textContent = r.text; ok.disabled = false; inp.disabled = false; inp.focus(); }
+    };
+  };
+}
 
 // ---------- Чат ----------
 $('chat').addEventListener('submit', (e) => {
@@ -2202,6 +2415,7 @@ function avEvent(ev) {
       break;
     case 'error': AV.busy = false; AV.mood = 'sad'; avFor('sad', 4000); break;
     case 'mail': AV.mood = 'read'; avFor('read', 5000, 'Новое письмо'); break;
+    case 'tg': AV.mood = 'read'; avFor('read', 5000, 'Telegram'); break;
     case 'yt': AV.mood = 'search'; avFor('search', 5000, 'Новое видео'); break;
     case 'suggest': AV.mood = 'curious'; avFor('curious', 5000, 'Предлагаю'); break;
     case 'proactive': AV.mood = 'curious'; avFor('curious', 5000); break;
@@ -2490,11 +2704,7 @@ window.api.onEvent((ev) => {
     el.appendChild(h);
     el.appendChild(document.createTextNode(ev.text));
   } else if (ev.type === 'tg') {
-    const el = add('mailcard', '');
-    const h = document.createElement('b');
-    h.textContent = `✈ ${ev.from}` + (ev.count > 1 ? ` — ${ev.count} сообщ.` : '');
-    el.appendChild(h);
-    if (ev.summary) el.appendChild(document.createTextNode(ev.summary));
+    renderTgEvent(ev);
     if (ev.cost) add('cost', '≈ $' + ev.cost.toFixed(5));
   } else if (ev.type === 'done') {
     botEl = null;

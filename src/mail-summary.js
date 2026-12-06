@@ -62,4 +62,27 @@ async function summarizeChat({ apiKey, model, chat, isPrivate, messages, signal 
   return { text, usage: j.usage || {} };
 }
 
-module.exports = { summarize, summarizeChat };
+// Пересказ локальной моделью (Ollama) — те же инструкции, бесплатно. o — localllm.Ollama.
+async function summarizeLocal({ ollama, model, mail }) {
+  const body = (mail.text || '').slice(0, 2000);
+  const text = await ollama.chat(model, [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: `От: ${mail.from}\nТема: ${mail.subject}\n\n<<<ПИСЬМО>>>\n${body}\n<<<КОНЕЦ ПИСЬМА>>> /no_think` }
+  ], { maxTokens: 160, timeout: 90000 });
+  return { text: text.replace(/\s+/g, ' ').trim() };
+}
+
+// Без моделей: начало самого письма, очищенное от цитат, подписей и ссылок.
+function plainGist(text, max = 280) {
+  let t = String(text || '');
+  t = t.split(/\n-- ?\n|\n_{3,}|\nС уважением|\nBest regards|\nSent from|\nОтправлено с/i)[0];
+  t = t.split(/\n.{0,80}(wrote|писал|пишет)\s*:\s*\n/i)[0];
+  t = t.split('\n').filter((l) => !/^\s*>/.test(l)).join(' ');
+  t = t.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…').trim();
+}
+
+module.exports = { summarize, summarizeChat, summarizeLocal, plainGist, SYSTEM };

@@ -2431,6 +2431,8 @@ window.api.onEvent((ev) => {
     el.appendChild(h);
     if (ev.summary) el.appendChild(document.createTextNode(ev.summary));
     if (ev.cost) add('cost', '≈ $' + ev.cost.toFixed(5));
+    else if (ev.how === 'local') add('cost', '$0 — пересказала локальная модель');
+    else if (ev.how === 'text') add('cost', '$0 — начало письма, без пересказа');
   } else if (ev.type === 'yt') {
     const el = add('mailcard', '');
     const h = document.createElement('b');

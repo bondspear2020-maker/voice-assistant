@@ -104,6 +104,16 @@ srv.listen(0, '127.0.0.1', async () => {
     const pcts = [];
     const file = await L.downloadInstaller((p) => pcts.push(p), { fetchImpl: fakeFetch, dir });
     assert.strictEqual(fs.statSync(file).size, big.length); assert.strictEqual(pcts[pcts.length - 1], 100);
+    { // пересказ входящего письма локальной моделью и без моделей
+      const MS = require(APP + '/src/mail-summary.js');
+      let got = null;
+      const fake = { chat: async (model, msgs, o) => { got = { model, msgs, o }; return '  Таня пишет, что\n завтра встреча в 10. '; } };
+      const r = await MS.summarizeLocal({ ollama: fake, model: 'qwen3:4b-instruct', mail: { from: 'Таня <t@x>', subject: 'Встреча', text: 'Завтра в 10.' } });
+      assert.strictEqual(r.text, 'Таня пишет, что завтра встреча в 10.');
+      assert.strictEqual(got.msgs[0].content, MS.SYSTEM); assert.match(got.msgs[1].content, /Тема: Встреча[\s\S]*Завтра в 10/);
+      assert.strictEqual(MS.plainGist('Ок, договорились.\n\nOn Mon, Dec 1 Tanya wrote:\n> старое'), 'Ок, договорились.');
+      assert.strictEqual(MS.plainGist('Привет! Встреча в 10. https://x.y\n-- \nИван'), 'Привет! Встреча в 10.');
+    }
     console.log('llm: ok');
     srv.close();
   } catch (e) { console.error(e); process.exit(1); }

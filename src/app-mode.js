@@ -940,23 +940,35 @@ async function processMailQueue() {
   }
   try {
     const who = m.from.replace(/\s*<[^>]+>/, '') || m.from;
-    let summary = '';
-    if (loadSettings().mailNotify !== 'headers' && getSecret('apiKey')) {
-      try {
-        const full = await mail.readEmail(mailConfig(), { uid: m.uid, markRead: false }); // в Gmail письмо остаётся непрочитанным
-        runCost = 0;
-        const r = await mailSummary.summarize({ apiKey: getSecret('apiKey'), model: MAIL_MODEL, mail: full });
-        trackUsage(MAIL_MODEL, r.usage);
-        summary = r.text;
-      } catch (e) {
-        console.log('mail summary failed: ' + e.message);
+    // Содержание письма: локальная модель (если включена) → Claude (если есть ключ) → начало самого письма.
+    let summary = '', how = '';
+    runCost = 0;
+    if (loadSettings().mailNotify !== 'headers') {
+      let full = null;
+      try { full = await mail.readEmail(mailConfig(), { uid: m.uid, markRead: false }); } // в Gmail письмо остаётся непрочитанным
+      catch (e) { console.log('mail read failed: ' + e.message); }
+      if (full && llmEnabled()) {
+        try { llmApplyCpu(); summary = (await mailSummary.summarizeLocal({ ollama, model: llmConfig().model, mail: full })).text; how = 'local'; }
+        catch (e) { console.log('mail summary (local) failed: ' + e.message); }
+        if (localLlm.isPass(summary)) summary = '';
+      }
+      if (full && !summary && getSecret('apiKey')) {
+        try {
+          const r = await mailSummary.summarize({ apiKey: getSecret('apiKey'), model: MAIL_MODEL, mail: full });
+          trackUsage(MAIL_MODEL, r.usage);
+          summary = r.text; how = 'claude';
+        } catch (e) { console.log('mail summary failed: ' + e.message); }
+      }
+      if (full && !summary) {
+        const g = mailSummary.plainGist(full.text);
+        if (g) { summary = 'Пишет: ' + g; how = 'text'; }
       }
     }
     recentMail.push({ uid: m.uid, from: m.from, subject: m.subject, summary });
     while (recentMail.length > 3) recentMail.shift();
-    send('agent:event', { type: 'mail', from: who, subject: m.subject, summary, cost: summary ? runCost : 0 });
+    send('agent:event', { type: 'mail', from: who, subject: m.subject, summary, cost: how === 'claude' ? runCost : 0, how });
     if (!windowVisible() && Notification.isSupported()) new Notification({ title: '📧 ' + who + ': ' + m.subject, body: summary || 'Новое письмо' }).show();
-    if (!agentBusy) speak(summary ? `Письмо от ${who}. ${summary}` : `Новое письмо от ${who}: ${m.subject}`, { cache: false });
+    if (!agentBusy) speak(summary ? `Письмо от ${who}${how === 'text' ? ', тема: ' + m.subject : ''}. ${summary}` : `Новое письмо от ${who}: ${m.subject}`, { cache: false });
   } finally {
     mailBusy = false;
     if (mailQueue.length) setTimeout(processMailQueue, 300);

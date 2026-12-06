@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('api', {
   onDevChanged: (cb) => ipcRenderer.on('dev:changed', (_e, l) => cb(l)),
   fxGet: () => ipcRenderer.invoke('fx:get'),
   fxSet: (v) => ipcRenderer.invoke('fx:set', v),
+  fxPickImage: () => ipcRenderer.invoke('fx:pickImage'),
+  fxImage: () => ipcRenderer.invoke('fx:image'),
   updateInfo: () => ipcRenderer.invoke('update:info'),
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateInstall: () => ipcRenderer.invoke('update:install'),

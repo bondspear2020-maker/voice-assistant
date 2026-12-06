@@ -428,6 +428,17 @@ function initProactive() {
 // ---------- Погода ----------
 const weatherLib = require('./weather');
 let fxCache = null; // погода для фона чата
+// своя картинка для фона чата (режим «Картинка»): лежит в папке программы как chat-background.<расширение>
+const BG_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif' };
+const BG_MAX = 30 * 1024 * 1024;
+function bgImageInfo(s) {
+  const name = s && s.fx && s.fx.image;
+  if (!name || !/^chat-background\.[a-z]+$/.test(name)) return null;
+  const ext = name.split('.').pop();
+  if (!BG_TYPES[ext]) return null;
+  const file = path.join(app.getPath('userData'), name);
+  try { const st = fs.statSync(file); return { file, ext, id: name + ':' + st.size + ':' + Math.round(st.mtimeMs), name: s.fx.imageName || name }; } catch (_) { return null; }
+}
 const weatherConfig = () => { const s = loadSettings(); return { on: s.weatherOn !== false, city: String(s.weatherCity || '') }; };
 
 const SUG_DEFAULT = { on: true, yt: true, tw: false, twId: '', freq: 'few', dailyLimit: SUG_LIMIT, quietFrom: '22:00', quietTo: '09:00', langs: ['ru'], skipShorts: true };
@@ -1975,6 +1986,10 @@ function registerIpc() {
   ipcMain.handle('fx:get', async () => {
     const s = loadSettings();
     const fx = { mode: (s.fx && s.fx.mode) || 'auto', strength: (s.fx && s.fx.strength) || 2 };
+    if (fx.mode === 'image') { // своя картинка вместо погоды: погодный фон не рисуется
+      const img = bgImageInfo(s);
+      return { ...fx, image: img ? img.id : '', imageName: img ? img.name : '', scene: { scene: 'none', intensity: 2, wind: 0, windDir: 270, isDay: true, t: 0, label: 'картинка' } };
+    }
     if (fx.mode !== 'auto') return { ...fx, scene: { scene: fx.mode, intensity: 2, wind: 3, windDir: 270, isDay: true, t: 0, label: weatherLib.SCENE_NAME[fx.mode] || '' } };
     const city = weatherConfig().city;
     let w = null;
@@ -1987,10 +2002,36 @@ function registerIpc() {
   });
   ipcMain.handle('fx:set', (_e, v) => {
     const s = loadSettings();
-    const modes = ['auto', ...Object.keys(weatherLib.SCENE_NAME)];
+    const modes = ['auto', 'image', ...Object.keys(weatherLib.SCENE_NAME)];
+    const prev = s.fx || {};
     s.fx = { mode: modes.includes(v && v.mode) ? v.mode : 'auto', strength: [1, 2, 3].includes(v && v.strength) ? v.strength : 2 };
+    if (prev.image) { s.fx.image = prev.image; s.fx.imageName = prev.imageName || ''; }
+    if (s.fx.mode === 'image' && !bgImageInfo(s)) s.fx.mode = prev.mode && prev.mode !== 'image' ? prev.mode : 'auto'; // картинки нет — оставляем прежний фон
     saveSettings(s);
     return true;
+  });
+  // Картинка для фона чата: копируется в папку программы (оригинал можно удалить или переместить)
+  ipcMain.handle('fx:pickImage', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Картинка для фона чата', properties: ['openFile'], filters: [{ name: 'Картинки', extensions: Object.keys(BG_TYPES) }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    const src = r.filePaths[0], ext = path.extname(src).slice(1).toLowerCase();
+    if (!BG_TYPES[ext]) return { ok: false, text: 'Нужна картинка: JPG, PNG, WEBP, GIF, BMP или AVIF.' };
+    try {
+      if (fs.statSync(src).size > BG_MAX) return { ok: false, text: 'Картинка больше 30 МБ — выберите поменьше.' };
+      const dir = app.getPath('userData'), file = 'chat-background.' + ext;
+      for (const f of fs.readdirSync(dir)) if (/^chat-background\./.test(f) && f !== file) { try { fs.unlinkSync(path.join(dir, f)); } catch (_) {} }
+      fs.copyFileSync(src, path.join(dir, file));
+      const s = loadSettings();
+      s.fx = { ...(s.fx || {}), mode: 'image', strength: (s.fx && s.fx.strength) || 2, image: file, imageName: path.basename(src) };
+      saveSettings(s);
+      return { ok: true };
+    } catch (e) { return { ok: false, text: e.message }; }
+  });
+  // Сама картинка (data:-адрес) — запрашивается только когда она сменилась
+  ipcMain.handle('fx:image', () => {
+    const img = bgImageInfo(loadSettings());
+    if (!img) return '';
+    try { return `data:${BG_TYPES[img.ext]};base64,` + fs.readFileSync(img.file).toString('base64'); } catch (_) { return ''; }
   });
   ipcMain.handle('weather:now', async (_e, city) => {
     const r = await weatherLib.getWeather({ city: String(city || '').trim() || weatherConfig().city });

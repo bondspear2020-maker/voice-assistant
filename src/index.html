@@ -2071,6 +2071,7 @@ function showTab(key, focus = false) {
   if (key === 'ai') loadSysVolume();
   if (key === 'versions') renderVersions();
   if (key === 'addons') renderLlm();
+  if (key === 'cache') renderCache(); // список всегда свежий, а не на момент открытия настроек
   if (key === 'accounts') { renderZoho(); if (settingsLoaded) accAuto(); }
   if (key === 'avatar' && typeof fillAvPacks === 'function' && $('avPack').options.length) fillAvPacks($('avPack').value);
   $('panes').scrollTop = 0;
@@ -2498,9 +2499,10 @@ window.api.onEvent((ev) => {
   } else if (ev.type === 'done') {
     botEl = null;
     setBusy(false);
-    if (ev.cached) add('cost', '$0 — выполнено локально, без Claude');
+    if ((ev.cached || ev.savedToCache) && !$('pane-cache').hidden) renderCache(); // вкладка «Кэш» открыта — обновить список
+    if (ev.cached) add('cost', '$0 — из кэша, без моделей' + (String(ev.source || '').startsWith('qwen') ? ' (ответ Qwen)' : ev.source === 'claude' ? ' (ответ Claude)' : ''));
     else if (ev.local) add('cost', '$0 — обработчик команд, без Claude');
-    else if (ev.llm) add('cost', '$0 — локальная модель ' + ev.llm + ', без Claude');
+    else if (ev.llm) add('cost', '$0 — локальная модель ' + ev.llm + ', без Claude' + (ev.savedToCache ? ' · запомнено в кэш ⚡' : ''));
     else if (ev.cost) add('cost', '≈ $' + (ev.cost < 0.01 ? ev.cost.toFixed(4) : ev.cost.toFixed(3)) + (ev.savedToCache ? ' · команда запомнена ⚡' : ''));
   }
 });

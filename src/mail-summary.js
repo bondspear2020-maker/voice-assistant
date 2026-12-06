@@ -73,6 +73,14 @@ async function summarizeLocal({ ollama, model, mail }) {
 }
 
 // Текст самого письма для чтения вслух: без цитат прошлой переписки, подписей и ссылок.
+// Шапка цитаты может быть в любом месте текста и переноситься на две строки:
+// «вс, 6 дек. 2026 г., 11:14 Tatyana <\nt@gmail.com>:», «On Sun, Dec 6, 2026 at 11:14 Tatyana <t@x> wrote:».
+const D = '[\\s\\S]';
+const QUOTE_INLINE = [
+  new RegExp('(?:^|\\s)(?:(?:пн|вт|ср|чт|пт|сб|вс)\\.?,\\s*)?\\d{1,2}\\s+[а-яё]{3,}\\.?\\s+\\d{4}\\s*г\\.?,?\\s*(?:в\\s*)?\\d{1,2}:\\d{2}' + D + '{0,120}?<\\s*[^\\s<>@]+@[^\\s<>]+\\s*>\\s*(?:пишет|писала?|wrote)?\\s*:', 'i'),
+  new RegExp('(?:^|\\s)On\\s' + D + '{0,60}?\\d{4}' + D + '{0,160}?(?:@[^\\s<>]+\\s*>?\\s*)?wrote\\s*:', 'i'),
+  new RegExp('(?:^|\\s)\\d{1,2}[./]\\d{1,2}[./]\\d{2,4},?\\s*(?:в\\s*)?\\d{1,2}:\\d{2}' + D + '{0,120}?<\\s*[^\\s<>@]+@[^\\s<>]+\\s*>\\s*(?:пишет|писала?|wrote)?\\s*:', 'i')
+];
 const QUOTE_HEAD = [
   /\n[^\n]{0,160}(wrote|писал|писала|пишет)\s*:\s*\n/i,          // On Mon, … Tanya wrote:
   /\n[^\n]{0,160}<[^>\s]+@[^>\s]+>\s*:?\s*\n/,                  // пн, 6 дек. 2026 г. в 11:10, Dmitry <d@x>:
@@ -82,7 +90,7 @@ const QUOTE_HEAD = [
 const SIGN = /\n-- ?\n|\n_{3,}|\n(С уважением|С наилучшими|Best regards|Kind regards|Regards|Sent from|Отправлено с|Отправлено из)/i;
 function plainGist(text, max = 600) {
   let t = '\n' + String(text || '').replace(/\r/g, '');
-  for (const re of QUOTE_HEAD) { const m = t.search(re); if (m >= 0) t = t.slice(0, m); }
+  for (const re of [...QUOTE_INLINE, ...QUOTE_HEAD]) { const m = t.search(re); if (m >= 0) t = t.slice(0, m); }
   const sg = t.search(SIGN); if (sg > 0) t = t.slice(0, sg);
   t = t.split('\n').filter((l) => !/^\s*>/.test(l)).join(' ');
   t = t.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();

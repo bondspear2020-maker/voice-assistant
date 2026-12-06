@@ -43,7 +43,12 @@ const tools = require('./tools');
 
 // Локальный кэш команд: повторная «открой проводник» исполняется без запроса к Claude.
 let cmdCache = null;
-const commandCache = () => cmdCache || (cmdCache = new CommandCache(path.join(app.getPath('userData'), 'command-cache.json')));
+const commandCache = () => {
+  if (!cmdCache) { cmdCache = new CommandCache(path.join(app.getPath('userData'), 'command-cache.json')); cmdCache.prune(cacheDays()); }
+  return cmdCache;
+};
+// Через сколько дней удалять команды, которые ни разу не повторились (0 — никогда).
+const cacheDays = () => { const d = loadSettings().cacheDays; return Number.isFinite(d) ? d : 7; };
 const cacheEnabled = () => loadSettings().commandCache !== false;
 
 // Учёт расходов Claude API (файл usage.json в папке настроек).
@@ -1113,7 +1118,8 @@ function stopSpeaking() {
 // Кэш озвучки: повторяющиеся фразы («Открыл проводник») берутся с диска, без запроса к ElevenLabs.
 let ttsCacheObj = null;
 const ttsCache = () => ttsCacheObj || (ttsCacheObj = new TtsCache(path.join(app.getPath('userData'), 'tts-cache')));
-const ttsCacheEnabled = () => loadSettings().ttsCache !== false;
+// Озвучка кэшируется вместе с кэшем команд: запрос и ответ (и его звук) — одна запись.
+const ttsCacheEnabled = () => cacheEnabled();
 
 // cache: false — для фраз, которые не повторятся (пересказы писем и сообщений).
 // Ожидание конца проигрывания (окно сообщает 'tts:ended'): чтобы вторая фраза не перебила первую.
@@ -1338,6 +1344,25 @@ const toolContext = () => ({
   browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggester.suggestNow(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
+// Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
+function splitSentences(text) {
+  let said = String(text || ''), m;
+  const out = [];
+  while ((m = said.match(/^([\s\S]*?[.!?…]+)(\s+|$)/)) && m[0].length < said.length) {
+    if (m[1].trim()) out.push(m[1].trim());
+    said = said.slice(m[0].length);
+  }
+  if (said.trim()) out.push(said.trim());
+  return out;
+}
+async function speakSentences(text) {
+  const gen = ++llmSpeakGen;
+  for (const s of splitSentences(text)) {
+    if (gen !== llmSpeakGen) return;
+    await speakAndWait(s, { cache: true }, 60000).catch(() => {});
+  }
+}
+
 // Исполнение команды из кэша: те же инструменты с теми же параметрами, сохранённый ответ Claude.
 // Если какое-то действие не удалось — показываем ошибку (без Claude) и не говорим «готово».
 async function runFromCache(entry) {
@@ -1432,9 +1457,9 @@ async function runRequest(text, source, heard) {
           commandCache().markHit(hit.key);
           const reply = r.ok ? hit.answer : `Не получилось: ${r.error}`;
           send('agent:event', { type: 'text', text: reply, cached: true });
-          send('agent:event', { type: 'done', cost: 0, cached: true });
+          send('agent:event', { type: 'done', cost: 0, cached: true, source: hit.source || 'claude' });
           agent.appendExchange(text, reply);
-          speak(reply);
+          if (r.ok && hit.speech === 'sentences') speakSentences(reply); else speak(reply);
           if (!windowVisible() && Notification.isSupported()) new Notification({ title: 'Голосовой помощник', body: reply.slice(0, 240) }).show();
         }
       } catch (e) {
@@ -1458,7 +1483,7 @@ async function runRequest(text, source, heard) {
     // голос — по предложениям, друг за другом, пока модель дописывает остальное
     const gen = ++llmSpeakGen;
     let chain = Promise.resolve();
-    const say = (sentence) => { chain = chain.then(() => (gen === llmSpeakGen ? speakAndWait(sentence, { cache: false }, 60000) : null)).catch(() => {}); };
+    const say = (sentence) => { chain = chain.then(() => (gen === llmSpeakGen ? speakAndWait(sentence, { cache: true }, 60000) : null)).catch(() => {}); };
     let shown = false;
     try {
       ans = await askLocalLlm(text, { onShow: (d) => { shown = true; send('agent:event', { type: 'text', text: d }); }, onSentence: say });
@@ -1473,7 +1498,8 @@ async function runRequest(text, source, heard) {
     if (!ans && shown) ans = '…'; // начала показываться, но оборвалась — не отдаём Claude повторно
     if (ans) {
       pipe('llm', 'done', { note: llmConfig().model });
-      send('agent:event', { type: 'done', cost: 0, llm: llmConfig().model });
+      const saved = ans !== '…' && cacheEnabled() && commandCache().rememberAnswer(text, { answer: ans, gender, source: 'qwen:' + llmConfig().model, speech: 'sentences', untrusted });
+      send('agent:event', { type: 'done', cost: 0, llm: llmConfig().model, savedToCache: saved });
       agent.appendExchange(text, ans);
       if (!windowVisible() && Notification.isSupported()) new Notification({ title: 'Голосовой помощник', body: ans.slice(0, 240) }).show();
       agentBusy = false;
@@ -1709,6 +1735,7 @@ function registerIpc() {
       ...tg.status()
     },
     commandCache: cacheEnabled(),
+    cacheDays: cacheDays(),
     localIntents: localIntentsEnabled(),
     localConfirm: loadSettings().localConfirm !== false,
     ttsCache: ttsCacheEnabled(),
@@ -1726,7 +1753,7 @@ function registerIpc() {
     version: getVersion(),
     encrypted: safeStorage.isEncryptionAvailable()
   }));
-  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, localIntents: localIn, localConfirm: localConf, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
+  ipcMain.handle('settings:save', (_e, { apiKey, whispasteToken, model, language, sttEngine, gender, ttsEnabled, elevenKey, ttsVoiceId, ttsModel, ttsVolume, mailEmail, mailPassword, mailName, mailWatch, autostart, mailNotify, mailPrimaryOnly, commandCache: cmdCacheOn, cacheDays: cacheDaysIn, localIntents: localIn, localConfirm: localConf, tgWatch, tgNotify, ttsCache: ttsCacheOn, ytWatch, twWatch, ytSkipShorts, daily: dailyIn, browser, browserPath, mailBlacklist, proactive: proIn, suggest: sugIn, avatar: avIn, weather: weatherIn, watch: watchIn }) => {
     if (apiKey) setSecret('apiKey', apiKey.trim());
     if (elevenKey) setSecret('elevenKey', elevenKey.trim());
     if (mailPassword) setSecret('mailPassword', mailPassword.replace(/\s+/g, ''));
@@ -1751,6 +1778,7 @@ function registerIpc() {
     if (['text', 'retell', 'headers'].includes(mailNotify)) s.mailNotify = mailNotify;
     if (typeof mailPrimaryOnly === 'boolean') s.mailPrimaryOnly = mailPrimaryOnly;
     if (typeof cmdCacheOn === 'boolean') s.commandCache = cmdCacheOn;
+    if (Number.isFinite(cacheDaysIn) && cacheDaysIn >= 0) s.cacheDays = cacheDaysIn;
     if (typeof localConf === 'boolean') s.localConfirm = localConf;
     if (typeof localIn === 'boolean') { s.localIntents = localIn; if (!localIn && intentH) intentH.reset(); }
     if (typeof ttsCacheOn === 'boolean') s.ttsCache = ttsCacheOn;
@@ -1806,7 +1834,9 @@ function registerIpc() {
   });
   ipcMain.handle('cache:list', () => commandCache().list());
   ipcMain.handle('cache:remove', (_e, key) => { commandCache().remove(String(key)); return true; });
-  ipcMain.handle('cache:clear', () => { commandCache().clear(); return true; });
+  ipcMain.handle('cache:clear', () => { commandCache().clear(); ttsCache().clear(); return true; });
+  ipcMain.handle('cache:prune', () => commandCache().prune(cacheDays() || 7));
+  ipcMain.handle('cache:info', () => ({ days: cacheDays(), tts: ttsCache().stats() }));
   ipcMain.handle('ttscache:list', () => ({ items: ttsCache().list(), stats: ttsCache().stats() }));
   ipcMain.handle('ttscache:remove', (_e, key) => ttsCache().remove(String(key)));
   ipcMain.handle('ttscache:clear', () => { ttsCache().clear(); return true; });
@@ -2241,6 +2271,7 @@ function start() {
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => {});
   app.whenReady().then(init).then(() => setTimeout(llmWarmup, 20000));
+  setInterval(() => { try { if (cmdCache) cmdCache.prune(cacheDays()); } catch (_) {} }, 6 * 3600 * 1000); // неповторённые — раз в 6 часов
 }
 
 module.exports = { start };

@@ -1,4 +1,8 @@
-// Локальный кэш команд: «открой проводник» -> какие инструменты вызвать и что ответить.
+// Локальный кэш команд: запрос → ответ. Два вида записей:
+//  - действие: «открой проводник» → какие инструменты вызвать + ответ («Проводник открыт»);
+//  - ответ: «как называется эта модель» → текст ответа локальной модели (Qwen) или Claude без инструментов.
+// Повтор той же фразы исполняется без моделей, а озвучка ответа берётся из кэша озвучки — без ElevenLabs.
+// Неповторённые записи (ошибки распознавания, разовые вопросы) удаляются через N дней (prune).
 // Первый раз команду разбирает Claude, результат сохраняется; дальше та же фраза исполняется локально,
 // без запроса к Claude (платим только за озвучку, если она включена).
 //
@@ -13,7 +17,10 @@ const fs = require('fs');
 const REPLAYABLE = new Set(['open_explorer', 'open_app', 'open_url', 'close_app', 'close_folder', 'set_voice_volume', 'set_system_volume']);
 // Вспомогательные «посмотреть» — Claude вызывает их, чтобы выбрать действие; при повторе не нужны.
 const HELPERS = new Set(['list_windows']);
-const MAX_ENTRIES = 300;
+const MAX_ENTRIES = 1000;
+const MAX_ANSWER = 800;
+// Ответ зависит от времени или свежих данных — такой текстовый ответ не запоминаем («который час», «погода завтра»).
+const VOLATILE = /(врем|час(?:а|ов)?(?![а-яё])|сегодня|завтра|вчера|сейчас|дат[аеуы]|числ|недел|месяц|год[ау]?(?![а-яё])|погод|температур|прогноз|курс|новост|цен[аыу]|стоит|последн|свеж|недавн)/u;
 
 const FILLERS = /(?<![\p{L}\p{N}])(пожалуйста|плиз|please|будь добра?|ну-ка|ну ка|давай)(?![\p{L}\p{N}])/gu;
 // Слова-отсылки: смысл команды зависит от предыдущего разговора — такие не кэшируем.
@@ -30,12 +37,25 @@ function normalize(text) {
 }
 
 class CommandCache {
-  constructor(file) {
+  constructor(file, { now = () => Date.now() } = {}) {
     this.file = file;
+    this.now = now;
     try {
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
       this.entries = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
     } catch (_) { this.entries = {}; }
+  }
+
+  // Удалить записи, которые ни разу не повторились за days дней. → сколько удалено.
+  prune(days) {
+    if (!days || days <= 0) return 0;
+    const edge = this.now() - days * 86400000;
+    let n = 0;
+    for (const [k, e] of Object.entries(this.entries)) {
+      if (!(e.hits > 0) && Date.parse(e.created || 0) < edge) { delete this.entries[k]; n++; }
+    }
+    if (n) this._save();
+    return n;
   }
 
   _save() {
@@ -63,8 +83,28 @@ class CommandCache {
     const e = this.entries[key];
     if (!e) return;
     e.hits = (e.hits || 0) + 1;
-    e.lastUsed = new Date().toISOString();
+    e.lastUsed = new Date(this.now()).toISOString();
     this._save();
+  }
+
+  static answerCacheable(text, answer) {
+    const n = normalize(text);
+    return CommandCache.cacheableText(text) && !VOLATILE.test(n) && !!answer && answer.trim().length > 0 && answer.trim().length <= MAX_ANSWER;
+  }
+
+  // Ответ без действий (локальная модель или Claude без инструментов). source: 'qwen:…' | 'claude'.
+  // speech: 'sentences' — ответ озвучивался по предложениям (так же его и повторяем — озвучка возьмётся из кэша).
+  rememberAnswer(text, { answer, gender, source, speech = 'whole', untrusted }) {
+    if (untrusted || !CommandCache.answerCacheable(text, answer)) return false;
+    const key = normalize(text);
+    const old = this.entries[key];
+    const t = new Date(this.now()).toISOString();
+    this.entries[key] = {
+      text: String(text).trim(), actions: [], answer: answer.trim(), gender, source, speech,
+      hits: old ? old.hits || 0 : 0, created: old ? old.created : t, lastUsed: t
+    };
+    this._save();
+    return true;
   }
 
   // calls: [{ name, input, isError, confirmed }] — все вызовы инструментов за запрос.
@@ -72,7 +112,8 @@ class CommandCache {
   remember(text, { calls, answer, gender, untrusted }) {
     if (untrusted || !CommandCache.cacheableText(text) || !answer || !answer.trim()) return false;
     const actions = calls.filter((c) => !HELPERS.has(c.name));
-    if (!actions.length) return false; // ответ без действий («который час») не кэшируем
+    if (!calls.length) return this.rememberAnswer(text, { answer, gender, source: 'claude', untrusted }); // просто ответ
+    if (!actions.length) return false;
     if (calls.some((c) => c.isError || c.confirmed)) return false; // ошибки и подтверждения — не кэшируем
     if (!actions.every((c) => REPLAYABLE.has(c.name))) return false;
     if (actions.some((c) => c.name === 'close_app' && c.input && c.input.force)) return false;
@@ -83,9 +124,10 @@ class CommandCache {
       actions: actions.map((c) => ({ name: c.name, input: c.input || {} })),
       answer: answer.trim(),
       gender,
+      source: 'claude',
       hits: 0,
-      created: new Date().toISOString(),
-      lastUsed: new Date().toISOString()
+      created: new Date(this.now()).toISOString(),
+      lastUsed: new Date(this.now()).toISOString()
     };
     this._save();
     return true;
@@ -93,7 +135,8 @@ class CommandCache {
 
   list() {
     return Object.entries(this.entries)
-      .map(([key, e]) => ({ key, text: e.text, actions: e.actions.map((a) => a.name).join(', '), answer: e.answer, hits: e.hits || 0, lastUsed: e.lastUsed }))
+      .map(([key, e]) => ({ key, text: e.text, actions: (e.actions || []).map((a) => a.name).join(', '), answer: e.answer, hits: e.hits || 0,
+        source: e.source || 'claude', created: e.created, lastUsed: e.lastUsed }))
       .sort((a, b) => (b.lastUsed || '').localeCompare(a.lastUsed || ''));
   }
 

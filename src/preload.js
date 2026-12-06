@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
   listCache: () => ipcRenderer.invoke('cache:list'),
   removeCache: (key) => ipcRenderer.invoke('cache:remove', key),
   clearCache: () => ipcRenderer.invoke('cache:clear'),
+  pruneCache: () => ipcRenderer.invoke('cache:prune'),
+  cacheInfo: () => ipcRenderer.invoke('cache:info'),
   listTtsCache: () => ipcRenderer.invoke('ttscache:list'),
   removeTtsCache: (key) => ipcRenderer.invoke('ttscache:remove', key),
   clearTtsCache: () => ipcRenderer.invoke('ttscache:clear'),

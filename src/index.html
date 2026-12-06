@@ -73,7 +73,19 @@
   .mailcard b { display:block; font-size:12px; color:var(--muted); font-weight:500; }
   .usage { font-size:12px; color:var(--muted); }
   .badge { display:inline-block; font-size:10px; color:var(--accent); border:1px solid var(--line); border-radius:6px; padding:0 5px; margin-left:6px; vertical-align:1px; }
-  #cacheList { display:flex; flex-direction:column; gap:4px; font-size:12px; max-height:180px; overflow:auto; }
+  #pane-cache:not([hidden]) { display:flex; flex-direction:column; }
+  #cacheGroup { display:flex; flex-direction:column; flex:1; min-height:calc(100vh - 100px); }
+  #cacheList { flex:1; min-height:240px; overflow:auto; display:flex; flex-direction:column; gap:2px; margin-top:8px; border:1px solid var(--line); border-radius:8px; padding:4px; }
+  .crow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:7px 8px; border-radius:6px; font-size:13px; }
+  .crow:hover { background:rgba(255,255,255,.04); }
+  .crow .q { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .crow .a { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; grid-column:1; }
+  .crow .a::before { content:'→ '; }
+  .crow .m { font-size:11px; color:var(--muted); grid-column:1; }
+  .crow .m b { font-weight:600; color:var(--text); }
+  .crow .src { display:inline-block; font-size:10px; border:1px solid var(--line); border-radius:5px; padding:0 5px; margin-right:6px; }
+  .crow .src.qwen { color:#7fc8a9; } .crow .src.claude { color:var(--accent); } .crow .src.act { color:#e6c35c; }
+  .crow button { grid-column:2; grid-row:1 / span 3; align-self:center; }
   .err-msg { align-self:stretch; color:#e07a7a; font-size:13px; }
   .hint { color:var(--muted); text-align:center; margin:auto; padding:0 20px; }
   /* Аватар: полоса над чатом или над полем ввода */
@@ -863,20 +875,20 @@
         </div>
       </section>
       <section class="pane" id="pane-cache" role="tabpanel" aria-labelledby="tab-cache" hidden>
-        <div class="group">
-          <div class="ghead"><b>Кэш команд</b><span>Повтор простых команд без Claude</span></div>
-          <label class="check"><input type="checkbox" id="commandCache"> Запоминать простые команды и повторять их без Claude</label>
-          <small>Только точное совпадение фразы и только простые действия: открыть/закрыть программу, папку, сайт, громкость. Почта, файлы и фразы вроде «закрой его» всегда идут в Claude.</small>
+        <div class="group" id="cacheGroup">
+          <div class="ghead"><b>Кэш команд</b><span>Запрос → ответ: повтор без Claude, без локальной модели и без ElevenLabs</span></div>
+          <label class="check"><input type="checkbox" id="commandCache"> Запоминать команды и ответы и повторять их без моделей</label>
+          <small>Запоминается пара «запрос → ответ» вместе с озвучкой ответа: ответы локальной модели (Qwen), ответы Claude и простые действия («Открой проводник» → «Проводник открыт»). Совпадение — только точное, по той же фразе. Не запоминаются вопросы про время, дату, погоду, курс, новости и фразы вроде «закрой его».</small>
+          <div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap;gap:8px">
+            <input id="cacheSearch" placeholder="Поиск по запросам и ответам" style="flex:1;min-width:200px">
+            <label style="margin:0;white-space:nowrap">Удалять неповторённые через</label>
+            <select id="cacheDays" style="width:auto">
+              <option value="3">3 дня</option><option value="7">7 дней</option><option value="14">14 дней</option><option value="30">30 дней</option><option value="0">никогда</option>
+            </select>
+          </div>
+          <small id="cacheStats" class="muted"></small>
           <div id="cacheList"></div>
-          <div class="row" style="margin-top:2px"><button type="button" id="btnCacheClear">Очистить кэш команд</button></div>
-        </div>
-        <div class="group">
-          <div class="ghead"><b>Кэш озвучки</b><span>Повтор фраз без ElevenLabs</span></div>
-          <label class="check"><input type="checkbox" id="ttsCacheOn"> Запоминать озвученные фразы и проигрывать их без ElevenLabs</label>
-          <small>Короткие повторяющиеся ответы («Открыл проводник», напоминания) синтезируются один раз. Пересказы писем и сообщений не кэшируются. Если сменить голос или модель, фразы озвучатся заново.</small>
-          <small id="ttsCacheStats"></small>
-          <div id="ttsCacheList"></div>
-          <div class="row" style="margin-top:2px"><button type="button" id="btnTtsCacheClear">Очистить кэш озвучки</button></div>
+          <div class="row" style="margin-top:6px"><button type="button" id="btnCachePrune">Удалить неповторённые сейчас</button><button type="button" id="btnCacheClear">Очистить всё</button></div>
         </div>
       </section>
       <section class="pane" id="pane-versions" role="tabpanel" aria-labelledby="tab-versions" hidden>
@@ -1005,8 +1017,7 @@ async function openSettings(tab) {
   $('localIntents').checked = s.localIntents !== false;
   $('localConfirm').checked = s.localConfirm !== false;
   renderCache();
-  $('ttsCacheOn').checked = s.ttsCache;
-  renderTtsCache();
+  $('cacheDays').value = String(s.cacheDays ?? 7);
   $('mailPrimaryOnly').checked = s.mailPrimaryOnly;
   renderBlacklist(s.mailBlacklist || []);
   fillSuggest(s.suggest || {});
@@ -1401,47 +1412,55 @@ function renderContacts(list) { $('contactList').innerHTML = ''; list.forEach((c
 const readContacts = () => [...$('contactList').children].map((r) => { const i = r.querySelectorAll('input'); return { name: i[0].value, email: i[1].value }; });
 $('btnContactAdd').onclick = () => contactRow().focus();
 
-// ---------- Кэш команд ----------
+// ---------- Кэш команд: запрос → ответ ----------
+let cacheItems = [];
+const ago = (iso) => {
+  const d = (Date.now() - Date.parse(iso || 0)) / 86400000;
+  return !iso ? '' : d < 1 / 24 ? 'только что' : d < 1 ? Math.round(d * 24) + ' ч назад' : Math.round(d) + ' дн назад';
+};
 async function renderCache() {
-  const list = await window.api.listCache();
+  cacheItems = await window.api.listCache();
+  const info = await window.api.cacheInfo();
+  $('cacheDays').value = String(info.days);
+  const reps = cacheItems.reduce((n, c) => n + (c.hits || 0), 0);
+  const mb = (b) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1).replace('.', ',') + ' МБ';
+  $('cacheStats').textContent = `Записей: ${cacheItems.length} · повторено без моделей: ${reps} раз · озвучка на диске: ${info.tts.count} фраз, ${mb(info.tts.bytes)}` +
+    (info.days ? ` · неповторённые удаляются через ${info.days} дн.` : '');
+  drawCache();
+}
+function drawCache() {
+  const q = $('cacheSearch').value.trim().toLowerCase();
   const box = $('cacheList');
   box.innerHTML = '';
-  if (!list.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Пока пусто: команды попадут сюда после первого выполнения через Claude.'; box.appendChild(e); return; }
+  const list = cacheItems.filter((c) => !q || (c.text + ' ' + c.answer).toLowerCase().includes(q));
+  if (!list.length) {
+    const e = document.createElement('div'); e.className = 'muted'; e.style.padding = '10px';
+    e.textContent = cacheItems.length ? 'Ничего не найдено.' : 'Пока пусто: запрос и ответ попадут сюда после первого ответа локальной модели или Claude.';
+    box.appendChild(e); return;
+  }
   for (const c of list) {
-    const row = document.createElement('div'); row.className = 'sched';
-    const t = document.createElement('span');
-    t.textContent = `«${c.text}» → ${c.actions}` + (c.hits ? ` · повторов: ${c.hits}` : '');
-    t.title = 'Ответ: ' + c.answer;
-    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Забыть команду';
+    const row = document.createElement('div'); row.className = 'crow';
+    const qd = document.createElement('div'); qd.className = 'q'; qd.textContent = '«' + c.text + '»'; qd.title = c.text;
+    const ad = document.createElement('div'); ad.className = 'a'; ad.textContent = c.answer; ad.title = c.answer;
+    const md = document.createElement('div'); md.className = 'm';
+    const src = document.createElement('span');
+    const isQ = String(c.source).startsWith('qwen'), isAct = !!c.actions;
+    src.className = 'src ' + (isAct ? 'act' : isQ ? 'qwen' : 'claude');
+    src.textContent = isAct ? 'действие' : isQ ? 'Qwen' : 'Claude';
+    src.title = isQ ? 'Ответ локальной модели ' + String(c.source).slice(5) : isAct ? 'Действия повторяются без Claude: ' + c.actions : 'Ответ Claude';
+    md.appendChild(src);
+    md.appendChild(document.createTextNode(c.hits ? `повторов: ` : 'ещё не повторялось · '));
+    if (c.hits) { const b = document.createElement('b'); b.textContent = c.hits; md.appendChild(b); md.appendChild(document.createTextNode(' · ')); }
+    md.appendChild(document.createTextNode('последний раз ' + ago(c.lastUsed)));
+    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Забыть запрос и ответ';
     del.onclick = async () => { await window.api.removeCache(c.key); renderCache(); };
-    row.append(t, del);
+    row.append(qd, del, ad, md);
     box.appendChild(row);
   }
 }
-// ---------- Кэш озвучки ----------
-async function renderTtsCache() {
-  const { items, stats } = await window.api.listTtsCache();
-  const mb = (b) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + ' МБ';
-  $('ttsCacheStats').textContent = items.length
-    ? `Фраз: ${stats.count}, на диске ${mb(stats.bytes)}. Повторов без ElevenLabs: ${stats.savedPlays} (сэкономлено ≈ ${stats.savedChars} символов).`
-    : '';
-  const box = $('ttsCacheList');
-  box.innerHTML = '';
-  box.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px;max-height:180px;overflow:auto';
-  if (!items.length) { const e = document.createElement('div'); e.className = 'muted'; e.textContent = 'Пока пусто: фразы попадут сюда после первой озвучки.'; box.appendChild(e); return; }
-  for (const c of items) {
-    const row = document.createElement('div'); row.className = 'sched';
-    const t = document.createElement('span');
-    t.textContent = `«${c.text}»` + (c.hits ? ` · повторов: ${c.hits}` : '');
-    t.title = c.text;
-    const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.title = 'Удалить фразу (в следующий раз озвучится заново)';
-    del.onclick = async () => { await window.api.removeTtsCache(c.key); renderTtsCache(); };
-    row.append(t, del);
-    box.appendChild(row);
-  }
-}
-$('btnTtsCacheClear').onclick = async () => { await window.api.clearTtsCache(); renderTtsCache(); };
-$('btnCacheClear').onclick = async () => { await window.api.clearCache(); renderCache(); };
+$('cacheSearch').oninput = drawCache;
+$('btnCachePrune').onclick = async () => { const n = await window.api.pruneCache(); renderCache(); $('cacheStats').textContent = `Удалено неповторённых: ${n}. ` + $('cacheStats').textContent; };
+$('btnCacheClear').onclick = async () => { if (!confirm('Очистить весь кэш команд и озвучки?')) return; await window.api.clearCache(); renderCache(); };
 
 // ---------- Запланированные письма ----------
 async function renderScheduled() {
@@ -2100,7 +2119,7 @@ $('btnSave').onclick = async () => {
     commandCache: $('commandCache').checked,
     localIntents: $('localIntents').checked,
     localConfirm: $('localConfirm').checked,
-    ttsCache: $('ttsCacheOn').checked, ytWatch: $('ytWatch').checked, twWatch: $('twWatch').checked, ytSkipShorts: $('ytSkipShorts').checked, daily, browser: $('browser').value, browserPath: $('browserPath').value.trim()
+    cacheDays: Number($('cacheDays').value), ytWatch: $('ytWatch').checked, twWatch: $('twWatch').checked, ytSkipShorts: $('ytSkipShorts').checked, daily, browser: $('browser').value, browserPath: $('browserPath').value.trim()
   });
   await window.api.saveContacts(readContacts());
   savedVolume = Number($('ttsVolume').value);

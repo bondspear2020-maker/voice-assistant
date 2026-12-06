@@ -6,7 +6,7 @@ Module._load = function (req, ...a) { if (req === 'electron') return { app: { ge
 const assert = require('assert');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const APP = process.argv[2];
-const { TelegramService, messageText } = require(APP + '/src/telegram.js');
+const { TelegramService, messageText, spokenText, spokenBatch } = require(APP + '/src/telegram.js');
 const tools = require(APP + '/src/tools.js');
 
 (async () => {
@@ -86,6 +86,16 @@ const tools = require(APP + '/src/tools.js');
   assert.match(await tools.get('tg_unwatch_chat').run({ chat: 'Таня' }, ctx), /Больше не слежу/);
   assert.match(await tools.get('tg_open_chat').run({ chat: 'Таня' }, ctx), /Открыл чат/);
   assert.deepStrictEqual(opened, ['tg://user?id=555']);
+
+  // озвучка: из какого чата, само сообщение, картинка — «новая картинка»
+  assert.strictEqual(spokenText({ text: '[фото]' }), 'новая картинка');
+  assert.strictEqual(spokenText({ text: '[фото] смотри, кот' }), 'новая картинка, подпись: смотри, кот');
+  assert.strictEqual(spokenText({ text: '[файл: a.png]', image: { dataUrl: 'x' } }), 'новая картинка');
+  assert.strictEqual(spokenText({ text: '[стикер]', image: { dataUrl: 'x' } }), 'стикер');
+  assert.strictEqual(spokenText({ text: '[видео] гол' }), 'видео: гол');
+  assert.strictEqual(spokenBatch({ name: 'Таня', isPrivate: true, messages: [{ who: 'Таня', text: 'Привет' }, { who: 'Таня', text: '[фото]' }] }),
+    'Телеграм, Таня: Привет. новая картинка.');
+  assert.strictEqual(spokenBatch({ title: 'Семья', isPrivate: false, messages: [{ who: 'Пётр', text: 'Едем?' }] }), 'Телеграм, чат «Семья». Пётр: Едем?');
 
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('telegram: ок');

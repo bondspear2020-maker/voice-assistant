@@ -66,6 +66,31 @@ function messageText(m) {
   return s.length > MAX_TEXT ? s.slice(0, MAX_TEXT) + '…(обрезано)' : s || '[служебное сообщение]';
 }
 
+// Как прочитать сообщение голосом: пометки вложений — словами, картинка — «новая картинка».
+function spokenText(m) {
+  const t = String((m && m.text) || '').trim();
+  const pic = /^\[(фото|GIF)\]/.test(t) || (m && m.image && !/^\[стикер\]/.test(t));
+  if (pic) {
+    const cap = t.replace(/^\[[^\]]*\]\s*/, '').trim();
+    return cap ? 'новая картинка, подпись: ' + cap : 'новая картинка';
+  }
+  return t.replace(/^\[([^\]]+)\]\s+(?=\S)/, '$1: ').replace(/\[([^\]]+)\]/g, '$1');
+}
+
+// Фраза для голоса о новых сообщениях: из какого чата и сами сообщения.
+// b: { name, title, isPrivate, messages: [{ who, text, image? }] }
+function spokenBatch(b) {
+  const chat = b.name || b.title || 'неизвестный чат';
+  const parts = b.messages.map((m) => {
+    const t = spokenText(m);
+    return b.isPrivate ? t : `${m.who || 'кто-то'}: ${t}`;
+  });
+  const sep = (s) => (/[.!?…]$/.test(s) ? s : s + '.');
+  // В личном чате имя — без падежей («чат с Таня» звучит криво): «Телеграм, Таня: …».
+  const head = b.isPrivate ? `Телеграм, ${chat}:` : `Телеграм, чат «${chat}».`;
+  return head + ' ' + parts.map(sep).join(' ');
+}
+
 class TelegramService {
   // getConfig() -> { apiId, apiHash, session }; saveSession(str|'') ; log(msg)
   // mediaDir — папка (или функция, возвращающая папку) для присланных картинок, чтобы открыть их в полном размере.
@@ -482,4 +507,4 @@ class TelegramService {
 
 const typeName = (t) => ({ user: 'личный чат', bot: 'бот', group: 'группа', channel: 'канал' }[t] || t);
 
-module.exports = { TelegramService, TgError, messageText, entityTitle, typeName, explain };
+module.exports = { TelegramService, TgError, messageText, spokenText, spokenBatch, entityTitle, typeName, explain };

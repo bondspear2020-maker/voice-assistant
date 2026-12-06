@@ -30,7 +30,7 @@ const browsers = require('./browsers');
 const sysvolume = require('./sysvolume');
 const mailSummary = require('./mail-summary');
 const blacklist = require('./mail-blacklist');
-const { TelegramService } = require('./telegram');
+const { TelegramService, spokenText, spokenBatch } = require('./telegram');
 const { UsageLog } = require('./usage');
 const watchLib = require('./watch');
 const localLlm = require('./localllm');
@@ -863,13 +863,13 @@ function onTgBatch(b) {
   processMailQueue();
 }
 
-// Сообщения Telegram: короткие читаем как есть (бесплатно), длинные — пересказ Haiku, либо только «кто пишет».
-const TG_VERBATIM_MAX = 220;
+// Сообщения Telegram: всегда называем чат; короткие читаем как есть (бесплатно), картинка — «новая картинка»,
+// длинные — пересказ Haiku, либо только «кто пишет».
+const TG_VERBATIM_MAX = 600;
 async function processTg(b) {
   const who = b.name || b.title;
   const mode = ['auto', 'summary', 'headers'].includes(loadSettings().tgNotify) ? loadSettings().tgNotify : 'auto';
-  // «[фото] подпись» → «фото: подпись» — пометки вложений читаются голосом как слова
-  const say = (t) => String(t || '').replace(/^\[([^\]]+)\]\s+(?=\S)/, '$1: ').replace(/\[([^\]]+)\]/g, '$1');
+  const say = (t) => spokenText({ text: t });
   const texts = b.messages.map((m) => (b.isPrivate ? '' : m.who + ': ') + say(m.text));
   const joined = texts.join(' ');
   let summary = '';
@@ -877,11 +877,13 @@ async function processTg(b) {
   let cost = 0;
   const n = b.messages.length;
   const many = n === 1 ? 'сообщение' : n < 5 ? `${n} сообщения` : `${n} сообщений`;
+  const chatName = b.isPrivate ? who : `чат «${who}»`;
   if (mode === 'headers') {
-    spoken = `${who} — ${n === 1 ? 'новое сообщение' : many} в Телеграме.`;
-    summary = '';
-  } else if (mode === 'auto' && joined.length <= TG_VERBATIM_MAX && n <= 3) {
-    spoken = b.isPrivate ? `${who} в Телеграме: ${joined}` : `Телеграм, ${who}. ${joined}`;
+    const pics = b.messages.every((m) => /^новая картинка/.test(spokenText(m)));
+    spoken = `Телеграм, ${chatName}: ${pics ? (n === 1 ? 'новая картинка' : 'новые картинки') : n === 1 ? 'новое сообщение' : 'новых сообщений: ' + n}.`;
+  } else if (mode === 'auto' && joined.length <= TG_VERBATIM_MAX && n <= 5) {
+    // Читаем как есть: из какого чата, кто написал, текст; картинка — «новая картинка».
+    spoken = spokenBatch({ ...b, name: who });
   } else if (getSecret('apiKey')) {
     try {
       runCost = 0;
@@ -889,12 +891,12 @@ async function processTg(b) {
       trackUsage(MAIL_MODEL, r.usage);
       summary = r.text;
       cost = runCost;
-      spoken = `Телеграм, ${who}. ${summary}`;
+      spoken = `Телеграм, ${chatName}. ${summary}`;
     } catch (e) {
       console.log('tg summary failed: ' + e.message);
     }
   }
-  if (!spoken) spoken = `${who} — ${many} в Телеграме.`;
+  if (!spoken) spoken = `Телеграм, ${chatName}: ${many}.`;
   const brief = summary || (joined.length > 300 ? joined.slice(0, 300) + '…' : joined);
   const last = b.messages[b.messages.length - 1];
   const prev = recentTg.findIndex((t) => t.chatId === b.chatId);

@@ -2510,7 +2510,7 @@ async function renderLlm() {
   try { llmSt = await window.api.llmStatus(); } catch (e) { $('llmOllama').textContent = 'Ошибка: ' + e.message; return; }
   const st = llmSt;
   const hw = st.hw || {};
-  $('llmHw').textContent = `Ваш компьютер: оперативной памяти ${hw.ramGb || '?'} ГБ` + (hw.gpu ? `, видеокарта ${hw.gpu}` + (hw.vramGb ? ` (${hw.vramGb} ГБ)` : '') : ', видеокарта не определена') +
+  $('llmHw').textContent = `Ваш компьютер: ${hw.cpu ? hw.cpu + (hw.cores ? ` (${hw.cores} потока)` : '') + (hw.avx2 === false ? ', без AVX2' : '') + ', ' : ''}оперативной памяти ${hw.ramGb || '?'} ГБ` + (hw.gpu ? `, видеокарта ${hw.gpu}` + (hw.vramGb ? ` (${hw.vramGb} ГБ)` : '') : ', видеокарта не определена') +
     `. Рекомендую ${st.recommended}` + ((hw.vramGb || 0) < 6 ? ' — видеокарта слабая для моделей, модель будет работать на процессоре (ответ — несколько секунд).' : '.');
   $('llmOllama').textContent = st.version ? `✓ Ollama ${st.version} работает` : 'Ollama не установлена или не запущена';
   $('btnLlmInstall').hidden = !!st.version;

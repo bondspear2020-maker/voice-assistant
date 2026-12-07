@@ -16,6 +16,7 @@ const DOWNLOAD_PAGE = 'https://ollama.com/download/windows';
 // Для голоса нужна qwen3:4b-instruct — тот же размер, отвечает сразу.
 const THINKING_ONLY = new Set(['qwen3:4b', 'qwen3:4b-thinking', 'qwen3:4b-thinking-2507-q4_K_M']);
 const MODELS = [
+  { id: 'qwen3:1.7b', label: 'Qwen3 1.7B — 1,4 ГБ (старый компьютер — в 2–3 раза быстрее 4B, попроще)', gb: 1.4, needGb: 3 },
   { id: 'qwen3:4b-instruct', label: 'Qwen3 4B Instruct — 2,5 ГБ (отвечает сразу, без рассуждений)', gb: 2.5, needGb: 4 },
   { id: 'qwen3:8b', label: 'Qwen3 8B — 5,2 ГБ (видеокарта от 6 ГБ)', gb: 5.2, needGb: 7 },
   { id: 'qwen3:14b', label: 'Qwen3 14B — 9,3 ГБ (видеокарта от 12 ГБ)', gb: 9.3, needGb: 11 }
@@ -40,13 +41,19 @@ function hardware(exec = cp.execFileSync) {
       vramGb = Math.round(Number(bytes) / 1073741824) || 0; // Windows показывает не больше 4 ГБ — это нижняя оценка
     } catch (_) {}
   }
-  return { ramGb, gpu, vramGb };
+  // Процессор: ядра и AVX2 (без AVX2 — компьютеры до ~2013 года — модели считаются в разы медленнее).
+  const cores = os.cpus().length;
+  const cpu = (os.cpus()[0] || {}).model || '';
+  let avx2 = null;
+  if (process.platform === 'linux') { try { avx2 = /\bavx2\b/.test(fs.readFileSync('/proc/cpuinfo', 'utf8')); } catch (_) {} }
+  return { ramGb, gpu, vramGb, cores, cpu: cpu.replace(/\s+/g, ' ').trim(), avx2 };
 }
 
 // Без видеокарты от 6 ГБ модель работает на процессоре — там 8B отвечает слишком долго для голоса, берём 4B.
-function recommend({ vramGb = 0 } = {}) {
+function recommend({ vramGb = 0, avx2 = null, cores = 8 } = {}) {
   if (vramGb >= 12) return 'qwen3:14b';
   if (vramGb >= 6) return 'qwen3:8b';
+  if (avx2 === false || cores <= 2) return 'qwen3:1.7b'; // старый процессор: 4B пишет 2–3 слова в секунду
   return 'qwen3:4b-instruct';
 }
 const isThinkingOnly = (model) => THINKING_ONLY.has(String(model || ''));
@@ -234,7 +241,9 @@ function systemPrompt({ gender = 'female' } = {}) {
     'Иначе (вопросы на знания, объяснить, посчитать, перевести, придумать текст, поздравление, совет, поболтать) — ответь сам.'
   ].join('\n');
 }
-const withNow = (text, now = new Date()) =>
+// Время добавляем, только если вопрос о нём: каждое лишнее слово на медленном процессоре — лишняя секунда.
+const TIME_Q = /(врем|час|сегодня|завтра|вчера|сейчас|дат|числ|день|дня|недел|месяц|год|лет|сколько осталось|когда)/i;
+const withNow = (text, now = new Date()) => !TIME_Q.test(text) ? `${text} /no_think` :
   `${text}\n\n(Сейчас ${now.toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.) /no_think`;
 // «CLAUDE» целиком (в любом регистре), или заглавными в начале/конце ответа. «Клод Моне…» — обычный ответ.
 const isPass = (answer) => {

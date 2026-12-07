@@ -13,7 +13,9 @@ for (const a of ['Столица Франции — Париж.', 'Claude Мон
 assert.match(L.systemPrompt({ gender: 'female' }), /женском/);
 assert.strictEqual(L.systemPrompt({ gender: 'female' }), L.systemPrompt({ gender: 'female' })); // без времени — Ollama держит её прочитанной
 assert.doesNotMatch(L.systemPrompt({}), /Сейчас/);
-assert.match(L.withNow('привет', new Date('2026-12-07T10:00:00')), /^привет\n\n\(Сейчас .*2026.*\) \/no_think$/);
+assert.strictEqual(L.withNow('привет'), 'привет /no_think');
+assert.match(L.withNow('какой сегодня день?', new Date('2026-12-07T10:00:00')), /^какой сегодня день\?\n\n\(Сейчас .*2026.*\) \/no_think$/);
+assert.strictEqual(L.recommend({ vramGb: 0, avx2: false, cores: 4 }), 'qwen3:1.7b');
 {
   const c = L.parseComposed('<think></think>Тема: Приглашение на чай\n\nТаня, давай сегодня попьём чаю!', 'пригласи на чай');
   assert.deepStrictEqual(c, { subject: 'Приглашение на чай', body: 'Таня, давай сегодня попьём чаю!' });

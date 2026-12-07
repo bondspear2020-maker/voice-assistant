@@ -11,6 +11,9 @@ assert.ok(L.isThinkingOnly('qwen3:4b') && !L.isThinkingOnly('qwen3:4b-instruct')
 for (const a of ['CLAUDE', 'claude.', ' CLAUDE ', '', 'Это нужно сделать через CLAUDE']) assert.ok(L.isPass(a), a);
 for (const a of ['Столица Франции — Париж.', 'Claude Моне — французский художник.']) assert.ok(!L.isPass(a), a);
 assert.match(L.systemPrompt({ gender: 'female' }), /женском/);
+assert.strictEqual(L.systemPrompt({ gender: 'female' }), L.systemPrompt({ gender: 'female' })); // без времени — Ollama держит её прочитанной
+assert.doesNotMatch(L.systemPrompt({}), /Сейчас/);
+assert.match(L.withNow('привет', new Date('2026-12-07T10:00:00')), /^привет\n\n\(Сейчас .*2026.*\) \/no_think$/);
 {
   const c = L.parseComposed('<think></think>Тема: Приглашение на чай\n\nТаня, давай сегодня попьём чаю!', 'пригласи на чай');
   assert.deepStrictEqual(c, { subject: 'Приглашение на чай', body: 'Таня, давай сегодня попьём чаю!' });

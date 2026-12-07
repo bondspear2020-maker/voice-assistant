@@ -1280,7 +1280,7 @@ async function llmPull(model) {
 function llmWarmup() {
   if (!llmEnabled()) return;
   llmApplyCpu();
-  ollama.warmup(llmConfig().model).catch(() => {});
+  ollama.warmup(llmConfig().model, localLlm.systemPrompt({ gender: getGender() })).catch(() => {});
 }
 // Спросить локальную модель. → строка-ответ или null («это не мне — пусть решает Claude»)
 let llmHistory = [];
@@ -1290,7 +1290,7 @@ let llmAbort = null, llmSpeakGen = 0;
 async function askLocalLlm(text, { onShow = () => {}, onSentence = () => {} } = {}) {
   llmApplyCpu();
   const { model } = llmConfig();
-  const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: text + ' /no_think' }];
+  const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: localLlm.withNow(text) }];
   let held = '', gate = 'wait', said = '';
   const emit = (d) => {
     onShow(d);

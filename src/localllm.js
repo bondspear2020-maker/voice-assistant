@@ -54,6 +54,8 @@ const isThinkingOnly = (model) => THINKING_ONLY.has(String(model || ''));
 const CRASH_RE = /forcibly closed|wsarecv|connection reset|EOF|exit status|llama runner|runner process|terminated|0xc0000/i;
 const CRASH_HINT = 'процесс модели в Ollama падает даже без видеокарты. Проверьте: откройте «Командную строку» и выполните «ollama run qwen3:4b» — если и там ошибка, процессор, вероятно, слишком старый (нужен AVX); подробности в файле %LOCALAPPDATA%\\Ollama\\server.log';
 
+const CHAT_OPTS = { temperature: 0.4, num_ctx: 4096, repeat_penalty: 1.15 };
+
 class Ollama {
   // cpuOnly — не трогать видеокарту (num_gpu: 0). Старые видеокарты (GTX 650 и т.п.) роняют процесс модели Ollama.
   // onCpuFallback() — вызывается, когда мы сами перешли на процессор после такого падения.
@@ -113,8 +115,16 @@ class Ollama {
   }
 
   // Загрузить модель в память заранее: первый ответ на процессоре иначе ждёт загрузку 2–5 ГБ с диска.
-  async warmup(model) {
-    await this.withCpuFallback(() => this.req('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '60m', options: this.opts() }) }, 300000));
+  // system — подсказка, которую модель прочитает заранее (тогда первый настоящий ответ не ждёт её чтения).
+  // Параметры (num_ctx) — те же, что в chat: иначе Ollama перезагрузит модель при первом же вопросе.
+  async warmup(model, system) {
+    const options = this.opts({ ...CHAT_OPTS, num_predict: 1 });
+    if (system) {
+      await this.withCpuFallback(() => this.req('/api/chat', { method: 'POST', body: JSON.stringify({ model, stream: false, think: false, keep_alive: '60m', options,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: 'привет /no_think' }] }) }, 300000));
+    } else {
+      await this.withCpuFallback(() => this.req('/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '60m', options }) }, 300000));
+    }
     return true;
   }
 
@@ -144,7 +154,7 @@ class Ollama {
     if (signal) signal.addEventListener('abort', () => ac.abort(signal.reason), { once: true });
     try {
       const r = await this.withCpuFallback(() => {
-        const body = { model, messages, stream: true, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096, num_predict: maxTokens, repeat_penalty: 1.15 }) };
+        const body = { model, messages, stream: true, think: false, keep_alive: '60m', options: this.opts({ ...CHAT_OPTS, num_predict: maxTokens }) };
         return this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal: ac.signal }, 0);
       });
       const dec = new TextDecoder();
@@ -172,7 +182,7 @@ class Ollama {
 
   async chat(model, messages, { signal, timeout = 120000, maxTokens = 300 } = {}) {
     const r = await this.withCpuFallback(() => {
-      const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: this.opts({ temperature: 0.4, num_ctx: 4096, num_predict: maxTokens, repeat_penalty: 1.15 }) };
+      const body = { model, messages, stream: false, think: false, keep_alive: '60m', options: this.opts({ ...CHAT_OPTS, num_predict: maxTokens }) };
       return this.req('/api/chat', { method: 'POST', body: JSON.stringify(body), signal, timeoutMs: timeout }, signal ? 0 : timeout);
     });
     const j = await r.json();
@@ -209,11 +219,12 @@ function runInstaller(file) {
 
 // Подсказка для локальной модели: отвечает сама только на то, что не требует действий и свежих данных.
 const PASS = 'CLAUDE';
-function systemPrompt({ gender = 'female', now = new Date() } = {}) {
+// Подсказка не меняется от запроса к запросу (без текущего времени!) — тогда Ollama держит её уже прочитанной в памяти
+// и не перечитывает каждый раз: на процессоре это десятки секунд. Время — в конце сообщения пользователя (withNow).
+function systemPrompt({ gender = 'female' } = {}) {
   const f = gender === 'female';
   return [
     `Ты — голосовой помощник на компьютере пользователя, говоришь по-русски, о себе — в ${f ? 'женском' : 'мужском'} роде.`,
-    `Сейчас ${now.toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
     'Отвечай коротко: 1–3 предложения, без markdown, без списков и эмодзи — ответ прочитают вслух.',
     'Ты работаешь на локальной языковой модели Qwen прямо на этом компьютере. Если спросят, кто ты или какая ты модель, — так и скажи.',
     'Ты НИЧЕГО не умеешь делать на компьютере: не открываешь и не закрываешь программы и папки, не отправляешь письма. Никогда не пиши, что что-то открыто, закрыто или сделано.',
@@ -223,6 +234,8 @@ function systemPrompt({ gender = 'female', now = new Date() } = {}) {
     'Иначе (вопросы на знания, объяснить, посчитать, перевести, придумать текст, поздравление, совет, поболтать) — ответь сам.'
   ].join('\n');
 }
+const withNow = (text, now = new Date()) =>
+  `${text}\n\n(Сейчас ${now.toLocaleString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}.) /no_think`;
 // «CLAUDE» целиком (в любом регистре), или заглавными в начале/конце ответа. «Клод Моне…» — обычный ответ.
 const isPass = (answer) => {
   const t = String(answer || '').trim();
@@ -278,4 +291,4 @@ async function composeEmail(o, model, { text, toName, timeout = 120000 }) {
   return parseComposed(answer, text, toName);
 }
 
-module.exports = { addedWords, isThinkingOnly, CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };
+module.exports = { withNow, addedWords, isThinkingOnly, CRASH_RE, composeEmail, composePrompt, parseComposed, Ollama, MODELS, hardware, recommend, downloadInstaller, runInstaller, systemPrompt, isPass, PASS, DOWNLOAD_PAGE, INSTALLER_URL };

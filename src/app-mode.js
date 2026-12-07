@@ -1268,7 +1268,7 @@ async function llmPull(model) {
       const txt = p.totalGb ? `Скачиваю ${model}: ${p.doneGb.toFixed(1).replace('.', ',')} из ${p.totalGb.toFixed(1).replace('.', ',')} ГБ` : (p.status === 'success' ? 'Готово' : `${model}: ${p.status}`);
       llmProgress({ percent: p.percent, text: txt });
     }, ac.signal);
-    if (!llmConfig().model || localLlm.isThinkingOnly(llmConfig().model)) setLlmConfig({ model });
+    if (!llmConfig().model || localLlm.isThinkingOnly(llmConfig().model)) { setLlmConfig({ model }); llmWarmup(); }
     llmProgress({ percent: 100, text: `Модель ${model} скачана.`, done: true });
     return true;
   } catch (e) {
@@ -1985,7 +1985,7 @@ function registerIpc() {
     if (typeof patch.composeMail === 'boolean') p.composeMail = patch.composeMail;
     setLlmConfig(p);
     llmHistory = [];
-    if (p.enabled) llmWarmup();
+    if (p.enabled || p.model) llmWarmup(); // новая модель — сразу загрузить и прочитать инструкцию
     return llmConfig();
   });
   ipcMain.handle('llm:openPage', () => shell.openExternal(localLlm.DOWNLOAD_PAGE));

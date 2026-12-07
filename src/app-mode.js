@@ -576,14 +576,14 @@ function whatsNew(from, to) {
   return items.slice(-3).join(' ');
 }
 
-// Можно ли перезапуститься незаметно: никто не говорит с помощником и окно не на виду (или человек отошёл).
-// urgent — ждём выпуска доработки: человек сам ждёт новую версию, поэтому окно на виду не помеха — лишь бы не шёл разговор.
+// Можно ли перезапуститься ради новой версии: помощник не занят разговором (не слушает, не говорит, не думает, не читает письмо).
+// Окно на виду — не помеха (переписка после перезапуска восстанавливается); ждём лишь паузу в 5 секунд без клавиатуры и мыши,
+// чтобы не перебить на полуслове. Доработку (urgent) ставим и без этой паузы.
 function idleForUpdate(urgent = false) {
   if (agentBusy || micState !== 'idle' || mailBusy) return false;
   if (ttsAbort) return false; // ещё говорит
   if (urgent) return true;
-  // окно скрыто — сразу; на виду — когда полминуты не трогали клавиатуру и мышь (переписка сохранится)
-  return !win || !win.isVisible() || win.isMinimized() || powerMonitor.getSystemIdleTime() >= 30;
+  return !win || !win.isVisible() || win.isMinimized() || powerMonitor.getSystemIdleTime() >= 5;
 }
 let applyTimer = null;
 // ---------- Доработки голосом (см. devrequests.js) ----------
@@ -667,16 +667,13 @@ async function devStatuses() {
     speak(text, { cache: false }).catch(() => {});
   }
 }
-// Скачанное обновление ставим «на лету»: ждём простоя (проверяем раз в минуту) и перезапускаемся в том же виде — окно скрыто, если было скрыто.
-// Если ждём доработку — проверяем каждые 10 секунд и не ждём, пока окно спрячут (см. devWaiting).
+// Скачанное обновление ставим «на лету»: как только помощник не занят разговором (проверяем каждые 10 секунд),
+// перезапускаемся в том же виде — окно скрыто, если было скрыто. Кнопки «перезапустить» человек не видит.
 function applyWhenIdle() {
   if (applyTimer) return;
-  let ticks = 0;
   const tryNow = () => {
     if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; return; }
-    const urgent = devWaiting();
-    if (!urgent && ticks++ % 6) return; // обычное обновление — раз в минуту
-    if (!autoUpdate() || !idleForUpdate(urgent)) return;
+    if (!autoUpdate() || !idleForUpdate(devWaiting())) return;
     clearInterval(applyTimer); applyTimer = null;
     const hidden = !win || !win.isVisible() || win.isMinimized();
     updateAnnounce(updater().last.latest).then(() => restartApp({ hidden }));
@@ -2030,10 +2027,14 @@ function registerIpc() {
     if (!url) setSecret('devToken', '');
     return { ok: true, text: url ? (getSecret('devToken') ? 'Подключено: доработки будут уходить разработчику сразу.' : 'Адрес сохранён — добавьте токен.') : 'Отключено: доработки уходят письмом.' };
   });
-  ipcMain.handle('update:check', async () => { await updateNow({ install: false }); return updateInfo(); });
-  ipcMain.handle('update:install', async () => { await updateNow({ install: true }); return updateInfo(); });
+  ipcMain.handle('update:check', async () => { const r = await updateNow({ install: autoUpdate() }); if (r.status === 'ready' && autoUpdate()) applyWhenIdle(); return updateInfo(); });
+  ipcMain.handle('update:install', async () => { const r = await updateNow({ install: true }); if (r.status === 'ready' && autoUpdate()) applyWhenIdle(); return updateInfo(); });
   ipcMain.handle('update:restart', () => { restartApp({ hidden: false }); return true; });
-  ipcMain.handle('update:setAuto', (_e, on) => { const s = loadSettings(); s.autoUpdate = !!on; saveSettings(s); return updateInfo(); });
+  ipcMain.handle('update:setAuto', (_e, on) => {
+    const s = loadSettings(); s.autoUpdate = !!on; saveSettings(s);
+    if (on) backgroundUpdate().catch(() => {}); // включили — сразу проверить и поставить
+    return updateInfo();
+  });
   ipcMain.handle('app:changelog', () => ({ version: app.getVersion(), log: require('./changelog') }));
   ipcMain.handle('avatar:packs', () => avPacks().list());
   ipcMain.handle('avatar:load', (_e, id) => avPacks().load(String(id || 'default')));

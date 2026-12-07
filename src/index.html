@@ -977,7 +977,7 @@
             <button type="button" id="btnUpdCheck">Проверить обновления</button>
             <button type="button" id="btnUpdAction" class="primary" hidden></button>
           </div>
-          <label class="check"><input type="checkbox" id="updAuto"> Обновлять автоматически при запуске</label>
+          <label class="check"><input type="checkbox" id="updAuto"> Обновлять автоматически</label>
           <small id="updNote"></small>
         </div>
         <div class="group" id="devBox">
@@ -1704,13 +1704,15 @@ function renderUpdate(u) {
   const pill = $('updBadge'); pill.className = 'pill'; pill.textContent = '';
   if (l && UPD_PILL[l.status]) { pill.classList.add(UPD_PILL[l.status][0]); pill.textContent = UPD_PILL[l.status][1]; }
   const when = l && l.checkedAt ? ' Проверено ' + new Date(l.checkedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : '';
-  $('updState').textContent = !u.repo ? 'Репозиторий обновлений не задан.' : l ? (l.text || '') + when : 'Ещё не проверял.';
+  const lText = l && l.status === 'ready' && u.auto ? `Версия ${l.latest} скачана — программа сейчас сама перезапустится и обновится (как только не идёт разговор).` : l ? (l.text || '') : '';
+  $('updState').textContent = !u.repo ? 'Репозиторий обновлений не задан.' : l ? lText + when : 'Ещё не проверял.';
   const act = $('btnUpdAction'); act.hidden = true; act.onclick = null;
-  if (l && l.status === 'available') { act.hidden = false; act.textContent = `Установить ${l.latest}`; act.onclick = () => updAction(() => window.api.updateInstall(), 'Скачиваю…'); }
-  if (l && l.status === 'ready') { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
+  // При автообновлении кнопок «Установить» / «Перезапустить» нет — всё происходит само; они нужны, только если автообновление выключено.
+  if (l && l.status === 'available' && !u.auto) { act.hidden = false; act.textContent = `Установить ${l.latest}`; act.onclick = () => updAction(() => window.api.updateInstall(), 'Скачиваю…'); }
+  if (l && l.status === 'ready' && !u.auto) { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
   if (l && l.status === 'incompatible' && l.url) { act.hidden = false; act.textContent = 'Открыть на GitHub'; act.onclick = () => window.api.openUrl(l.url); }
   $('updAuto').checked = !!u.auto;
-  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}, ветка release. ` : '') + 'Проверка — при запуске и каждые 2 минуты (пока ждёте доработку — каждые 30 секунд). Новая версия ставится сама: с доработкой — сразу, как только помощник не занят разговором; обычная — когда окно скрыто или вы отошли. Скачивается только код программы (2–3 МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
+  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}, ветка release. ` : '') + 'Проверка — при запуске и каждые 2 минуты (пока ждёте доработку — каждые 30 секунд). Новая версия ставится сама: при запуске — до приветствия, во время работы — сразу, как только помощник не занят разговором (переписка сохранится). Скачивается только код программы (2–3 МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
     (u.updated ? ` Установлена с диска версия ${u.base}, работает обновлённая ${u.current}.` : '');
 }
 async function updAction(fn, busyText) {

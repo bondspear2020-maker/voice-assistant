@@ -1710,7 +1710,7 @@ function renderUpdate(u) {
   if (l && l.status === 'ready') { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
   if (l && l.status === 'incompatible' && l.url) { act.hidden = false; act.textContent = 'Открыть на GitHub'; act.onclick = () => window.api.openUrl(l.url); }
   $('updAuto').checked = !!u.auto;
-  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}, ветка release. ` : '') + 'Проверка — при запуске и каждые 2 минуты; новая версия ставится сама, когда вы не разговариваете с помощником. Скачивается только код программы (2–3 МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
+  $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}, ветка release. ` : '') + 'Проверка — при запуске и каждые 2 минуты (пока ждёте доработку — каждые 30 секунд). Новая версия ставится сама: с доработкой — сразу, как только помощник не занят разговором; обычная — когда окно скрыто или вы отошли. Скачивается только код программы (2–3 МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +
     (u.updated ? ` Установлена с диска версия ${u.base}, работает обновлённая ${u.current}.` : '');
 }
 async function updAction(fn, busyText) {

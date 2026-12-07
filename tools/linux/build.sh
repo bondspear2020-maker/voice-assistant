@@ -21,6 +21,8 @@ APPDIR="$WORK/$NAME"
 mkdir -p "$APPDIR"; (cd "$APPDIR" && unzip -q "$ZIP")
 mv "$APPDIR/electron" "$APPDIR/$NAME"
 rm -f "$APPDIR/resources/default_app.asar"
+# переводы Chromium — только русский, украинский и английский (остальные ~40 МБ)
+find "$APPDIR/locales" -name '*.pak' ! -name 'ru.pak' ! -name 'uk.pak' ! -name 'en-US.pak' -delete
 A="$APPDIR/resources/app"; mkdir -p "$A"
 cp "$ROOT/package.json" "$A/"
 (cd "$ROOT" && tar --exclude='src/models' -cf - src avatars) | (cd "$A" && tar -xf -)

@@ -2,6 +2,13 @@
 // type: new — новое, change — изменено, fix — исправлено, remove — удалено.
 module.exports = [
   {
+    version: '1.79.2', date: '2026-12-07',
+    speech: 'В подсказках Zoho Cliq теперь названия инструментов такие же, как в настройках Zoho.',
+    items: [
+      ['change', 'Zoho Cliq: в подсказках и проверке инструменты названы так же, как в окне Configure Tools у Zoho — «Retrieve all direct chats» и «Get Messages» (а не list_chats / list_messages).']
+    ]
+  },
+  {
     version: '1.79.1', date: '2026-12-07',
     speech: 'Исправлено: прослушивание Zoho Cliq находит инструменты с приставкой ZohoCliq и предупреждает, если на сервере есть инструменты удаления.',
     items: [

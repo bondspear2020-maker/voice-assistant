@@ -93,8 +93,8 @@ class CliqWatcher {
   async check() {
     const x = await this.session();
     const missing = [];
-    if (!x.tools.chats) missing.push('list_chats (Chats → «List Chats»)');
-    if (!x.tools.messages) missing.push('list_messages (Messages → «List Messages»)');
+    if (!x.tools.chats) missing.push('«Retrieve all direct chats» (list_chats)');
+    if (!x.tools.messages) missing.push('«Get Messages» (list_messages)');
     const cliq = x.names.filter((n) => /cliq|chat|message|channel|thread/i.test(n));
     return { ok: !missing.length, missing, total: x.names.length,
       used: [x.tools.chats, x.tools.messages].filter(Boolean).map((t) => t.name),
@@ -103,7 +103,7 @@ class CliqWatcher {
 
   async chats() {
     const x = await this.session();
-    if (!x.tools.chats) throw new Error('На сервере Zoho MCP нет инструмента list_chats — добавьте его (Configure Tools → Zoho Cliq → Chats).');
+    if (!x.tools.chats) throw new Error('На сервере Zoho MCP нет инструмента «Retrieve all direct chats» (list_chats) — добавьте его: Configure Tools → Zoho Cliq.');
     const r = await zohoAuth.callInSession(x.url, x.s, x.tools.chats.name, argsFor(x.tools.chats, { limit: 100 }));
     if (!r.ok) throw new Error(r.text || 'list_chats не ответил.');
     const list = parseChats(r.json);
@@ -119,7 +119,7 @@ class CliqWatcher {
     this.busy = true;
     try {
       const x = await this.session();
-      if (!x.tools.messages) throw new Error('На сервере Zoho MCP нет инструмента list_messages.');
+      if (!x.tools.messages) throw new Error('На сервере Zoho MCP нет инструмента «Get Messages» (list_messages) — добавьте его: Configure Tools → Zoho Cliq.');
       const me = String(this.getMyName() || '').trim().toLowerCase();
       let id = 10, changed = false;
       for (const w of watched) {

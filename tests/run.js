@@ -36,7 +36,7 @@ step('журнал версий и package.json', () => {
 // 2) загрузка основного процесса с заглушкой Electron
 step('основной процесс загружается', () => run(process.execPath, [path.join(__dirname, 'smoke.js'), APP]));
 // 3) модульные тесты и полный цикл обновления
-for (const t of ['scene.test.js', 'watch.test.js', 'watch-tool.test.js', 'dev.test.js', 'intents.test.js', 'llm.test.js', 'cache.test.js', 'telegram.test.js', ...(process.platform === 'win32' ? [] : ['linux.test.js']), 'update.e2e.js']) {
+for (const t of ['scene.test.js', 'watch.test.js', 'watch-tool.test.js', 'dev.test.js', 'intents.test.js', 'reminders.test.js', 'llm.test.js', 'cache.test.js', 'telegram.test.js', ...(process.platform === 'win32' ? [] : ['linux.test.js']), 'update.e2e.js']) {
   step(t, () => run(process.execPath, [path.join(__dirname, t), t === 'watch.test.js' ? path.join(APP, 'src', 'watch.js') : APP], { timeout: 300000 }));
 }
 console.log(failed ? `\nНе прошло проверок: ${failed}` : '\nВсе проверки прошли.');

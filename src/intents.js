@@ -5,6 +5,7 @@
 // Если команда распознана, Claude её больше не видит.
 
 const DICT = require('./intents.json');
+const RI = require('./reminder-intent');
 
 // ---------- Слова ----------
 function words(text) {
@@ -318,9 +319,13 @@ class IntentHandler {
 
   f(m, w) { return this.deps.gender && this.deps.gender() === 'female' ? w : m; }
 
-  async handle(text) {
+  // only: 'reminder' — только напоминания (обработчик команд выключен, но Claude недоступен или включена локальная модель)
+  async handle(text, { only } = {}) {
     if (this.state && !this.pending) this.state = null;
     if (this.state) return this.continue(text);
+    const rm = this.deps.reminders ? RI.parseReminder(text, new Date(this.now())) : null;
+    if (rm) { const r = await this.reminder(rm, text); if (r) return r; }
+    if (only === 'reminder') return null;
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);
     const t = this.deps.tgChats ? parseTg(text, this.deps.tgChats()) : null;
@@ -483,9 +488,126 @@ class IntentHandler {
     return { reply: `${this.f('Отправил', 'Отправила')} письмо — ${displayName(s.to)} (${s.to.email}): «${body}»`, done: true, sent: { to: s.to.email, text: body, subject, composed } };
   }
 
+  // ---------- Напоминания (без Claude) ----------
+  // deps.reminders — { active() }, deps.daily — { list() }, deps.runTool(name, input) — те же инструменты, что у Claude
+  // (add_reminder, cancel_reminder, scheduled_reminder), deps.llm(prompt) → ответ локальной модели (или нет),
+  // deps.claude() — есть ли Claude, deps.lastReminder() — последнее сработавшее (для «напомни ещё раз через 10 минут»).
+  async reminder(rm, text) {
+    if (rm.op === 'list') return this.remList();
+    if (rm.op === 'cancel') return this.remCancel(rm);
+    if (!rm.text && rm.again && this.deps.lastReminder) {
+      const last = this.deps.lastReminder();
+      if (last) { rm.text = last.text; rm.speech = last.speech; }
+    }
+    if (rm.snooze && !rm.text) return null; // «отложи …», а напоминаний не было — не наше
+    if (!rm.at && rm.timeish) {
+      const l = await this.remAskLlm(text);
+      if (l && l.at) {
+        rm.at = l.at;
+        // суть от модели — если она не выдумала новых слов (иначе — то, что осталось после разбора)
+        const src = words(text).map((w) => w.slice(0, 4));
+        if (l.text && words(l.text).every((w) => src.includes(w.slice(0, 4)))) rm.text = l.text;
+      }
+      else if (!this.deps.llm && this.deps.claude && this.deps.claude()) return null; // разберётся Claude
+    }
+    this.state = { kind: 'rem', step: '', rm, tries: 0, until: this.now() + this.ttl };
+    return this.remNext();
+  }
+  async remAskLlm(text) {
+    if (!this.deps.llm) return null;
+    try { return RI.parseLlm(await this.deps.llm(RI.llmPrompt(text, new Date(this.now()))), new Date(this.now())); } catch (_) { return null; }
+  }
+  async remNext() {
+    const s = this.state, rm = s.rm;
+    s.until = this.now() + this.ttl;
+    if (!rm.at) { s.step = 'when'; return { reply: rm.text ? `Когда напомнить — ${rm.text}?` : 'Когда напомнить? Например: через 20 минут или завтра в 9.', reminder: true }; }
+    if (!rm.text) { s.step = 'what'; return { reply: 'О чём напомнить?', reminder: true }; }
+    this.state = null;
+    const at = new Date(rm.at), now = new Date(this.now());
+    const pad = (n) => String(n).padStart(2, '0');
+    const hm = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+    const what = rm.text.replace(/[.!?]+$/, '');
+    const call = async (name, input, reply) => {
+      try { await this.deps.runTool(name, input); } catch (e) { return { reply: 'Напоминание не поставлено: ' + e.message, done: true, error: true, reminder: true }; }
+      return { reply, done: true, reminder: true, action: true };
+    };
+    if (rm.daily) {
+      const name = RI.cap(what);
+      const have = this.deps.daily ? this.deps.daily.list().find((x) => x.name.toLowerCase() === name.toLowerCase()) : null;
+      return call('scheduled_reminder', have ? { action: 'update', name: have.name, time: hm, on: true } : { action: 'add', name, time: hm },
+        `Хорошо, каждый день в ${at.getHours()}:${pad(at.getMinutes())} напомню: ${what}.`);
+    }
+    const input = { text: what, speech: rm.speech || RI.speechOf(what), repeat: rm.repeat || 'none' };
+    if (rm.inMinutes != null) input.in_minutes = rm.inMinutes; else input.at = RI.localIso(at);
+    const when = rm.repeat === 'weekdays' ? `по будням в ${at.getHours()}:${pad(at.getMinutes())}`
+      : rm.repeat === 'weekly' ? `каждую неделю, ${RI.sayWhen(at, now)}`
+        : rm.inMinutes != null ? RI.sayIn(rm.inMinutes) : RI.sayWhen(at, now);
+    return call('add_reminder', input, `Хорошо, ${when} напомню: ${what}.`);
+  }
+  async remContinue(text) {
+    const s = this.state, rm = s.rm;
+    const ws = words(text).join(' ');
+    if (/^(отмена|отмени|стоп|не надо|ничего|забудь|не нужно)$/.test(ws) || isNo(text)) { this.state = null; return { reply: 'Хорошо, не ставлю.', done: true, reminder: true }; }
+    if (s.step === 'when') {
+      const t = RI.tokens(text);
+      const pt = RI.parseTime(t, new Date(this.now()));
+      if (pt.at) {
+        rm.at = pt.at; rm.inMinutes = pt.inMinutes;
+        if (pt.repeat !== 'none') rm.repeat = pt.repeat;
+        if (pt.daily) rm.daily = true;
+      } else {
+        const l = pt.timeish ? await this.remAskLlm(`напомни ${rm.text || ''} ${text}`) : null;
+        if (l && l.at) rm.at = l.at;
+        else if (++s.tries >= 2) { this.state = null; return { reply: `Не ${this.f('понял', 'поняла')} время. Напоминание не поставлено.`, done: true, reminder: true }; }
+        else return { reply: 'Скажите время: например, через 20 минут или в 15:30.', reminder: true };
+      }
+      return this.remNext();
+    }
+    if (s.step === 'what') {
+      rm.text = cleanBody(text).replace(/^(о|об|про|что|чтобы)\s+/i, '').trim();
+      if (!rm.text) return { reply: 'О чём напомнить?', reminder: true };
+      return this.remNext();
+    }
+    this.state = null;
+    return null;
+  }
+  remList() {
+    const one = this.deps.reminders.active();
+    const day = this.deps.daily ? this.deps.daily.list().filter((x) => x.on) : [];
+    if (!one.length && !day.length) return { reply: 'Напоминаний нет.', done: true, reminder: true };
+    const now = new Date(this.now());
+    const rep = { weekdays: ', по будням', weekly: ', каждую неделю', daily: ', каждый день' };
+    const parts = [];
+    if (one.length) parts.push(one.slice(0, 8).map((j) => `${RI.sayWhen(j.at, now)}${rep[j.repeat] || ''} — ${j.text}`).join('; '));
+    if (day.length) parts.push('каждый день: ' + day.slice(0, 8).map((x) => `${x.time.replace(/^0/, '')} — ${x.name}`).join('; '));
+    return { reply: 'Напоминания: ' + parts.join('. ') + '.', done: true, reminder: true };
+  }
+  async remCancel(rm) {
+    const one = this.deps.reminders.active();
+    const day = this.deps.daily ? this.deps.daily.list() : [];
+    const stems = words(rm.query).filter((w) => w.length >= 3).map((w) => w.slice(0, Math.max(3, Math.min(5, w.length - 1))));
+    const hit = (t) => { const tw = words(t); return stems.length && stems.every((st) => tw.some((w) => w.startsWith(st))); };
+    let a = stems.length ? one.filter((j) => hit(j.text)) : (rm.all ? one : one.length === 1 ? one : []);
+    const d = stems.length ? day.filter((x) => hit(x.name)) : [];
+    if (!a.length && !d.length) {
+      if (!stems.length && one.length > 1) return { reply: 'Какое напоминание отменить? ' + this.remList().reply, done: true, reminder: true };
+      return { reply: `Не ${this.f('нашёл', 'нашла')} такого напоминания.`, done: true, reminder: true };
+    }
+    if (a.length + d.length > 1 && !rm.all) {
+      return { reply: 'Подходит несколько: ' + [...a.map((j) => j.text), ...d.map((x) => x.name)].join(', ') + '. Скажите точнее.', done: true, reminder: true };
+    }
+    try {
+      for (const j of a) await this.deps.runTool('cancel_reminder', { id: j.id });
+      for (const x of d) await this.deps.runTool('scheduled_reminder', { action: 'remove', name: x.name });
+    } catch (e) { return { reply: 'Не получилось отменить: ' + e.message, done: true, error: true, reminder: true }; }
+    const names = [...a.map((j) => j.text), ...d.map((x) => x.name)];
+    return { reply: names.length === 1 ? `Напоминание «${names[0]}» отменено.` : `Отменено напоминаний: ${names.length}.`, done: true, reminder: true, action: true };
+  }
+
   async continue(text) {
     const s = this.state;
     if (s.kind === 'tg') return this.tgContinue(text);
+    if (s.kind === 'rem') return this.remContinue(text);
     if (isNo(text) && s.step !== 'text') { this.state = null; return { reply: 'Хорошо, не отправляю.', done: true }; }
     if (/^(отмена|отмени|стоп)$/.test(words(text).join(' '))) { this.state = null; return { reply: 'Хорошо, отменено.', done: true }; }
     if (s.step === 'to') {

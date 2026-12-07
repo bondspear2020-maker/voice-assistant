@@ -1362,6 +1362,16 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
       throw e;
     }
   },
+  // Напоминания без Claude: «напомни через 20 минут …», «добавь напоминание …» — те же инструменты, что у Claude.
+  reminders: { active: () => (reminders ? reminders.active() : []) },
+  daily: { list: () => dailyApi.list() },
+  lastReminder: () => recentReminders[recentReminders.length - 1] || null,
+  claude: () => !!getSecret('apiKey'),
+  // Время сказано непривычно («к обеду», «в без пятнадцати семь») — его достаёт локальная модель.
+  get llm() {
+    if (!llmEnabled()) return null;
+    return (prompt) => { llmApplyCpu(); return ollama.chat(llmConfig().model, [{ role: 'user', content: prompt }], { timeout: 60000, maxTokens: 80 }); };
+  },
   // «Открой проводник», «закрой хром» — те же инструменты, что у Claude; в чате видно, какой вызван.
   runTool: async (name, input) => {
     send('agent:event', { type: 'tool_start', name, input });
@@ -1494,16 +1504,21 @@ async function runRequest(text, source, heard) {
 
   // 0.5. Локальный обработчик команд (без Claude): «отправь письмо маме …» и его уточняющие вопросы.
   //      Если он узнал команду — Claude её не получает.
-  if (!untrusted && localIntentsEnabled()) {
+  // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
+  const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey'));
+  if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
     localPiped = false;
     pipe('local', 'active');
-    try { r = await intentHandler().handle(text); } catch (e) { r = { reply: 'Ошибка обработчика: ' + e.message, done: true, error: true }; }
+    try { r = await intentHandler().handle(text, { only: remindersOnly ? 'reminder' : null }); } catch (e) { r = { reply: 'Ошибка обработчика: ' + e.message, done: true, error: true }; }
     if (!r) pipe('local', 'miss', { note: 'команда не распознана — передаю Claude' });
     if (r && r.tool) { // «открой/закрой …» — действие на компьютере
       pipe('local', 'done', { note: r.tool.name });
       localPiped = false;
       pipe('pc', r.error || r.action !== true ? 'fail' : 'done', { note: `${r.tool.name} ${JSON.stringify(r.tool.input)} → ${r.tool.result || r.reply}` });
+    } else if (r && r.reminder) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'напоминание' });
+      if (r.action) send('reminders:changed');
     } else if (r && r.tg) {
       pipe('local', 'done', { note: 'сообщение в Telegram' });
       pipe('tg', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
@@ -1516,7 +1531,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);

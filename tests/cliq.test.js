@@ -29,7 +29,11 @@ srv.listen(0, '127.0.0.1', async () => {
     const batches = []; let saved = null;
     const w = new CliqWatcher({ conn: async () => ({ url }), getWatched: () => [{ id: 'CT_1', name: 'Разработка' }], getMyName: () => 'Я Сам',
       onBatch: (b) => batches.push(b), saveState: (s) => { saved = JSON.parse(JSON.stringify(s)); } });
-    assert.deepStrictEqual((await w.check()).missing, []);
+    const chk = await w.check();
+    assert.deepStrictEqual(chk.missing, []); assert.deepStrictEqual(chk.used, ['list_chats', 'list_messages']); assert.deepStrictEqual(chk.write, ['send_message_to_chat']);
+    const { findTools } = require(process.argv[2] + '/src/cliq.js');
+    const ft = findTools([{ name: 'ZohoCliq_list_chats' }, { name: 'ZohoCliq_list_messages' }, { name: 'ZohoCliq_delete_messages' }]);
+    assert.strictEqual(ft.chats.name, 'ZohoCliq_list_chats'); assert.strictEqual(ft.messages.name, 'ZohoCliq_list_messages');
     assert.deepStrictEqual((await w.chats()).map((c) => [c.id, c.name]), [['CT_1', 'Разработка'], ['CT_2', 'Таня']]);
     await w.poll(); // первый раз — только запоминаем, старое не читаем
     assert.strictEqual(batches.length, 0); assert.strictEqual(saved.lastSeen.CT_1, 1000 * 1000);

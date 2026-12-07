@@ -4,11 +4,14 @@
 // Ответы инструментов Zoho описаны не полностью — разбираем их терпимо (ищем массивы объектов с id/текстом/временем).
 const zohoAuth = require('./zoho-auth');
 
+// Имена у Zoho бывают с приставкой: «ZohoCliq_list_chats».
 const NEED = {
-  chats: /^(list_?chats|listChats(V\d)?)$/i,
-  messages: /^(list_?messages|listMessages(V\d)?|get_?messages)$/i,
-  channels: /^(list_?channels|listChannels(V\d)?)$/i
+  chats: /^(?:zoho_?cliq[_.-]*)?(list_?chats|listChats(V\d)?)$/i,
+  messages: /^(?:zoho_?cliq[_.-]*)?(list_?messages|listMessages(V\d)?|get_?messages)$/i,
+  channels: /^(?:zoho_?cliq[_.-]*)?(list_?channels|listChannels(V\d)?)$/i
 };
+// Инструменты, которые что-то меняют (удалить, отправить, изменить…) — прослушиванию не нужны.
+const WRITE = /(delete|remove|send|post|update|create|forward|archive|leave|add_|add[A-Z]|pin|mute|approve|reject|join|bulk|fork)/i;
 
 function findTools(tools) {
   const by = (re) => tools.find((t) => re.test(t.name));
@@ -92,7 +95,10 @@ class CliqWatcher {
     const missing = [];
     if (!x.tools.chats) missing.push('list_chats (Chats → «List Chats»)');
     if (!x.tools.messages) missing.push('list_messages (Messages → «List Messages»)');
-    return { ok: !missing.length, missing, cliqTools: x.names.filter((n) => /chat|message|channel|thread/i.test(n)), total: x.names.length };
+    const cliq = x.names.filter((n) => /cliq|chat|message|channel|thread/i.test(n));
+    return { ok: !missing.length, missing, total: x.names.length,
+      used: [x.tools.chats, x.tools.messages].filter(Boolean).map((t) => t.name),
+      write: cliq.filter((n) => WRITE.test(n)) };
   }
 
   async chats() {
@@ -144,4 +150,4 @@ class CliqWatcher {
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { CliqWatcher, findTools, argsFor, parseChats, parseMessages };
+module.exports = { WRITE, CliqWatcher, findTools, argsFor, parseChats, parseMessages };

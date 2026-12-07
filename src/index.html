@@ -1859,9 +1859,10 @@ function drawCliqList(c) {
 $('btnCliqCheck').onclick = async () => {
   $('cliqInfo').textContent = 'Проверяю…';
   const r = await window.api.cliqCheck();
+  const warn = r.write && r.write.length ? ` ⚠ На сервере есть инструменты, которые меняют или удаляют (${r.write.join(', ')}). Прослушивание их не вызывает, но этот же сервер получает Claude в командах — если они не нужны, уберите их в mcp.zoho.com.` : '';
   $('cliqInfo').textContent = r.error ? 'Ошибка: ' + r.error
-    : r.ok ? `✓ Всё нужное есть. Инструменты Cliq на сервере: ${r.cliqTools.join(', ')}.`
-    : `Не хватает: ${r.missing.join('; ')}. Добавьте их в mcp.zoho.com → Configure Tools → Zoho Cliq. Сейчас на сервере инструментов: ${r.total}` + (r.cliqTools.length ? ` (Cliq: ${r.cliqTools.join(', ')})` : ', инструментов Cliq нет') + '.';
+    : r.ok ? `✓ Всё нужное есть. Прослушивание использует только: ${r.used.join(', ')}.` + warn
+    : `Не хватает: ${r.missing.join('; ')}. Добавьте их в mcp.zoho.com → Configure Tools → Zoho Cliq. Сейчас на сервере инструментов: ${r.total}.` + warn;
 };
 $('btnCliqChats').onclick = async () => {
   $('cliqInfo').textContent = 'Загружаю чаты…';

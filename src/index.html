@@ -891,6 +891,23 @@
               </div>
             </div>
             <small id="zohoMsg"></small>
+            <div id="cliqBox" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
+              <b>Zoho Cliq — прослушивание чатов</b>
+              <small>Раз в несколько секунд помощник проверяет отмеченные чаты Cliq и рассказывает о новых сообщениях: в окне и голосом. Только чтение — ничего не отправляет. Работает через активный проект Zoho MCP; в нём нужны инструменты Cliq <b>list_chats</b> и <b>list_messages</b> (mcp.zoho.com → ваш сервер → Configure Tools → Zoho Cliq → Chats и Messages).</small>
+              <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap">
+                <button type="button" id="btnCliqCheck">Проверить инструменты</button>
+                <button type="button" id="btnCliqChats">Загрузить чаты</button>
+              </div>
+              <small id="cliqInfo"></small>
+              <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
+              <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
+              <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
+                <label style="margin:0">Проверять каждые</label>
+                <select id="cliqInterval" style="width:auto"><option value="15">15 с</option><option value="30">30 с</option><option value="60">1 мин</option><option value="120">2 мин</option></select>
+                <label style="margin:0">Моё имя в Cliq</label>
+                <input id="cliqMe" placeholder="чтобы не читать мои сообщения" style="flex:1;min-width:160px" autocomplete="off">
+              </div>
+            </div>
           </div>
         </article>
         <article class="acc" id="acc-twitch" data-acc="twitch">
@@ -1811,6 +1828,69 @@ function fixMealTime(el) {
   return ok;
 }
 
+// ---------- Zoho Cliq: прослушивание ----------
+let cliqChatsList = [];
+async function renderCliq() {
+  const c = await window.api.cliqGet();
+  $('cliqOn').checked = c.enabled;
+  $('cliqInterval').value = String(c.interval);
+  $('cliqMe').value = c.myName;
+  drawCliqList(c);
+}
+function drawCliqList(c) {
+  const box = $('cliqList');
+  const watched = new Map(c.watched.map((w) => [w.id, w]));
+  const list = cliqChatsList.length ? cliqChatsList : c.watched;
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<small class="muted">Нажмите «Загрузить чаты».</small>'; return; }
+  for (const ch of list) {
+    const l = document.createElement('label'); l.className = 'check'; l.style.margin = '2px 4px';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = watched.has(ch.id);
+    cb.onchange = async () => {
+      const cur = await window.api.cliqGet();
+      const w = cur.watched.filter((x) => x.id !== ch.id);
+      if (cb.checked) w.push({ id: ch.id, name: ch.name || ch.id });
+      drawCliqList(await window.api.cliqSet({ watched: w }));
+    };
+    l.append(cb, document.createTextNode(' ' + (ch.name || ch.id) + (ch.type ? ` · ${ch.type}` : '')));
+    box.appendChild(l);
+  }
+}
+$('btnCliqCheck').onclick = async () => {
+  $('cliqInfo').textContent = 'Проверяю…';
+  const r = await window.api.cliqCheck();
+  $('cliqInfo').textContent = r.error ? 'Ошибка: ' + r.error
+    : r.ok ? `✓ Всё нужное есть. Инструменты Cliq на сервере: ${r.cliqTools.join(', ')}.`
+    : `Не хватает: ${r.missing.join('; ')}. Добавьте их в mcp.zoho.com → Configure Tools → Zoho Cliq. Сейчас на сервере инструментов: ${r.total}` + (r.cliqTools.length ? ` (Cliq: ${r.cliqTools.join(', ')})` : ', инструментов Cliq нет') + '.';
+};
+$('btnCliqChats').onclick = async () => {
+  $('cliqInfo').textContent = 'Загружаю чаты…';
+  const r = await window.api.cliqChats();
+  if (!r.ok) { $('cliqInfo').textContent = 'Ошибка: ' + r.error; return; }
+  cliqChatsList = r.chats;
+  $('cliqInfo').textContent = `Чатов: ${r.chats.length}. Отметьте, какие слушать.`;
+  drawCliqList(await window.api.cliqGet());
+};
+$('cliqOn').onchange = () => window.api.cliqSet({ enabled: $('cliqOn').checked });
+$('cliqInterval').onchange = () => window.api.cliqSet({ interval: Number($('cliqInterval').value) });
+$('cliqMe').onchange = () => window.api.cliqSet({ myName: $('cliqMe').value.trim() });
+window.api.onCliqStatus((st) => { $('cliqInfo').textContent = st.text; });
+
+function renderCliqEvent(ev) {
+  const el = add('mailcard tgcard', '');
+  const src = document.createElement('div'); src.className = 'tgsrc';
+  const a = document.createElement('span'); a.textContent = '💬 Zoho Cliq · ' + ev.title;
+  const kind = document.createElement('em'); kind.textContent = ev.count > 1 ? `${ev.count} сообщ.` : '';
+  src.append(a, kind); el.appendChild(src);
+  for (const m of ev.messages || []) {
+    const row = document.createElement('div'); row.className = 'tgmsg';
+    const who = document.createElement('span'); who.className = 'tgwho'; who.textContent = (m.who || 'Кто-то') + ': ';
+    row.append(who, document.createTextNode(m.text || ''));
+    if (m.date) { const t = document.createElement('span'); t.className = 'tgtime'; t.textContent = new Date(m.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); row.appendChild(t); }
+    el.appendChild(row);
+  }
+}
+
 // ---------- Zoho MCP ----------
 let zohoState = { activeId: null, projects: [] };
 let zohoDelArmed = false;
@@ -1831,6 +1911,7 @@ function showZohoStatus(a) {
   else el.textContent = (st.ok ? '✓ ' : '✗ Не подключено: ') + st.text + (st.at ? '  (' + new Date(st.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ')' : '');
 }
 async function renderZoho() {
+  renderCliq().catch(() => {});
   const a = await refreshZoho();
   const sel = $('zohoSelect');
   sel.innerHTML = '';
@@ -2749,6 +2830,8 @@ window.api.onEvent((ev) => {
     h.textContent = ev.missed ? `⏰ Пропущенное напоминание (${ev.when})` : `⏰ Напоминание · ${ev.when}`;
     el.appendChild(h);
     el.appendChild(document.createTextNode(ev.text));
+  } else if (ev.type === 'cliq') {
+    renderCliqEvent(ev);
   } else if (ev.type === 'tg') {
     renderTgEvent(ev);
     if (ev.cost) add('cost', '≈ $' + ev.cost.toFixed(5));

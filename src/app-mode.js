@@ -13,6 +13,7 @@ const path = require('path');
 const { Agent } = require('./agent');
 const { ZohoProjects } = require('./zoho');
 const zohoAuth = require('./zoho-auth');
+const { CliqWatcher } = require('./cliq');
 const wp = require('./whispaste');
 const vosk = require('./stt/vosk');
 const aliases = require('./aliases');
@@ -972,6 +973,13 @@ async function processMailQueue() {
     }
     return;
   }
+  if (m.kind === 'cliq') {
+    try { await processCliq(m); } catch (e) { console.log('cliq notify failed: ' + e.message); } finally {
+      mailBusy = false;
+      if (mailQueue.length) setTimeout(processMailQueue, 300);
+    }
+    return;
+  }
   if (m.kind === 'tg') {
     try { await processTg(m); } catch (e) { console.log('tg notify failed: ' + e.message); } finally {
       mailBusy = false;
@@ -1107,6 +1115,54 @@ async function zohoCheck(id) {
   } finally {
     zohoChecking = false;
   }
+}
+
+// ---------- Zoho Cliq: только прослушивание (src/cliq.js) ----------
+// Через MCP-сервер активного проекта Zoho; раз в N секунд — новые сообщения в отмеченных чатах.
+const cliqCfg = () => { const c = loadSettings().cliq || {}; return { enabled: !!c.enabled, watched: Array.isArray(c.watched) ? c.watched : [], interval: c.interval || 30, myName: c.myName || '' }; };
+function setCliqCfg(patch) { const s = loadSettings(); s.cliq = { ...(s.cliq || {}), ...patch }; saveSettings(s); }
+async function zohoConn() {
+  const a = zoho && zoho.active();
+  if (!a) return null;
+  const url = zoho.url(a.id);
+  let token = null, auth = zoho.getAuth(a.id);
+  if (auth) {
+    const f = await zohoAuth.freshToken(auth);
+    if (f.auth !== auth) zoho.setAuth(a.id, f.auth);
+    token = f.token;
+  }
+  return { url, token };
+}
+let cliqW = null;
+function cliqWatcher() {
+  if (cliqW) return cliqW;
+  const st = path.join(app.getPath('userData'), 'cliq-state.json');
+  let state; try { state = JSON.parse(fs.readFileSync(st, 'utf8')); } catch (_) { state = { lastSeen: {} }; }
+  cliqW = new CliqWatcher({
+    conn: zohoConn,
+    getWatched: () => cliqCfg().watched,
+    getMyName: () => cliqCfg().myName,
+    state, saveState: (x) => { try { fs.writeFileSync(st, JSON.stringify(x)); } catch (_) {} },
+    onBatch: (b) => { mailQueue.push({ kind: 'cliq', ...b }); processMailQueue(); },
+    log: (t) => { console.log(t); send('cliq:status', { text: t }); }
+  });
+  return cliqW;
+}
+function restartCliq() {
+  const c = cliqCfg();
+  if (c.enabled && c.watched.length) cliqWatcher().start(c.interval); else if (cliqW) cliqW.stop();
+}
+// Как Telegram: какой чат, кто пишет, текст — как есть (бесплатно); длинное — начало.
+async function processCliq(b) {
+  const say = (t) => spokenText({ text: t });
+  const parts = b.messages.slice(-5).map((m) => `${m.who || 'Кто-то'} пишет: ${say(m.text)}`);
+  let spoken = `Клик, ${b.name}. ` + parts.join(' ');
+  if (spoken.length > 700) spoken = spoken.slice(0, 700).replace(/\s+\S*$/, '') + '…';
+  send('agent:event', { type: 'cliq', chatId: b.chatId, title: b.name, count: b.messages.length,
+    messages: b.messages.map((m) => ({ id: m.id, who: m.who, text: m.text, date: m.time })) });
+  const last = b.messages[b.messages.length - 1];
+  if (!windowVisible() && Notification.isSupported()) new Notification({ title: '💬 Cliq · ' + b.name, body: `${last.who}: ${last.text}`.slice(0, 240) }).show();
+  if (!agentBusy) speak(spoken, { cache: false });
 }
 
 function initZoho() {
@@ -2108,6 +2164,19 @@ function registerIpc() {
     tracked: youtube ? youtube.list().map((c) => c.id) : []
   }));
   ipcMain.handle('zoho:list', () => zoho.list());
+  ipcMain.handle('cliq:get', () => cliqCfg());
+  ipcMain.handle('cliq:check', async () => { try { return await cliqWatcher().check(); } catch (e) { return { ok: false, error: zohoAuth.redact(e.message, '') }; } });
+  ipcMain.handle('cliq:chats', async () => { try { return { ok: true, chats: await cliqWatcher().chats() }; } catch (e) { return { ok: false, error: e.message }; } });
+  ipcMain.handle('cliq:set', (_e, patch = {}) => {
+    const p = {};
+    if (typeof patch.enabled === 'boolean') p.enabled = patch.enabled;
+    if (Array.isArray(patch.watched)) p.watched = patch.watched.slice(0, 50).map((w) => ({ id: String(w.id), name: String(w.name || w.id).slice(0, 60) }));
+    if ([15, 30, 60, 120].includes(Number(patch.interval))) p.interval = Number(patch.interval);
+    if (typeof patch.myName === 'string') p.myName = patch.myName.slice(0, 60);
+    setCliqCfg(p);
+    restartCliq();
+    return cliqCfg();
+  });
   ipcMain.handle('zoho:add', (_e, { name, url } = {}) => {
     try { const id = zoho.add(name, url); send('zoho:changed'); return { ok: true, id }; } catch (e) { return { ok: false, text: e.message }; }
   });
@@ -2349,6 +2418,7 @@ function init() {
   migratePendingKey();
   vosk.setup();
   initZoho();
+  setTimeout(restartCliq, 8000);
   registerIpc();
   createWindow();
   createTray();

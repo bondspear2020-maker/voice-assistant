@@ -215,4 +215,19 @@ async function freshToken(auth) {
   return { token: n.access_token, auth: n };
 }
 
-module.exports = { request, probe, callTool, login, refresh, freshToken, redact, discover };
+// Вызов инструмента в уже открытой сессии (несколько вызовов подряд — без повторного initialize).
+async function callInSession(url, sess, name, args, id = 3) {
+  const r = await post(url, sess.headers, { jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args || {} } });
+  if (r.status === 401 || r.status === 403) return { needAuth: true };
+  if (!r.ok) return { ok: false, text: `Инструмент ${name}: сервер ответил ${r.status}: ${cut(r.text, 200)}` };
+  const m = parseMcp(r, id);
+  if (!m) return { ok: false, text: 'Пустой ответ инструмента.' };
+  if (m.error) return { ok: false, text: `Инструмент ${name}: ${cut(m.error.message || JSON.stringify(m.error), 200)}` };
+  const text = ((m.result && m.result.content) || []).map((c) => c.text || '').join('\n');
+  if (m.result && m.result.isError) return { ok: false, text: `Инструмент ${name} вернул ошибку: ${cut(text, 200)}` };
+  let json = (m.result && m.result.structuredContent) || null;
+  if (!json) { try { json = JSON.parse(text); } catch (_) {} }
+  return { ok: true, text, json };
+}
+
+module.exports = { request, probe, callTool, login, refresh, freshToken, redact, discover, openSession, callInSession };

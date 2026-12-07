@@ -48,6 +48,12 @@ srv.listen(0, '127.0.0.1', async () => {
     // не хватает инструментов — говорим, каких
     tools = tools.filter((t) => t.name !== 'list_messages');
     assert.match((await w.check()).missing.join(), /list_messages/);
+    // вложенные параметры Zoho MCP: path_variables.CHAT_ID, query_params.limit — без лишнего chat_id наверху
+    const nested = { inputSchema: { properties: { path_variables: { type: 'object', properties: { CHAT_ID: { type: 'string' } } }, query_params: { type: 'object', properties: { limit: { type: 'string' } } } } } };
+    assert.deepStrictEqual(argsFor(nested, { chatId: 'CT_1', limit: 20 }), { path_variables: { CHAT_ID: 'CT_1' }, query_params: { limit: '20' } });
+    assert.deepStrictEqual(argsFor({ inputSchema: { properties: { chatid: { type: 'string' } } } }, { chatId: 'X' }), { chatid: 'X' });
+    const { schemaHint } = require(process.argv[2] + '/src/cliq.js');
+    assert.strictEqual(schemaHint(nested), 'path_variables.CHAT_ID, query_params.limit');
     console.log('cliq: ok');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { srv.close(); }
 });

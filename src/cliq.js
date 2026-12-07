@@ -18,23 +18,40 @@ function findTools(tools) {
   return { chats: by(NEED.chats), messages: by(NEED.messages), channels: by(NEED.channels) };
 }
 
-// Аргументы — по схеме инструмента: как бы ни назывался параметр (chat_id, chatId, CHAT_ID…).
+// Аргументы — по схеме инструмента, как бы ни назывался параметр и где бы он ни лежал:
+// chat_id / chatId / CHAT_ID наверху или внутри «path_variables», «query_params» и т.п. (у Zoho MCP бывает вложенно).
 function argsFor(tool, want) {
-  const props = (tool && tool.inputSchema && tool.inputSchema.properties) || {};
-  const names = Object.keys(props);
-  const pick = (re) => names.find((n) => re.test(n));
-  const a = {};
-  if (want.chatId != null) { const k = pick(/^chat_?id$/i) || pick(/chat/i) || 'chat_id'; a[k] = want.chatId; }
-  if (want.limit != null) { const k = pick(/^(limit|count|max|page_?size)$/i); if (k) a[k] = props[k].type === 'string' ? String(want.limit) : want.limit; }
-  // Вложенные параметры («path»/«query» у некоторых серверов Zoho)
-  for (const n of names) {
-    const p = props[n];
-    if (p && p.type === 'object' && p.properties && Object.keys(p.properties).some((k) => /chat_?id/i.test(k)) && want.chatId != null) {
-      const k = Object.keys(p.properties).find((x) => /chat_?id/i.test(x));
-      a[n] = { ...(a[n] || {}), [k]: want.chatId };
+  const root = (tool && tool.inputSchema) || {};
+  const out = {};
+  let chatSet = false;
+  const walk = (schema, target) => {
+    const props = (schema && schema.properties) || {};
+    for (const [k, p] of Object.entries(props)) {
+      if (p && p.type === 'object' && p.properties) {
+        const sub = {};
+        walk(p, sub);
+        if (Object.keys(sub).length) target[k] = sub;
+      } else if (want.chatId != null && /^chat_?id$|^chatid$/i.test(k)) {
+        target[k] = want.chatId; chatSet = true;
+      } else if (want.limit != null && /^(limit|count|max|page_?size)$/i.test(k)) {
+        target[k] = p && p.type === 'string' ? String(want.limit) : want.limit;
+      }
     }
+  };
+  walk(root, out);
+  if (want.chatId != null && !chatSet) {
+    // параметр называется иначе (например, «id» или «chat») — берём первый подходящий наверху
+    const k = Object.keys(root.properties || {}).find((n) => /chat|^id$/i.test(n));
+    out[k || 'chat_id'] = want.chatId;
   }
-  return a;
+  return out;
+}
+// Для сообщения об ошибке: какие параметры ждёт инструмент.
+function schemaHint(tool) {
+  const names = [];
+  const walk = (s, pre) => { for (const [k, p] of Object.entries((s && s.properties) || {})) { if (p && p.properties) walk(p, pre + k + '.'); else names.push(pre + k); } };
+  walk(tool && tool.inputSchema, '');
+  return names.join(', ') || 'без параметров';
 }
 
 // Самый большой массив объектов в ответе (где бы он ни лежал: data, chats, messages, list…).
@@ -124,7 +141,7 @@ class CliqWatcher {
       let id = 10, changed = false;
       for (const w of watched) {
         const r = await zohoAuth.callInSession(x.url, x.s, x.tools.messages.name, argsFor(x.tools.messages, { chatId: w.id, limit: 20 }), id++);
-        if (!r.ok) { this.log(`Cliq ${w.name}: ${r.text}`); continue; }
+        if (!r.ok) { this.log(`Cliq ${w.name}: ${r.text} (параметры инструмента: ${schemaHint(x.tools.messages)})`); continue; }
         const msgs = parseMessages(r.json).sort((a, b) => a.time - b.time);
         const last = Number(this.state.lastSeen[w.id] || 0);
         const top = msgs.reduce((t, m) => Math.max(t, m.time), last);
@@ -150,4 +167,4 @@ class CliqWatcher {
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { WRITE, CliqWatcher, findTools, argsFor, parseChats, parseMessages };
+module.exports = { WRITE, CliqWatcher, findTools, argsFor, schemaHint, parseChats, parseMessages };

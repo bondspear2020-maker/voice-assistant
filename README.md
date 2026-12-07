@@ -17,7 +17,7 @@
 ## Выпуск версии
 
 1. Поднять `version` в `package.json`, добавить запись в `src/changelog.js`, закоммитить в `main`.
-2. `git push origin main main:release` — с этого момента версию получат все компьютеры.
+2. `git push origin main main:release main:release-linux` — с этого момента версию получат все компьютеры (Windows — ветка `release`, Linux — `release-linux`).
 
 В репозитории нет `node_modules` и модели речи `src/models/vosk-model-small-ru-0.4.tar.gz` — они входят в полный установщик.
 

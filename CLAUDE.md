@@ -1,11 +1,11 @@
 # Голосовой помощник — инструкция для разработчика (Claude)
 
-Программа: голосовой помощник для Windows на Electron 33 и Claude API. Владелец — пользователь GitHub `bondspear2020-maker`
+Программа: голосовой помощник для Windows и Linux на Electron 33 и Claude API. Владелец — пользователь GitHub `bondspear2020-maker`
 (почта `bondspear2020@gmail.com`). Общение, интерфейс, тексты, комментарии в коде и журнал версий — **на русском**.
 
 ## Как устроено
 
-- `package.json` — версия программы (`version`), репозиторий и ветка обновлений (`updateRepo`, `updateBranch: release`).
+- `package.json` — версия программы (`version`), репозиторий и ветки обновлений по платформам (`updateRepo`, `updateBranches`: Windows — `release`, Linux — `release-linux`).
 - `src/main.js` — точка входа; `src/runtime.js` выбирает, какую версию кода запускать (обновления лежат в `%APPDATA%\VoiceAssistant\updates\`).
 - `src/updater.js` — обновление с GitHub: читает `package.json` ветки `release`, скачивает архив ветки (берёт только `package.json` и `src/`).
 - `src/app-mode.js` — основной процесс: окно, трей, голос, IPC, обновления, фон по погоде, доработки.
@@ -15,6 +15,13 @@
 - Модули: `mail.js` (Gmail), `weather.js` + `weather-fx.js` (погода и живой фон), `watch.js` («Что посмотреть?», IMDb), `devrequests.js` (доработки голосом),
   `avatars.js` + `src/avatar-packs/` (скинпаки), `youtube.js`, `twitch-*.js`, `telegram.js`, `tts.js`, `stt/` и др.
 - `tools/avatars/` — генераторы скинпаков (Python: cairosvg, Pillow, numpy, scipy). `tests/` — проверки.
+
+## Платформы
+
+- **Windows** и **Linux** (x64) — один код. Windows-только: PowerShell (`winctl.js`, `hotkey.js` — удержание Ctrl+Alt), установщик (`installer-core.js`, `setup-mode.js`).
+  Linux: окна — `wmctrl` (`winctl-linux.js`), программы по «виндовым» именам и автозапуск — `platform-linux.js`, голос — Ctrl+Alt+Пробел.
+- Меняя то, что зависит от системы (запуск программ, окна, пути, горячие клавиши), — делайте для обеих платформ или проверяйте `process.platform`.
+- Полный установщик Linux (.deb) собирает `tools/linux/build.sh`; обычные обновления на Linux приходят так же, из `release-linux`.
 
 ## Ограничения
 
@@ -36,7 +43,9 @@
    ```
 3. `node tests/run.js` — всё должно пройти.
 4. Коммит в `main` (подпись: строки `Co-Authored-By` / `Claude-Session`, как в прошлых коммитах), затем
-   `git push origin main main:release` — с этого момента все компьютеры получат версию в течение 2 минут.
+   `git push origin main main:release main:release-linux` — **всегда во все ветки платформ сразу** (Windows — `release`, Linux — `release-linux`);
+   с этого момента все компьютеры на обеих платформах получат версию в течение 2 минут. Код один на обе платформы: различия — внутри
+   (`process.platform`, `src/platform-linux.js`, `src/winctl-linux.js`), отдельного кода в ветках нет.
 5. Проверка: `NODE_USE_ENV_PROXY=1` и `Updater` из `src/updater.js` против настоящего GitHub — видит новую версию и ставит её.
 6. В ответе владельцу **первой строкой** скажите, до какой версии обновилась программа: «Обновил до версии X.Y.Z» — и коротко, что в ней.
    Программа после обновления тоже сама говорит «Я обновилась до версии X.Y.Z» и, если в `requests` есть номера доработок, — какая доработка готова.
@@ -71,7 +80,7 @@ VA-REQUEST: VA-ГГГГММДД-ЧЧММСС
    - Неясно, что именно нужно → ничего не менять, статус `question`, в `note` — короткий вопрос (по-русски, его прочитают голосом).
    - Нельзя/вредно/невозможно без смены Electron и библиотек → `declined` или `question` с причиной в `note`.
    - Не получилось (тесты не проходят и починить не удаётся) → не выпускать; `failed` с кратким объяснением.
-5. `dev/requests.json` коммитить в `main` и выталкивать в обе ветки (`git push origin main main:release`) — программа читает статусы из `release`
+5. `dev/requests.json` коммитить в `main` и выталкивать во все ветки (`git push origin main main:release main:release-linux`) — программа читает статусы из своей ветки выпуска
    каждые 2 минуты и проговаривает вопросы и отказы; «готово» она рассказывает сама после обновления (поле `speech`).
 6. Если новых задач нет — ничего не коммитить и закончить.
 7. Итог работы начинайте с «Обновил до версии X.Y.Z» (или «Версию не выпускал», если были только вопросы и отказы).

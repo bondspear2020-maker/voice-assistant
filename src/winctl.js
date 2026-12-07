@@ -185,4 +185,5 @@ async function closeFolders({ path: p, title, all, resolvedPath } = {}) {
   return `Закрыто окон Проводника: ${closed.length} (${closed.join(', ')})`;
 }
 
-module.exports = { listOpen, closeApp, closeFolders, runPs, PROTECTED };
+// На Linux — своя реализация через wmctrl (тот же интерфейс).
+module.exports = process.platform === 'linux' ? require('./winctl-linux') : { listOpen, closeApp, closeFolders, runPs, PROTECTED };

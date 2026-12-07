@@ -93,7 +93,9 @@ const tools = [
     run: async (input) => {
       const args = explorerArgs(input || {});
       if (process.platform !== 'win32') {
-        const target = args.length ? args[0].replace(/^\/select,/, '').replace(/"/g, '') : app.getPath('home');
+        // Linux/macOS: открываем папку в файловом менеджере системы
+        const inp = input || {};
+        const target = inp.path ? String(inp.path) : inp.location === 'this_pc' ? '/' : inp.location ? locationPath(inp.location) : app.getPath('home');
         const err = await shell.openPath(target);
         if (err) throw new Error(err);
       } else {
@@ -116,6 +118,7 @@ const tools = [
     run: async ({ target }) => {
       if (/^tg:\/\/?$/i.test(target)) { await shell.openExternal('tg://'); return 'Запущен Telegram'; }
       if (!SAFE_NAME.test(target)) throw new Error('Недопустимые символы в имени программы');
+      if (process.platform === 'linux') return require('./platform-linux').openApp(target, shell);
       if (process.platform !== 'win32') {
         const err = await shell.openPath(target);
         return err ? `Ошибка: ${err}` : `Открыто: ${target}`;

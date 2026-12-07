@@ -170,6 +170,8 @@ const hotkey = require('./hotkey');
 
 const HOTKEY = 'Control+Shift+Space'; // показать/скрыть окно
 const MIC_BACKUP_HOTKEY = 'Control+Alt+Space'; // запасной способ: нажать — запись, нажать ещё раз — стоп
+// На Linux удержание Ctrl+Alt не отследить (нет PowerShell/user32) — основной способ там Ctrl+Alt+Пробел.
+const VOICE_HOW = process.platform === 'win32' ? 'удерживайте Ctrl+Alt' : 'нажмите Ctrl+Alt+Пробел, скажите и нажмите ещё раз';
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
 let win = null;
@@ -271,8 +273,11 @@ const mailConfig = () => {
 const mailConfigured = () => { const c = mailConfig(); return !!(c.email && c.password); };
 
 // Автозапуск с Windows — нужен, чтобы запланированные письма уходили, даже если программу не открывали вручную.
-const autostartEnabled = () => process.platform === 'win32' && app.getLoginItemSettings().openAtLogin;
+// Linux — файл ~/.config/autostart/voice-assistant.desktop (platform-linux.js).
+const autostartEnabled = () => process.platform === 'linux' ? require('./platform-linux').autostartEnabled()
+  : process.platform === 'win32' && app.getLoginItemSettings().openAtLogin;
 function setAutostart(on) {
+  if (process.platform === 'linux') { try { require('./platform-linux').setAutostart(on); } catch (e) { console.log('autostart: ' + e.message); } return; }
   if (process.platform !== 'win32') return;
   app.setLoginItemSettings({ openAtLogin: !!on, path: process.execPath });
 }
@@ -526,7 +531,14 @@ const UPDATE_EVERY = 2 * 60 * 1000; // проверка репозитория, 
 const AFTER_UPDATE = process.argv.includes('--after-update');
 let updaterObj = null;
 const rtInfo = () => global.__vaRuntime || { updated: false, version: getVersion(), baseVersion: getVersion() };
-const updater = () => updaterObj || (updaterObj = new Updater({ repo: require('../package.json').updateRepo, branch: require('../package.json').updateBranch || 'release', userData: app.getPath('userData'), rt: rtInfo() }));
+// Ветка выпуска своя для каждой платформы: Windows — release, Linux — release-linux.
+// Каждая версия выпускается сразу во все ветки (git push origin main main:release main:release-linux).
+function updateBranch() {
+  const pkg = require('../package.json');
+  const own = pkg.updateBranches && pkg.updateBranches[process.platform];
+  return own || pkg.updateBranch || 'release';
+}
+const updater = () => updaterObj || (updaterObj = new Updater({ repo: require('../package.json').updateRepo, branch: updateBranch(), userData: app.getPath('userData'), rt: rtInfo() }));
 const autoUpdate = () => loadSettings().autoUpdate !== false;
 const sendUpdate = () => send('update:status', updateInfo());
 function updateInfo() {
@@ -1217,6 +1229,13 @@ async function llmStatus() {
 async function llmInstall() {
   if (llmJob && !llmJob.done && !llmJob.error) return false;
   if (await ollama.version()) { llmProgress({ kind: 'install', percent: 100, text: 'Ollama уже установлена и запущена.', done: true }); return true; }
+  if (process.platform === 'linux') {
+    // На Linux установщик Ollama — скрипт, ему нужен sudo: даём команду и открываем страницу.
+    shell.openExternal('https://ollama.com/download/linux');
+    llmProgress({ kind: 'install', percent: null, done: true,
+      error: 'На Linux Ollama ставится одной командой в терминале: curl -fsSL https://ollama.com/install.sh | sh — потом нажмите «Проверить».' });
+    return false;
+  }
   const ac = new AbortController();
   llmProgress({ kind: 'install', percent: 0, text: 'Скачиваю установщик Ollama…', error: '', done: false, abort: ac });
   try {
@@ -1674,7 +1693,7 @@ function initVosk() {
   vosk.init({
     onPartial: (text) => { if (micState === 'recording' && activeEngine === 'vosk') send('agent:event', { type: 'partial', text }); }
   }).then(() => {
-    if (voskWaitNotice) { voskWaitNotice = false; inform('Голосовой ввод готов: удерживайте Ctrl+Alt и говорите.'); }
+    if (voskWaitNotice) { voskWaitNotice = false; inform(`Голосовой ввод готов: ${VOICE_HOW}.`); }
   }).catch((e) => {
     voskWaitNotice = false;
     inform('Голос: ' + e.message);
@@ -1801,11 +1820,12 @@ function registerIpc() {
     daily: getDaily(),
     browser: loadSettings().browser || 'default', browserPath: loadSettings().browserPath || '',
     usage: (usageLog || (usageLog = new UsageLog(path.join(app.getPath('userData'), 'usage.json')))).summary(),
-    autostartAvailable: process.platform === 'win32',
+    autostartAvailable: process.platform === 'win32' || process.platform === 'linux',
     vosk: vosk.status(),
     model: getModel(),
     language: getLanguage(),
     hotkey: HOTKEY,
+    platform: process.platform,
     version: getVersion(),
     encrypted: safeStorage.isEncryptionAvailable()
   }));
@@ -2344,7 +2364,7 @@ function init() {
   if (getEngine() === 'vosk') initVosk();
   if (getEngine() === 'elevenlabs') scribe.init().catch((e) => inform('Голос: ' + e.message));
   // Автозапуск с Windows включён по умолчанию (один раз; дальше — как выбрал пользователь в настройках).
-  { const s = loadSettings(); if (!s.autostartDefaulted && process.platform === 'win32') { setAutostart(true); s.autostartDefaulted = true; saveSettings(s); } }
+  { const s = loadSettings(); if (!s.autostartDefaulted && (process.platform === 'win32' || process.platform === 'linux')) { setAutostart(true); s.autostartDefaulted = true; saveSettings(s); } }
   restartMailWatch();
   // Telegram: подключаемся по сохранённой сессии и следим за выбранными чатами; старые картинки (старше недели) удаляем.
   tg.cleanMedia();
@@ -2363,7 +2383,7 @@ function init() {
       saveSettings(s);
       tray.displayBalloon({
         title: 'Голосовой помощник',
-        content: 'Программа работает в трее. Голос: удерживайте Ctrl+Alt. Окно: ярлык или Ctrl+Shift+Space.'
+        content: `Программа работает в трее. Голос: ${VOICE_HOW}. Окно: ярлык или Ctrl+Shift+Space.`
       });
     }
   }

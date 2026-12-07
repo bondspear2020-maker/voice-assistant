@@ -33,6 +33,13 @@ function detect(force = false) {
       if (p) cache.push({ id: b.id, name: b.name, path: p });
     }
   }
+  if (process.platform === 'linux') {
+    const { browserPath } = require('./platform-linux');
+    for (const b of KNOWN) {
+      const p = browserPath(b.id);
+      if (p) cache.push({ id: b.id, name: b.name, path: p });
+    }
+  }
   return cache;
 }
 

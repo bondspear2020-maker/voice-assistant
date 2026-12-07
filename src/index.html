@@ -1058,7 +1058,9 @@ async function openSettings(tab) {
   fillSecret('apiKey', s.hasKey); fillSecret('wpToken', s.hasWhispasteToken);
   $('keyState').textContent = s.hasKey ? saved : 'Ключ ещё не задан.';
   $('wpState').textContent = s.hasWhispasteToken ? saved.replace('Ключ', 'Токен') : 'Токен ещё не задан. Включите «Local Automation API» в настройках WhisPaste и скопируйте токен.';
-  $('hotkeyInfo').textContent = 'Голос: удерживайте Ctrl+Alt и говорите, отпустите — отправить (запасной: Ctrl+Alt+Пробел, нажать и нажать ещё раз). Окно: ' + s.hotkey.replace('Control', 'Ctrl') + '.';
+  $('hotkeyInfo').textContent = (s.platform === 'win32'
+    ? 'Голос: удерживайте Ctrl+Alt и говорите, отпустите — отправить (запасной: Ctrl+Alt+Пробел, нажать и нажать ещё раз). Окно: '
+    : 'Голос: нажмите Ctrl+Alt+Пробел и говорите, нажмите ещё раз — отправить. Окно: ') + s.hotkey.replace('Control', 'Ctrl') + '.';
   renderAliases(await window.api.getAliases());
   renderContacts(await window.api.getContacts());
   $('autostart').checked = s.autostart;
@@ -2577,6 +2579,7 @@ $('llmOn').onchange = async () => {
 $('llmCompose').onchange = () => window.api.llmSet({ composeMail: $('llmCompose').checked });
 $('llmPage').onclick = (e) => { e.preventDefault(); window.api.llmOpenPage(); };
 
+let isWin = true; // платформа — из getSettings (на Linux голос включается Ctrl+Alt+Пробел)
 // ---------- Визуализация исполнения ----------
 // Главный процесс шлёт { type:'pipe', step, state }: каждый шаг команды — значок в шапке.
 const PIPE_SVG = {
@@ -2695,7 +2698,7 @@ window.api.onEvent((ev) => {
     add('tool', ev.text);
   } else if (ev.type === 'mic') {
     if (ev.state === 'starting') setStatus('🎤 Запускаю запись…', true);
-    else if (ev.state === 'recording') setStatus('🎤 Слушаю… (отпустите Ctrl+Alt, когда закончите)', true);
+    else if (ev.state === 'recording') setStatus(isWin ? '🎤 Слушаю… (отпустите Ctrl+Alt, когда закончите)' : '🎤 Слушаю… (Ctrl+Alt+Пробел — закончить)', true);
     else if (ev.state === 'transcribing') setStatus('Распознаю речь…', false);
     else setStatus('', false);
   } else if (ev.type === 'partial') {
@@ -2761,7 +2764,7 @@ window.api.onEvent((ev) => {
 });
 window.api.onFocus(() => $('input').focus());
 window.api.onOpenSettings((tab) => openSettings(tab));
-window.api.getSettings().then((s) => { $('ver').textContent = 'v' + s.version; savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
+window.api.getSettings().then((s) => { isWin = s.platform === 'win32'; if (!isWin) { $('btnMic').title = 'Голосовой ввод (Ctrl+Alt+Пробел)'; $('hint').innerHTML = $('hint').innerHTML.replace('удерживайте Ctrl+Alt', 'Ctrl+Alt+Пробел'); } $('ver').textContent = 'v' + s.version; savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
 </script>
 </body>
 </html>

@@ -1,11 +1,15 @@
 {
   "name": "claude-assistant",
   "productName": "Голосовой помощник",
-  "version": "1.75.0",
+  "version": "1.76.0",
   "description": "Голосовой агент-помощник на основе Claude (встроенное офлайн-распознавание речи Vosk)",
   "main": "src/main.js",
   "updateRepo": "bondspear2020-maker/voice-assistant",
   "updateBranch": "release",
+  "updateBranches": {
+    "win32": "release",
+    "linux": "release-linux"
+  },
   "scripts": {
     "start": "electron ."
   },

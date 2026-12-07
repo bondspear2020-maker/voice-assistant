@@ -529,6 +529,7 @@ async function processSuggest({ item }) {
 // ---------- YouTube ----------
 // ---------- Обновления с GitHub (см. updater.js и runtime.js) ----------
 const UPDATE_EVERY = 2 * 60 * 1000; // проверка репозитория, пока программа работает (простой запрос к GitHub)
+const DEV_CHECK_EVERY = 30 * 1000; // пока ждём доработку — чаще
 const AFTER_UPDATE = process.argv.includes('--after-update');
 let updaterObj = null;
 const rtInfo = () => global.__vaRuntime || { updated: false, version: getVersion(), baseVersion: getVersion() };
@@ -576,9 +577,11 @@ function whatsNew(from, to) {
 }
 
 // Можно ли перезапуститься незаметно: никто не говорит с помощником и окно не на виду (или человек отошёл).
-function idleForUpdate() {
+// urgent — ждём выпуска доработки: человек сам ждёт новую версию, поэтому окно на виду не помеха — лишь бы не шёл разговор.
+function idleForUpdate(urgent = false) {
   if (agentBusy || micState !== 'idle' || mailBusy) return false;
   if (ttsAbort) return false; // ещё говорит
+  if (urgent) return true;
   // окно скрыто — сразу; на виду — когда полминуты не трогали клавиатуру и мышь (переписка сохранится)
   return !win || !win.isVisible() || win.isMinimized() || powerMonitor.getSystemIdleTime() >= 30;
 }
@@ -587,6 +590,14 @@ let applyTimer = null;
 let devObj = null;
 const devReq = () => devObj || (devObj = new DevRequests(path.join(app.getPath('userData'), 'dev-requests.json')));
 const devChanged = () => send('dev:changed', devReq().list());
+// Ждём доработку: задача отправлена недавно (до 6 часов) и ещё не решена, или уже готова в версии новее нашей.
+// Тогда GitHub проверяем чаще (раз в 30 секунд), а вышедшую версию ставим сразу, не дожидаясь, пока окно спрячут.
+const DEV_WAIT_MS = 6 * 60 * 60 * 1000;
+function devWaiting() {
+  const now = Date.now();
+  return devReq().list().some((x) => (['sent', 'working'].includes(x.status) && now - (x.at || 0) < DEV_WAIT_MS) ||
+    (x.status === 'done' && x.doneIn && /^\d+\.\d+\.\d+$/.test(x.doneIn) && runtime.cmp(x.doneIn, getVersion()) > 0));
+}
 // Доработки, сделанные в версиях после from (по полю requests журнала): отмечаем «готово» и возвращаем их короткие тексты.
 function devDoneIn(from, to) {
   let log = [];
@@ -657,16 +668,20 @@ async function devStatuses() {
   }
 }
 // Скачанное обновление ставим «на лету»: ждём простоя (проверяем раз в минуту) и перезапускаемся в том же виде — окно скрыто, если было скрыто.
+// Если ждём доработку — проверяем каждые 10 секунд и не ждём, пока окно спрячут (см. devWaiting).
 function applyWhenIdle() {
   if (applyTimer) return;
+  let ticks = 0;
   const tryNow = () => {
     if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; return; }
-    if (!autoUpdate() || !idleForUpdate()) return;
+    const urgent = devWaiting();
+    if (!urgent && ticks++ % 6) return; // обычное обновление — раз в минуту
+    if (!autoUpdate() || !idleForUpdate(urgent)) return;
     clearInterval(applyTimer); applyTimer = null;
     const hidden = !win || !win.isVisible() || win.isMinimized();
     updateAnnounce(updater().last.latest).then(() => restartApp({ hidden }));
   };
-  applyTimer = setInterval(tryNow, 60 * 1000);
+  applyTimer = setInterval(tryNow, 10 * 1000);
   tryNow();
 }
 // Защита от вечного перезапуска: при запуске перезапускаемся ради обновления не чаще раза в 3 минуты.
@@ -713,7 +728,7 @@ async function backgroundUpdate() {
   if (!autoUpdate() || !updater().repo) return;
   const before = updater().last && updater().last.status;
   const r = await updateNow();
-  devStatuses().catch(() => {});
+  await devStatuses().catch(() => {}); // сначала статусы: «готово в версии X» делает обновление срочным
   if (r.status === 'ready') {
     applyWhenIdle();
   }
@@ -2431,7 +2446,13 @@ function init() {
       if (!quiet && await startupUpdate()) return; // ставится новая версия — сейчас перезапустимся
       // Скачанная версия запустилась — больше её не откатываем.
       if (rtInfo().updated) setTimeout(() => runtime.confirm(app.getPath('userData'), rtInfo().version), 15000);
-      setInterval(() => backgroundUpdate().catch(() => {}), UPDATE_EVERY);
+      // Раз в 2 минуты, а пока ждём доработку — раз в 30 секунд (готовая версия ставится сама, без действий человека).
+      let lastBg = Date.now(), bgBusy = false;
+      setInterval(() => {
+        if (bgBusy || Date.now() - lastBg < (devWaiting() ? DEV_CHECK_EVERY : UPDATE_EVERY) - 1000) return;
+        lastBg = Date.now(); bgBusy = true;
+        backgroundUpdate().catch(() => {}).finally(() => { bgBusy = false; });
+      }, DEV_CHECK_EVERY);
       const s = loadSettings();
       const updatedFrom = s.lastSeenVersion && s.lastSeenVersion !== app.getVersion() ? s.lastSeenVersion : null;
       if (s.lastSeenVersion !== app.getVersion()) { s.lastSeenVersion = app.getVersion(); saveSettings(s); }

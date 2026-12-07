@@ -1280,7 +1280,7 @@ async function llmPull(model) {
 function llmWarmup() {
   if (!llmEnabled()) return;
   llmApplyCpu();
-  ollama.warmup(llmConfig().model, localLlm.systemPrompt({ gender: getGender() })).catch(() => {});
+  ollama.warmup(llmConfig().model).catch(() => {}); // загрузить модель в память (инструкции у простого текста нет)
 }
 // Спросить локальную модель. → строка-ответ или null («это не мне — пусть решает Claude»)
 let llmHistory = [];
@@ -1290,9 +1290,13 @@ let llmAbort = null, llmSpeakGen = 0;
 async function askLocalLlm(text, { onShow = () => {}, onSentence = () => {} } = {}) {
   llmApplyCpu();
   const { model } = llmConfig();
-  const messages = [{ role: 'system', content: localLlm.systemPrompt({ gender: getGender() }) }, ...llmHistory.slice(-6), { role: 'user', content: localLlm.withNow(text) }];
+  // Простой текст — без инструкции: только недавний разговор и сам вопрос (быстрее всего на медленном процессоре).
+  // Задачи (письмо и т.п.) узнаёт обработчик раньше и даёт модели свою короткую инструкцию.
+  const messages = [...llmHistory.slice(-4), { role: 'user', content: localLlm.withNow(text) }];
   let held = '', gate = 'wait', said = '';
   const emit = (d) => {
+    d = localLlm.cleanDelta(d); // без эмодзи и разметки — голос их не читает
+    if (!d) return;
     onShow(d);
     said += d;
     // готовые предложения — в голос
@@ -1324,6 +1328,7 @@ async function askLocalLlm(text, { onShow = () => {}, onSentence = () => {} } = 
   if (gate === 'wait' && held.trim() && !localLlm.isPass(held)) emit(held.trimStart());
   if (said.trim() && gate !== 'pass') onSentence(said.trim());
   if (gate === 'pass' || localLlm.isPass(answer)) return null;
+  answer = localLlm.cleanAnswer(answer);
   llmHistory.push({ role: 'user', content: text }, { role: 'assistant', content: answer });
   llmHistory = llmHistory.slice(-6);
   return answer;
@@ -1552,7 +1557,8 @@ async function runRequest(text, source, heard) {
 
   // 1.5. Локальная языковая модель (Ollama): вопросы на знания, тексты, советы — бесплатно.
   //      Если ей нужно действие или свежие данные, она отвечает «CLAUDE», и запрос идёт дальше.
-  if (!untrusted && llmEnabled() && !isCommand(text)) { // команды-действия («открой…») — не к ней: она их не выполняет
+  // команды-действия («открой…») и вопросы о свежих данных (погода, новости, курс) — не к ней: сразу Claude
+  if (!untrusted && llmEnabled() && !isCommand(text) && !localLlm.needsFresh(text)) {
     pipe('llm', 'active', { note: llmConfig().model });
     let ans = null, err = null;
     // голос — по предложениям, друг за другом, пока модель дописывает остальное

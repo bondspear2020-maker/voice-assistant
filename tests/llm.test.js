@@ -14,6 +14,8 @@ assert.match(L.systemPrompt({ gender: 'female' }), /женском/);
 assert.strictEqual(L.systemPrompt({ gender: 'female' }), L.systemPrompt({ gender: 'female' })); // без времени — Ollama держит её прочитанной
 assert.doesNotMatch(L.systemPrompt({}), /Сейчас/);
 assert.strictEqual(L.withNow('привет'), 'привет /no_think');
+assert.strictEqual(L.cleanAnswer('Привет! 😊 Как я могу **помочь** тебе сегодня?'), 'Привет! Как я могу помочь тебе сегодня?');
+assert.ok(L.needsFresh('какая погода завтра') && L.needsFresh('курс доллара') && !L.needsFresh('привет') && !L.needsFresh('что такое курс лекций'));
 assert.match(L.withNow('какой сегодня день?', new Date('2026-12-07T10:00:00')), /^какой сегодня день\?\n\n\(Сейчас .*2026.*\) \/no_think$/);
 assert.strictEqual(L.recommend({ vramGb: 0, avx2: false, cores: 4 }), 'qwen3:1.7b');
 {
@@ -22,7 +24,7 @@ assert.strictEqual(L.recommend({ vramGb: 0, avx2: false, cores: 4 }), 'qwen3:1.7
   assert.deepStrictEqual(L.parseComposed('Я задержусь на час.'), { subject: '', body: 'Я задержусь на час.' });
   assert.strictEqual(L.parseComposed('CLAUDE'), null);
   assert.strictEqual(L.parseComposed('x'.repeat(2000), 'коротко'), null);
-  assert.match(L.composePrompt({ toName: 'Таня' }), /Получатель: Таня/);
+  assert.match(L.composePrompt({ toName: 'Таня' }), /получатель — Таня/); assert.ok(L.composePrompt({ toName: 'Таня' }).length < 400);
   // отсебятина («ты молодец» из примеров) — отклоняем; замена «её» → «тебя» и обращение по имени — можно
   assert.strictEqual(L.parseComposed('Тема: Иду\n\nЯ уже иду, ты молодец.', 'я уже иду', 'Таня'), null);
   assert.strictEqual(L.parseComposed('Тема: Люблю\n\nТаня, я тебя очень сильно люблю.', 'я очень сильно её люблю', 'Таня').body, 'Таня, я тебя очень сильно люблю.');

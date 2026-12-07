@@ -630,7 +630,7 @@ async function sendDevRequest(text) {
     } catch (e) { note = 'Мгновенный запуск не удался (' + e.message + '), отправляю письмом.'; }
   }
   const cfg = mailConfig();
-  if (!cfg.email || !cfg.password) throw new Error((note ? note + ' ' : '') + 'Нужен разработчик (Настройки → Версии → Доработки голосом) или почта Gmail.');
+  if (!cfg.email || !cfg.password) throw new Error((note ? note + ' ' : '') + 'Нужен разработчик (Настройки → Версии → Доработки) или почта Gmail.');
   await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text });
   devReq().add(m.id, t, getVersion(), { via: 'mail' });
   devChanged();

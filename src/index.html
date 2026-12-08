@@ -208,6 +208,12 @@
   .zstatus { font-size:13px; min-height:18px; }
   .zstatus.ok { color:#4cc38a; }
   .zstatus.bad { color:#e5646b; }
+  /* Визуализация исполнения скрыта по просьбе владельца; вернуть — убрать это правило */
+  #pipe { display:none !important; }
+  /* Подключённые модули — ярлыками рядом с Zoho */
+  #modBadges { display:contents; }
+  .modBadge { margin-left:6px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; font-size:11px; color:var(--muted); cursor:pointer; white-space:nowrap; }
+  .modBadge:hover { color:var(--text); }
   #zohoBadge { margin-left:8px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; font-size:11px; color:var(--muted); cursor:pointer; }
   #tgWatchList, #tgPickList { display:flex; flex-direction:column; gap:6px; }
   #tgPickList { max-height:220px; overflow-y:auto; gap:2px; }
@@ -418,7 +424,7 @@
   <canvas id="fx" aria-hidden="true"></canvas>
   <canvas id="confetti" aria-hidden="true"></canvas>
   <header>
-    <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
+    <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="modBadges"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
@@ -2392,7 +2398,13 @@ let modOn = [];
 let modCur = 'home';
 const modEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const modTab = (tab) => MOD_TPL.find((t) => t.tab === tab);
-function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); }
+function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); modBadges(); }
+// Ярлыки подключённых модулей в шапке окна; клик — настройки модуля
+function modBadges() {
+  const box = $('modBadges');
+  box.innerHTML = MOD_TPL.filter((t) => modOn.includes(t.id)).map((t) => `<span class="modBadge" data-tab="${t.tab}" title="Модуль ${modEsc(t.name)} подключён. Клик — его настройки">${modEsc(t.name)}</span>`).join('');
+  for (const b of box.querySelectorAll('.modBadge')) b.onclick = () => openSettings(b.dataset.tab);
+}
 function modSubs() {
   const box = $('modSubs');
   box.innerHTML = modOn.map((id) => { const t = MOD_TPL.find((x) => x.id === id);
@@ -3106,7 +3118,7 @@ window.api.onEvent((ev) => {
 });
 window.api.onFocus(() => $('input').focus());
 window.api.onOpenSettings((tab) => openSettings(tab));
-window.api.getSettings().then((s) => { isWin = s.platform === 'win32'; if (!isWin) { $('btnMic').title = 'Голосовой ввод (Ctrl+Alt+Пробел)'; $('hint').innerHTML = $('hint').innerHTML.replace('удерживайте Ctrl+Alt', 'Ctrl+Alt+Пробел'); } $('ver').textContent = 'v' + s.version; savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
+window.api.getSettings().then((s) => { isWin = s.platform === 'win32'; if (!isWin) { $('btnMic').title = 'Голосовой ввод (Ctrl+Alt+Пробел)'; $('hint').innerHTML = $('hint').innerHTML.replace('удерживайте Ctrl+Alt', 'Ctrl+Alt+Пробел'); } $('ver').textContent = 'v' + s.version; modSetOn(s.modules); savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
 </script>
 </body>
 </html>

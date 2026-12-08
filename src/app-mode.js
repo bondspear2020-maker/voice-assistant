@@ -268,7 +268,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -768,7 +768,8 @@ const watchApi = {
 };
 
 let youtube = null;
-const ytWatchEnabled = () => loadSettings().ytWatch !== false;
+// YouTube — модуль: без него за каналами не следим
+const ytWatchEnabled = () => modulesOn().includes('youtube') && loadSettings().ytWatch !== false;
 function initYouTube() {
   youtube = new YouTubeWatcher(path.join(app.getPath('userData'), 'youtube.json'), {
     skipShorts: () => loadSettings().ytSkipShorts !== false,
@@ -1524,7 +1525,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggester.suggestNow(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggester.suggestNow(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1938,7 +1939,7 @@ function registerIpc() {
     localIntents: localIntentsEnabled(),
     localConfirm: loadSettings().localConfirm !== false,
     ttsCache: ttsCacheEnabled(),
-    ytWatch: ytWatchEnabled(),
+    ytWatch: loadSettings().ytWatch !== false,
     twWatch: twWatchEnabled(),
     ytSkipShorts: loadSettings().ytSkipShorts !== false,
     daily: getDaily(),
@@ -1982,7 +1983,7 @@ function registerIpc() {
     if (typeof localConf === 'boolean') s.localConfirm = localConf;
     if (typeof localIn === 'boolean') { s.localIntents = localIn; if (!localIn && intentH) intentH.reset(); }
     if (typeof ttsCacheOn === 'boolean') s.ttsCache = ttsCacheOn;
-    const ytWas = s.ytWatch !== false;
+    const ytWas = s.ytWatch !== false; // модуль при сохранении не меняется
     const twWas = s.twWatch !== false;
     if (typeof twWatch === 'boolean') s.twWatch = twWatch;
     if (typeof ytWatch === 'boolean') s.ytWatch = ytWatch;
@@ -2306,6 +2307,7 @@ function registerIpc() {
     saveSettings(s);
     const on = modulesOn();
     if (was.includes('gmail') !== on.includes('gmail')) restartMailWatch();
+    if (was.includes('youtube') !== on.includes('youtube')) restartYouTube();
     if (was.includes('telegram') !== on.includes('telegram')) {
       if (on.includes('telegram')) restartTgWatch();
       else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }

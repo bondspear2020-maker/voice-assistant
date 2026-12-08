@@ -457,6 +457,7 @@
       <div class="tgroup" role="presentation"><span>Функции</span></div>
       <button type="button" role="tab" id="tab-stt" data-tab="stt" aria-controls="pane-stt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="tl">Распознавание речи</span></button>
       <button type="button" role="tab" id="tab-mail" data-tab="mail" hidden aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
+      <button type="button" role="tab" id="tab-yt" data-tab="yt" hidden aria-controls="pane-yt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="tl">YouTube</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -684,6 +685,26 @@
           <div class="row" style="margin-top:0"><button type="button" id="btnMailModOff">Отключить модуль</button></div>
         </div>
       </section>
+      <section class="pane" id="pane-yt" role="tabpanel" aria-labelledby="tab-yt" hidden>
+        <div class="group">
+          <div class="ghead"><b>YouTube</b><span>Уведомления о новых видео на каналах</span></div>
+          <label class="check"><input type="checkbox" id="ytWatch"> Сообщать о новых видео на каналах</label>
+          <label class="check"><input type="checkbox" id="ytSkipShorts"> Не сообщать о Shorts</label>
+          <small>Каналы проверяются раз в 15 минут. Добавьте ссылку на канал (youtube.com/@имя) или на любое его видео — или скажите: «следи за каналом …» и вставьте ссылку в чат.</small>
+          <div class="tgrow">
+            <input id="ytInput" placeholder="https://www.youtube.com/@канал" autocomplete="off">
+            <button type="button" id="btnYtAdd">Добавить</button>
+          </div>
+          <small id="ytResult"></small>
+          <div id="ytList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnYtCheck">Проверить сейчас</button></div>
+          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>YouTube подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnYtModOff">Отключить модуль</button></div>
+        </div>
+      </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
         <div class="group">
           <div class="ghead"><b>Аккаунт Telegram</b><span>Вход от вашего имени — как в Telegram Desktop, чтобы видеть ваши чаты и отвечать в них</span></div>
@@ -740,20 +761,6 @@
           <div class="src" data-acc="gmail"></div>
         </div>
         <div class="group">
-          <div class="ghead"><b>YouTube — новые видео</b><span>Уведомления о новых видео на каналах</span></div>
-          <label class="check"><input type="checkbox" id="ytWatch"> Сообщать о новых видео на каналах</label>
-          <label class="check"><input type="checkbox" id="ytSkipShorts"> Не сообщать о Shorts</label>
-          <small>Каналы проверяются раз в 15 минут. Добавьте ссылку на канал (youtube.com/@имя) или на любое его видео — или скажите: «следи за каналом …» и вставьте ссылку в чат.</small>
-          <div class="tgrow">
-            <input id="ytInput" placeholder="https://www.youtube.com/@канал" autocomplete="off">
-            <button type="button" id="btnYtAdd">Добавить</button>
-          </div>
-          <small id="ytResult"></small>
-          <div id="ytList"></div>
-          <div class="row" style="margin-top:2px"><button type="button" id="btnYtCheck">Проверить сейчас</button></div>
-          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
-        </div>
-        <div class="group">
           <div class="ghead"><b>Twitch — стримы</b><span>Сообщать, когда канал вышел в эфир</span></div>
           <label class="check"><input type="checkbox" id="twWatch"> Сообщать о начале стримов на каналах</label>
           <small>Каналы проверяются раз в 3 минуты. Добавьте ссылку twitch.tv/имя или просто имя канала — или скажите: «следи за каналом … на твиче».</small>
@@ -784,7 +791,7 @@
             <div class="row"><button type="button" id="btnSugNowTw">Предложить сейчас</button></div>
             <div class="src" data-acc="twitch"></div>
           </div>
-          <small>Категории помощник выбирает сам, с учётом каналов, за которыми вы следите (Напоминания → YouTube): примерно половина — рядом с вашими интересами, остальное — другие популярные темы. Каждый канал предлагается только один раз, каналы из слежения не предлагаются. Понравился канал — скажите «следи за этим каналом» или добавьте его в Напоминания → YouTube.</small>
+          <small>Категории помощник выбирает сам, с учётом каналов, за которыми вы следите (Модули → YouTube): примерно половина — рядом с вашими интересами, остальное — другие популярные темы. Каждый канал предлагается только один раз, каналы из слежения не предлагаются. Понравился канал — скажите «следи за этим каналом» или добавьте его в Модули → YouTube.</small>
         </div>
         <div class="group hide">
           <div class="ghead"><b>Неинтересные каналы</b><span>Фильтр при поиске: эти каналы помощник не предлагает</span></div>
@@ -2320,11 +2327,14 @@ for (const a of document.querySelectorAll('a.ext')) a.onclick = (e) => { e.preve
 // Шаблон = готовый модуль. Подключённый модуль появляется в меню под «Модулями» и открывает свою вкладку настроек.
 const TG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg>';
 const GMAIL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+const YT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
   { id: 'telegram', name: 'Telegram', tab: 'tg', icon: TG_ICON,
-    text: 'Вход в аккаунт, слежение за чатами и озвучка новых сообщений, ответы и отправка голосом.' }
+    text: 'Вход в аккаунт, слежение за чатами и озвучка новых сообщений, ответы и отправка голосом.' },
+  { id: 'youtube', name: 'YouTube', tab: 'yt', icon: YT_ICON,
+    text: 'Слежение за каналами: помощник скажет, когда выйдет новое видео. Shorts можно пропускать.' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2383,6 +2393,7 @@ async function modConnect(id) {
 }
 $('btnTgModOff').onclick = () => modDisconnect('telegram');
 $('btnMailModOff').onclick = () => modDisconnect('gmail');
+$('btnYtModOff').onclick = () => modDisconnect('youtube');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;

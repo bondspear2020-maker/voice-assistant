@@ -915,6 +915,17 @@ const tools = [
   }
 ];
 
+// Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).
+const MODULE_OF = [['yt_', 'youtube', 'YouTube']];
+for (const t of tools) {
+  const m = MODULE_OF.find(([p]) => t.name.startsWith(p));
+  if (!m) continue;
+  const run = t.run;
+  t.run = async (i, ctx = {}) => (typeof ctx.moduleOn === 'function' && !ctx.moduleOn(m[1])
+    ? `Модуль ${m[2]} не подключён. Его можно подключить в настройках: Модули → Шаблоны → ${m[2]} → «Подключить».`
+    : run(i, ctx));
+}
+
 module.exports = {
   explorerArgs,
   locationPath,

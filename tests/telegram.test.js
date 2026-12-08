@@ -13,6 +13,12 @@ const tools = require(APP + '/src/tools.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'va-tg-'));
   const media = path.join(dir, 'telegram-media');
   const tg = new TelegramService({ getConfig: () => ({}), saveSession: () => {}, mediaDir: () => media });
+  // Модуль YouTube не подключён — его инструменты отвечают подсказкой и ничего не делают
+  {
+    let called = false;
+    const r = await tools.get('yt_list_channels').run({}, { moduleOn: () => false, youtube: { list: () => { called = true; return []; } }, ytWatchEnabled: () => true });
+    assert.ok(/Модуль YouTube не подключён/.test(r) && !called);
+  }
   // Модуль Telegram отключён (Настройки → Модули): программа считает его ненастроенным и подсказывает, где подключить.
   {
     let on = false;

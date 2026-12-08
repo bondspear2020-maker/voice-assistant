@@ -902,12 +902,13 @@
               </div>
               <small id="cliqInfo"></small>
               <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
+              <small>Личные чаты — все сообщения собеседника. Групповые чаты и каналы — только сообщения, где вас отметили (@Дмитрий). Ваши собственные сообщения не читаются никогда.</small>
               <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
               <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
                 <label style="margin:0">Проверять каждые</label>
                 <select id="cliqInterval" style="width:auto"><option value="15">15 с</option><option value="30">30 с</option><option value="60">1 мин</option><option value="120">2 мин</option></select>
                 <label style="margin:0">Моё имя в Cliq</label>
-                <input id="cliqMe" placeholder="чтобы не читать мои сообщения" style="flex:1;min-width:160px" autocomplete="off">
+                <input id="cliqMe" placeholder="Дмитрий, Dmitriy" title="Как вас зовут в Cliq — можно несколько вариантов через запятую" style="flex:1;min-width:160px" autocomplete="off">
               </div>
             </div>
           </div>
@@ -1887,7 +1888,7 @@ function renderCliqEvent(ev) {
   const el = add('mailcard tgcard', '');
   const src = document.createElement('div'); src.className = 'tgsrc';
   const a = document.createElement('span'); a.textContent = '💬 Zoho Cliq · ' + ev.title;
-  const kind = document.createElement('em'); kind.textContent = ev.count > 1 ? `${ev.count} сообщ.` : '';
+  const kind = document.createElement('em'); kind.textContent = (ev.direct ? 'личный чат' : 'вас отметили') + (ev.count > 1 ? ` · ${ev.count} сообщ.` : '');
   src.append(a, kind); el.appendChild(src);
   for (const m of ev.messages || []) {
     const row = document.createElement('div'); row.className = 'tgmsg';

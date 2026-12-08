@@ -19,7 +19,7 @@ const srv = http.createServer((req, res) => {
     calls.push(j.params);
     const data = j.params.name === 'list_chats'
       ? { data: [{ chat_id: 'CT_1', name: 'Разработка', chat_type: 'channel', last_modified_time: '1765000000000' }, { chat_id: 'CT_2', title: 'Таня', chat_type: 'dm' }] }
-      : { data: msgs };
+      : { data: (global.__msgsBy && global.__msgsBy[JSON.stringify(j.params.arguments).match(/CT_\d/)[0]]) || msgs };
     res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }));
   });
 });
@@ -27,22 +27,31 @@ srv.listen(0, '127.0.0.1', async () => {
   try {
     const url = `http://127.0.0.1:${srv.address().port}/mcp`;
     const batches = []; let saved = null;
-    const w = new CliqWatcher({ conn: async () => ({ url }), getWatched: () => [{ id: 'CT_1', name: 'Разработка' }], getMyName: () => 'Я Сам',
+    const msgsBy = {}; // сообщения по чатам
+    msgsBy.CT_1 = msgs; msgsBy.CT_2 = [{ id: 'd1', time: 1000, sender: { name: 'Таня', id: '777' }, content: { text: 'старое' } }];
+    const w = new CliqWatcher({ conn: async () => ({ url }), getWatched: () => [{ id: 'CT_1', name: 'Разработка' }, { id: 'CT_2', name: 'Таня' }], getMyName: () => 'Дмитрий',
       onBatch: (b) => batches.push(b), saveState: (s) => { saved = JSON.parse(JSON.stringify(s)); } });
+    global.__msgsBy = msgsBy;
     const chk = await w.check();
     assert.deepStrictEqual(chk.missing, []); assert.deepStrictEqual(chk.used, ['list_chats', 'list_messages']); assert.deepStrictEqual(chk.write, ['send_message_to_chat']);
     const { findTools } = require(process.argv[2] + '/src/cliq.js');
     const ft = findTools([{ name: 'ZohoCliq_list_chats' }, { name: 'ZohoCliq_list_messages' }, { name: 'ZohoCliq_delete_messages' }]);
     assert.strictEqual(ft.chats.name, 'ZohoCliq_list_chats'); assert.strictEqual(ft.messages.name, 'ZohoCliq_list_messages');
-    assert.deepStrictEqual((await w.chats()).map((c) => [c.id, c.name]), [['CT_1', 'Разработка'], ['CT_2', 'Таня']]);
+    assert.deepStrictEqual((await w.chats()).map((c) => [c.id, c.name, c.direct]), [['CT_1', 'Разработка', false], ['CT_2', 'Таня', true]]);
     await w.poll(); // первый раз — только запоминаем, старое не читаем
     assert.strictEqual(batches.length, 0); assert.strictEqual(saved.lastSeen.CT_1, 1000 * 1000);
-    assert.deepStrictEqual(calls[calls.length - 1].arguments, { CHAT_ID: 'CT_1', limit: 20 });
-    msgs = msgs.concat([{ id: 'm2', time: 2000, sender: { name: 'Дмитрий' }, content: { text: 'Созвон в 15:00' } }, { id: 'm3', time: 2500, sender: { name: 'Я Сам' }, content: { text: 'ок' } }]);
+    assert.deepStrictEqual(calls[calls.length - 1].arguments, { CHAT_ID: 'CT_2', limit: 20 });
+    // группа: без упоминания — молчим, «@Dmitriy» — читаем, своё (Dmitriy Bondar = Дмитрий) — никогда
+    msgsBy.CT_1.push({ id: 'm2', time: 2000, sender: { name: 'Олег', id: '888' }, content: { text: 'Созвон в 15:00' } },
+      { id: 'm3', time: 2100, sender: { name: 'Олег', id: '888' }, content: { text: '@Dmitriy глянь задачу' } },
+      { id: 'm4', time: 2500, sender: { name: 'Dmitriy Bondar', id: '555' }, content: { text: '@Олег ок' } });
+    // личный: всё от собеседника, своё — нет (и так узнаём мой id)
+    msgsBy.CT_2.push({ id: 'd2', time: 2000, sender: { name: 'Таня', id: '777' }, content: { text: 'Ты скоро?' } },
+      { id: 'd3', time: 2200, sender: { name: 'Dmitriy Bondar', id: '555' }, content: { text: 'Да, иду' } });
     await w.poll();
-    assert.strictEqual(batches.length, 1);
-    assert.deepStrictEqual(batches[0].messages.map((m) => [m.who, m.text]), [['Дмитрий', 'Созвон в 15:00']]); // своё не читаем
-    await w.poll(); assert.strictEqual(batches.length, 1); // повторно не сообщаем
+    assert.deepStrictEqual(batches.map((b) => [b.name, b.direct, b.messages.map((m) => m.text)]), [['Разработка', false, ['@Dmitriy глянь задачу']], ['Таня', true, ['Ты скоро?']]]);
+    assert.deepStrictEqual(saved.meIds, ['555']);
+    await w.poll(); assert.strictEqual(batches.length, 2); // повторно не сообщаем
     // только чтение: инструменты отправки не вызываются
     assert.ok(calls.every((c) => /^list_/.test(c.name)));
     // не хватает инструментов — говорим, каких

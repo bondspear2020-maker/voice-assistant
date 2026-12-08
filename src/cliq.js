@@ -64,11 +64,35 @@ const biggest = (v) => arrays(v).sort((a, b) => b.length - a.length)[0] || [];
 const str = (x) => (x == null ? '' : typeof x === 'object' ? '' : String(x));
 const ms = (v) => { const n = Number(v); if (n) return n < 1e12 ? n * 1000 : n; const d = Date.parse(v); return Number.isFinite(d) ? d : 0; }; // мс, сек или ISO
 
+// Личный чат (двое) или групповой/канал.
+const isDirect = (type) => /^(dm|direct|one.?to.?one|personal|private|im)$/i.test(String(type || ''));
+
+// Имена: «Дмитрий» = «Dmitriy» = «Dmitry» (латиница/кириллица, регистр, ё).
+const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+const latin = (x) => String(x || '').toLowerCase().replace(/[а-яё]/g, (c) => TR[c]).replace(/[^a-z0-9]+/g, ' ').trim()
+  .replace(/kh/g, 'h').replace(/ks/g, 'x').replace(/[yj]/g, 'i').replace(/([a-z])\1+/g, '$1');
+// Совпадает ли имя отправителя с одним из моих: по первому слову («Dmitriy Petrov» ~ «Дмитрий»).
+function sameName(who, names) {
+  const w = latin(who);
+  if (!w) return false;
+  const first = w.split(' ')[0];
+  return names.some((n) => { const x = latin(n); return x && (x === w || x === first || x.split(' ')[0] === first && x.split(' ').length === 1); });
+}
+// Отмечен ли я: «@Дмитрий», «@Dmitriy», служебная метка Cliq «{@12345}» с моим id, поле mentions.
+function mentionsMe(m, names, ids) {
+  if ((m.mentions || []).some((x) => ids.has(String(x)))) return true;
+  const t = String(m.raw || m.text || '');
+  for (const id of ids) if (id && t.includes(id)) return true;
+  const ats = (t.match(/@\[?[^\s@\],.!?:;]+(?:\s[A-ZА-ЯЁ][^\s@\],.!?:;]*)?/g) || []).map((a) => a.replace(/^@\[?/, ''));
+  return ats.some((a) => sameName(a, names));
+}
+
 function parseChats(json) {
   return biggest(json).map((c) => ({
     id: str(c.chat_id || c.chatid || c.id),
     name: str(c.name || c.title || c.chat_name || (c.recipients_summary && c.recipients_summary.map((r) => r.name).join(', '))),
     type: str(c.chat_type || c.type),
+    direct: isDirect(c.chat_type || c.type),
     modified: ms(c.last_modified_time || c.lastmodifiedtime || c.modified_time)
   })).filter((c) => c.id);
 }
@@ -85,6 +109,9 @@ function parseMessages(json) {
     who: str((m.sender && (m.sender.name || m.sender.display_name)) || m.sender_name || m.from || ''),
     whoId: str((m.sender && (m.sender.id || m.sender.zuid)) || m.sender_id || ''),
     text: msgText(m).trim(),
+    raw: JSON.stringify(m.content || m.text || ''),
+    mentions: (Array.isArray(m.mentions) ? m.mentions : (m.content && Array.isArray(m.content.mentions) ? m.content.mentions : []))
+      .map((x) => str(typeof x === 'object' ? (x.id || x.zuid || x.user_id) : x)).filter(Boolean),
     type: str(m.type)
   })).filter((m) => m.id && m.text);
 }
@@ -125,6 +152,8 @@ class CliqWatcher {
     if (!r.ok) throw new Error(r.text || 'list_chats не ответил.');
     const list = parseChats(r.json);
     if (!list.length) throw new Error('list_chats ответил, но чатов в ответе не нашла: ' + String(r.text).slice(0, 200));
+    this.state.types = Object.fromEntries(list.map((c) => [c.id, { direct: c.direct, name: c.name }]));
+    if (this.saveState) this.saveState(this.state);
     return list;
   }
 
@@ -137,18 +166,30 @@ class CliqWatcher {
     try {
       const x = await this.session();
       if (!x.tools.messages) throw new Error('На сервере Zoho MCP нет инструмента «Get Messages» (list_messages) — добавьте его: Configure Tools → Zoho Cliq.');
-      const me = String(this.getMyName() || '').trim().toLowerCase();
+      // Мои имена (через запятую: «Дмитрий, Dmitriy») и мои id — их узнаём сами по личным чатам:
+      // в личном чате двое, и тот, кто не собеседник, — это я.
+      const names = String(this.getMyName() || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+      const ids = new Set(this.state.meIds || []);
+      if (!this.state.types && x.tools.chats && watched.some((w) => w.direct == null)) { try { await this.chats(); } catch (_) {} }
+      const types = this.state.types || {};
       let id = 10, changed = false;
       for (const w of watched) {
         const r = await zohoAuth.callInSession(x.url, x.s, x.tools.messages.name, argsFor(x.tools.messages, { chatId: w.id, limit: 20 }), id++);
         if (!r.ok) { this.log(`Cliq ${w.name}: ${r.text} (параметры инструмента: ${schemaHint(x.tools.messages)})`); continue; }
         const msgs = parseMessages(r.json).sort((a, b) => a.time - b.time);
+        const direct = w.direct != null ? w.direct : !!(types[w.id] && types[w.id].direct);
+        const other = (types[w.id] && types[w.id].name) || w.name; // в личном чате — имя собеседника
+        if (direct) for (const m of msgs) {
+          if (m.whoId && !sameName(m.who, [other]) && !ids.has(m.whoId)) { ids.add(m.whoId); this.state.meIds = [...ids]; changed = true; }
+        }
+        const mine = (m) => (m.whoId && ids.has(m.whoId)) || (names.length && sameName(m.who, names)) || (direct && m.who && !sameName(m.who, [other]));
         const last = Number(this.state.lastSeen[w.id] || 0);
         const top = msgs.reduce((t, m) => Math.max(t, m.time), last);
         if (!last) { this.state.lastSeen[w.id] = top || Date.now(); changed = true; continue; } // первый раз — только запомнить, старое не читаем
-        const fresh = msgs.filter((m) => m.time > last && !(me && m.who.toLowerCase() === me));
+        // Личный чат — все сообщения собеседника; групповой и канал — только где отметили меня (@Дмитрий). Своё — никогда.
+        const fresh = msgs.filter((m) => m.time > last && !mine(m) && (direct || mentionsMe(m, names, ids)));
         if (top > last) { this.state.lastSeen[w.id] = top; changed = true; }
-        if (fresh.length) this.onBatch({ chatId: w.id, name: w.name, messages: fresh });
+        if (fresh.length) this.onBatch({ chatId: w.id, name: w.name, direct, messages: fresh });
       }
       if (changed && this.saveState) this.saveState(this.state);
       this.lastError = '';
@@ -167,4 +208,4 @@ class CliqWatcher {
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { WRITE, CliqWatcher, findTools, argsFor, schemaHint, parseChats, parseMessages };
+module.exports = { sameName, mentionsMe, latin, isDirect, WRITE, CliqWatcher, findTools, argsFor, schemaHint, parseChats, parseMessages };

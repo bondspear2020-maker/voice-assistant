@@ -1178,10 +1178,11 @@ function restartCliq() {
 // Как Telegram: какой чат, кто пишет, текст — как есть (бесплатно); длинное — начало.
 async function processCliq(b) {
   const say = (t) => spokenText({ text: t });
-  const parts = b.messages.slice(-5).map((m) => `${m.who || 'Кто-то'} пишет: ${say(m.text)}`);
-  let spoken = `Клик, ${b.name}. ` + parts.join(' ');
+  // Личный чат: «Клик, Таня пишет: …». Групповой: «Клик, Разработка. Олег отметил вас: …».
+  const parts = b.messages.slice(-5).map((m) => b.direct ? say(m.text) : `${m.who || 'Кто-то'} отметил вас: ${say(m.text)}`);
+  let spoken = b.direct ? `Клик, ${b.name} пишет: ` + parts.join(' ') : `Клик, ${b.name}. ` + parts.join(' ');
   if (spoken.length > 700) spoken = spoken.slice(0, 700).replace(/\s+\S*$/, '') + '…';
-  send('agent:event', { type: 'cliq', chatId: b.chatId, title: b.name, count: b.messages.length,
+  send('agent:event', { type: 'cliq', chatId: b.chatId, title: b.name, direct: !!b.direct, count: b.messages.length,
     messages: b.messages.map((m) => ({ id: m.id, who: m.who, text: m.text, date: m.time })) });
   const last = b.messages[b.messages.length - 1];
   if (!windowVisible() && Notification.isSupported()) new Notification({ title: '💬 Cliq · ' + b.name, body: `${last.who}: ${last.text}`.slice(0, 240) }).show();

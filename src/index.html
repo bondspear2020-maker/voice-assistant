@@ -272,6 +272,7 @@
   /* «Модули» (пока макет с тестовыми данными) */
   #modSubs { display:contents; }
   #tabs button.msub { height:30px; padding-left:28px; font-size:12.5px; }
+  #tabs button.msub svg { width:16px; height:16px; }
   #tabs button.msub .mic { width:18px; height:18px; flex:none; border-radius:5px; background:var(--panel); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; }
   #tabs button.msub[aria-current="true"] { background:#262a33; color:var(--text); font-weight:600; }
   #settings.collapsed #tabs button.msub { padding-left:11px; }
@@ -294,6 +295,12 @@
   .mod-row .mt span { font-size:12px; color:var(--muted); }
   .mod-new { font-size:10px; font-weight:500; border:1px solid var(--line); border-radius:6px; padding:0 6px; margin-left:6px; color:var(--muted); }
   .mod-ok { font-size:12px; color:#5bc98a; }
+  .mod-busy { backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); background:rgba(0,0,0,.35); animation:modFade .15s ease-out; }
+  @keyframes modFade { from { opacity:0; } }
+  .mod-spin { display:flex; flex-direction:column; align-items:center; gap:14px; color:var(--text); font-size:13px; }
+  .mod-spin i { width:40px; height:40px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--text); animation:modRot .8s linear infinite; }
+  @keyframes modRot { to { transform:rotate(360deg); } }
+  .mod-pic svg { width:24px; height:24px; }
   .mod-veil { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:20px; }
   .mod-dlg { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:20px 22px; max-width:480px; max-height:90vh; overflow:auto; display:flex; flex-direction:column; gap:10px; font-size:13px; line-height:1.5; }
   .mod-dlg ol { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; }
@@ -449,7 +456,7 @@
       <div class="tgroup" role="presentation"><span>Функции</span></div>
       <button type="button" role="tab" id="tab-stt" data-tab="stt" aria-controls="pane-stt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="tl">Распознавание речи</span></button>
       <button type="button" role="tab" id="tab-mail" data-tab="mail" aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
-      <button type="button" role="tab" id="tab-tg" data-tab="tg" aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
+      <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
       <button type="button" role="tab" id="tab-watch" data-tab="watch" aria-controls="pane-watch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><span class="tl">Что посмотреть?</span></button>
@@ -706,6 +713,10 @@
             <div class="tgrow"><input id="tgSearch" placeholder="Поиск чата: имя, группа, @username" autocomplete="off"><button type="button" id="btnTgRefresh">Обновить</button></div>
             <div id="tgPickList"></div>
           </div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Telegram подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnTgModOff">Отключить модуль</button></div>
         </div>
       </section>
       <section class="pane" id="pane-reminders" role="tabpanel" aria-labelledby="tab-reminders" hidden>
@@ -1104,6 +1115,8 @@ async function openSettings(tab) {
   settingsLoaded = false;
   showTab(tabKey);
   const s = await window.api.getSettings();
+  modSetOn(s.modules);
+  if (modTab(tabKey) && !modOn.includes(modTab(tabKey).id)) showTab('modules'); else if (modTab(tabKey)) showTab(tabKey);
   $('wpTestResult').textContent = '';
   $('model').value = s.model;
   $('language').value = s.language;
@@ -2300,27 +2313,37 @@ $('btnAccCheckAll').onclick = () => { for (const k of ACC_KEYS) if (['ok', 'bad'
 // Внешние ссылки в «Аккаунтах» — в браузере, а не в окне помощника
 for (const a of document.querySelectorAll('a.ext')) a.onclick = (e) => { e.preventDefault(); window.api.openUrl(a.href); };
 
-// ---------- Модули (макет: тестовые шаблоны, подключение хранится локально) ----------
-const MOD_TPL = ['Telegram','Почта','Погода','Календарь','Магазин','YouTube','Twitch','Zoho Cliq','Банк','CRM','Задачи','Напоминания','Что посмотреть','Музыка','Новости','Курсы валют','Доставка','Счета','WhatsApp','Умный дом']
-  .map((name, i) => ({ id: 't' + i, name, isNew: i >= 17 || i === 15,
-    text: ['Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'Sed do eiusmod tempor incididunt ut labore et dolore.', 'Ut enim ad minim veniam, quis nostrud exercitation.', 'Duis aute irure dolor in reprehenderit in voluptate.'][i % 4] }));
-const MOD_KEY = 'modulesOn';
+// ---------- Модули ----------
+// Шаблон = готовый модуль. Подключённый модуль появляется в меню под «Модулями» и открывает свою вкладку настроек.
+const TG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg>';
+const MOD_TPL = [
+  { id: 'telegram', name: 'Telegram', tab: 'tg', icon: TG_ICON,
+    text: 'Вход в аккаунт, слежение за чатами и озвучка новых сообщений, ответы и отправка голосом.' }
+];
 let modOn = [];
-try { modOn = JSON.parse(localStorage.getItem(MOD_KEY) || '[]').filter((id) => MOD_TPL.some((t) => t.id === id)); } catch (_) { modOn = []; }
 let modCur = 'home';
 const modEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function modSave() { try { localStorage.setItem(MOD_KEY, JSON.stringify(modOn)); } catch (_) {} }
+const modTab = (tab) => MOD_TPL.find((t) => t.tab === tab);
+function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); }
 function modSubs() {
   const box = $('modSubs');
   box.innerHTML = modOn.map((id) => { const t = MOD_TPL.find((x) => x.id === id);
-    return `<button type="button" class="msub" data-mod="${id}" aria-current="${currentTab === 'modules' && modCur === id}" title="${modEsc(t.name)}"><span class="mic">${modEsc(t.name[0])}</span><span class="tl">${modEsc(t.name)}</span></button>`; }).join('');
-  for (const b of box.querySelectorAll('.msub')) b.onclick = () => { showTab('modules'); modShow(b.dataset.mod); };
+    return `<button type="button" class="msub" data-mod="${id}" aria-current="${currentTab === t.tab}" title="${modEsc(t.name)}">${t.icon}<span class="tl">${modEsc(t.name)}</span></button>`; }).join('');
+  for (const b of box.querySelectorAll('.msub')) b.onclick = () => showTab(MOD_TPL.find((t) => t.id === b.dataset.mod).tab);
 }
 const MOD_BACK = '<button type="button" class="mod-back" aria-label="Назад">←</button>';
 function modShow(v) {
   modCur = v;
   const el = $('modView');
-  if (v === 'home') {
+  if (v === 'tpl') {
+    el.innerHTML = `<div class="mod-top">${MOD_BACK}<b style="font-size:16px">Шаблоны</b><span class="muted" style="font-size:12px">${MOD_TPL.length}</span></div>
+      <div class="mod-list">${MOD_TPL.map((t) => `<div class="mod-row"><div class="mod-pic" aria-hidden="true">${t.icon}</div>
+        <div class="mt"><b>${modEsc(t.name)}</b><span>${modEsc(t.text)}</span></div>
+        ${modOn.includes(t.id) ? `<span class="mod-ok">Подключён</span><button type="button" data-open="${t.tab}">Открыть</button>` : `<button type="button" data-add="${t.id}">Подключить</button>`}</div>`).join('')}</div>`;
+    for (const b of el.querySelectorAll('[data-add]')) b.onclick = () => modConnect(b.dataset.add);
+    for (const b of el.querySelectorAll('[data-open]')) b.onclick = () => showTab(b.dataset.open);
+  } else {
+    modCur = 'home';
     el.innerHTML = `<div class="mod-head"><b>Модули</b><p>Пульс — это ядро. Всё остальное подключается модулями.</p></div>
       <div class="mod-big">
         <button type="button" class="mod-card" id="modNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg><b>Создать с нуля</b><span>Чистый лист: опишите голосом, что нужно, и модуль появится.</span></button>
@@ -2328,26 +2351,37 @@ function modShow(v) {
       </div>`;
     $('modNew').onclick = modHowTo;
     $('modTpl').onclick = () => modShow('tpl');
-  } else if (v === 'tpl') {
-    el.innerHTML = `<div class="mod-top">${MOD_BACK}<b style="font-size:16px">Шаблоны</b><span class="muted" style="font-size:12px">${MOD_TPL.length}</span></div>
-      <div class="mod-list">${MOD_TPL.map((t) => `<div class="mod-row"><div class="mod-pic" aria-hidden="true">${modEsc(t.name[0])}</div>
-        <div class="mt"><b>${modEsc(t.name)}${t.isNew ? '<span class="mod-new">Новый</span>' : ''}</b><span>${modEsc(t.text)}</span></div>
-        ${modOn.includes(t.id) ? '<span class="mod-ok">Подключён</span>' : `<button type="button" data-add="${t.id}">Подключить</button>`}</div>`).join('')}</div>`;
-    for (const b of el.querySelectorAll('[data-add]')) b.onclick = () => { if (!modOn.includes(b.dataset.add)) modOn.push(b.dataset.add); modSave(); modShow(b.dataset.add); };
-  } else {
-    const t = MOD_TPL.find((x) => x.id === v);
-    if (!t) return modShow('home');
-    el.innerHTML = `<div class="mod-top">${MOD_BACK}<b style="font-size:16px">${modEsc(t.name)}</b></div>
-      <div class="group"><div class="ghead"><b>Состояние</b><span>Модуль подключён и работает</span></div>
-        <label style="margin:0">Lorem ipsum: ключ или вход</label><input type="text" placeholder="Вставьте ключ" autocomplete="off">
-        <label style="margin:0">Dolor sit amet: что слушать</label><input type="text" placeholder="Все чаты" autocomplete="off">
-        <div class="row"><button type="button" id="modOff">Отключить</button></div></div>`;
-    $('modOff').onclick = () => { modOn = modOn.filter((id) => id !== t.id); modSave(); modShow('home'); };
   }
   const back = el.querySelector('.mod-back');
   if (back) back.onclick = () => modShow('home');
-  modSubs();
   $('panes').scrollTop = 0;
+}
+// Подключение: секунда размытия со спиннером, затем модуль появляется в меню и открывается.
+async function modConnect(id) {
+  const t = MOD_TPL.find((x) => x.id === id);
+  const veil = document.createElement('div');
+  veil.className = 'mod-veil mod-busy';
+  veil.innerHTML = `<div class="mod-spin" role="status"><i></i><span>Подключаю ${modEsc(t.name)}…</span></div>`;
+  document.body.appendChild(veil);
+  const wait = new Promise((r) => setTimeout(r, 1000));
+  let list = null;
+  try { list = await window.api.setModules([...new Set([...modOn, id])]); } catch (_) {}
+  await wait;
+  veil.remove();
+  modSetOn(list || modOn);
+  if (!modOn.includes(id)) return modShow('tpl');
+  showTab(t.tab);
+  // Состояние входа читалось, пока модуль был выключен, — перечитываем (вход по сохранённой сессии)
+  if (id === 'telegram') { try { tgShowStatus(await window.api.tgStatus()); } catch (_) {} }
+}
+$('btnTgModOff').onclick = () => modDisconnect('telegram');
+async function modDisconnect(id) {
+  const t = MOD_TPL.find((x) => x.id === id);
+  if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;
+  let list = null;
+  try { list = await window.api.setModules(modOn.filter((m) => m !== id)); } catch (_) {}
+  modSetOn(list || modOn.filter((m) => m !== id));
+  showTab('modules'); modShow('home');
 }
 function modHowTo() {
   const veil = document.createElement('div');
@@ -2378,16 +2412,19 @@ let currentTab = 'modules';
 function showTab(key, focus = false) {
   if (key === 'voice') key = 'ai';
   if (key === 'zoho' || key === 'mcp' || key === 'connections') key = 'accounts';
-  if (!TAB_KEYS.includes(key)) key = 'modules';
+  const modT = modTab(key);
+  if (modT && !modOn.includes(modT.id)) key = 'modules';
+  else if (!TAB_KEYS.includes(key) && !modT) key = 'modules';
   for (const b of document.querySelectorAll('#tabs [role=tab]')) {
-    const on = b.dataset.tab === key;
+    const on = b.dataset.tab === key || (b.dataset.tab === 'modules' && !!modTab(key));
     b.setAttribute('aria-selected', on ? 'true' : 'false');
     b.tabIndex = on ? 0 : -1;
     if (on) { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (focus) b.focus(); }
   }
   for (const p of document.querySelectorAll('#panes .pane')) p.hidden = p.id !== 'pane-' + key;
   currentTab = key;
-  if (key === 'modules') modShow(modCur === 'tpl' || MOD_TPL.some((t) => t.id === modCur) ? modCur : 'home'); else modSubs();
+  if (key === 'modules') modShow(modCur);
+  modSubs();
   if (key === 'ai') loadSysVolume();
   if (key === 'versions') renderVersions();
   if (key === 'addons') renderLlm();

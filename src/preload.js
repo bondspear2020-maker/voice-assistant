@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('api', {
   tgPassword: (pwd) => ipcRenderer.invoke('tg:password', pwd),
   tgCancel: () => ipcRenderer.invoke('tg:cancel'),
   tgLogout: () => ipcRenderer.invoke('tg:logout'),
+  setModules: (list) => ipcRenderer.invoke('modules:set', list),
   tgStatus: () => ipcRenderer.invoke('tg:status'),
   tgChats: (q) => ipcRenderer.invoke('tg:chats', q),
   getTgWatched: () => ipcRenderer.invoke('tg:watched:get'),

@@ -13,6 +13,15 @@ const tools = require(APP + '/src/tools.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'va-tg-'));
   const media = path.join(dir, 'telegram-media');
   const tg = new TelegramService({ getConfig: () => ({}), saveSession: () => {}, mediaDir: () => media });
+  // Модуль Telegram отключён (Настройки → Модули): программа считает его ненастроенным и подсказывает, где подключить.
+  {
+    let on = false;
+    const m = new TelegramService({ getConfig: () => ({ apiId: '1', apiHash: 'h', session: 's' }), saveSession: () => {}, isEnabled: () => on });
+    assert.strictEqual(m.configured(), false);
+    await assert.rejects(m.ensure(), /Модуль Telegram не подключён/);
+    on = true;
+    assert.strictEqual(m.configured(), true);
+  }
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
   let handler = null;
   tg.client = { downloadMedia: async () => jpeg, addEventHandler: (fn) => { handler = fn; } };

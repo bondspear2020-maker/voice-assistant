@@ -892,7 +892,11 @@ function removeTgWatched(key) {
   return r;
 }
 const tgWatchEnabled = () => loadSettings().tgWatch !== false;
+// Модули (Настройки → Модули): какие подключены. Пока модуль один — Telegram.
+const MODULE_IDS = ['telegram'];
+const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 const tg = new TelegramService({
+  isEnabled: () => modulesOn().includes('telegram'),
   getConfig: () => ({ apiId: loadSettings().tgApiId || '', apiHash: getSecret('tgApiHash'), session: getSecret('tgSession') }),
   saveSession: (str) => setSecret('tgSession', str || ''),
   log: (m) => console.log(m),
@@ -1920,6 +1924,7 @@ function registerIpc() {
     watch: watchConfig(),
     suggest: { ...sugConfig(), twHasSecret: !!getSecret('twitchSecret') },
     avatar: avConfig(),
+    modules: modulesOn(),
     tg: {
       apiId: loadSettings().tgApiId || '', phone: loadSettings().tgPhone || '', hasHash: !!getSecret('tgApiHash'),
       watch: tgWatchEnabled(), allPrivate: tgAllPrivate(), notify: ['auto', 'summary', 'headers'].includes(loadSettings().tgNotify) ? loadSettings().tgNotify : 'auto',
@@ -2289,6 +2294,19 @@ function registerIpc() {
     } catch (e) {
       return { ok: false, text: e.message };
     }
+  });
+  // Модули: подключить / отключить. Telegram включается и выключается сразу, без перезапуска.
+  ipcMain.handle('modules:set', async (_e, list) => {
+    const s = loadSettings();
+    const was = modulesOn();
+    s.modules = [...new Set((Array.isArray(list) ? list : []).filter((m) => MODULE_IDS.includes(m)))];
+    saveSettings(s);
+    const on = modulesOn();
+    if (was.includes('telegram') !== on.includes('telegram')) {
+      if (on.includes('telegram')) restartTgWatch();
+      else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }
+    }
+    return on;
   });
   ipcMain.handle('tg:code', (_e, code) => tg.loginCode(code));
   ipcMain.handle('tg:password', (_e, pwd) => tg.loginPassword(pwd));

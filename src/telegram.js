@@ -94,8 +94,9 @@ function spokenBatch(b) {
 class TelegramService {
   // getConfig() -> { apiId, apiHash, session }; saveSession(str|'') ; log(msg)
   // mediaDir — папка (или функция, возвращающая папку) для присланных картинок, чтобы открыть их в полном размере.
-  constructor({ getConfig, saveSession, log = () => {}, mediaDir = '' }) {
+  constructor({ getConfig, saveSession, log = () => {}, mediaDir = '', isEnabled = null }) {
     this.getConfig = getConfig;
+    this.isEnabled = isEnabled;
     this._mediaDir = mediaDir;
     this.saveSession = saveSession;
     this.log = log;
@@ -108,7 +109,11 @@ class TelegramService {
     this.batches = new Map();
   }
 
+  // Модуль выключен (Настройки → Модули) — Telegram для программы как будто не настроен.
+  enabled() { return typeof this.isEnabled === 'function' ? !!this.isEnabled() : true; }
+
   configured() {
+    if (!this.enabled()) return false;
     const c = this.getConfig();
     return !!(c.apiId && c.apiHash && c.session);
   }
@@ -137,9 +142,10 @@ class TelegramService {
   async ensure() {
     if (this.client && this.me) return this.client;
     if (this.connecting) return this.connecting;
+    if (!this.enabled()) throw new TgError('Модуль Telegram не подключён. Откройте настройки (⚙) → Модули → Шаблоны → Telegram → «Подключить».');
     const c = this.getConfig();
     if (!c.apiId || !c.apiHash) throw new TgError('Telegram не настроен: укажите api_id и api_hash в настройках (⚙) и войдите.');
-    if (!c.session) throw new TgError('Вход в Telegram не выполнен. Откройте настройки (⚙) → Telegram → «Войти».');
+    if (!c.session) throw new TgError('Вход в Telegram не выполнен. Откройте настройки (⚙) → Модули → Telegram → «Войти».');
     this.connecting = (async () => {
       const client = this._newClient(c.apiId, c.apiHash, c.session);
       try {

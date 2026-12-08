@@ -343,9 +343,18 @@ class IntentHandler {
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);
     // Список чатов Cliq запрашиваем, только если в фразе есть «клик» (он может идти по сети).
-    const q = this.deps.cliqChats && words(text).slice(0, 7).some((w) => CLIQ_WORD.test(w))
-      ? parseTg(text, await this.deps.cliqChats(), { word: CLIQ_WORD, need: true }) : null;
-    if (q) return this.startTg(q, 'cliq');
+    const ws7 = words(text).slice(0, 7);
+    if (this.deps.cliqChats && ws7.some((w) => CLIQ_WORD.test(w)) && ws7.some((w) => TG_VERB.test(w))) {
+      const chats = await this.deps.cliqChats();
+      const q = parseTg(text, chats, { word: CLIQ_WORD, need: true });
+      if (q) return this.startTg(q, 'cliq');
+      // «Напиши в клик …», но чат не узнан — объясняем сами (а не отдаём модели: она начнёт рассказывать, что «не может»).
+      if (!chats.length) return { reply: 'Не вижу чатов Cliq. Проверьте: Настройки → Аккаунты → Zoho MCP → «Zoho Cliq» → «Загрузить чаты».', done: true, error: true, tg: true, cliq: true };
+      const all = words(text); const k = all.findIndex((w) => CLIQ_WORD.test(w));
+      const guess = all.slice(k + 1).filter((w) => !TG_SKIP.has(w)).slice(0, 2).join(' ');
+      const like = chats.filter((c) => guess && words(c.name).some((w) => nameLike(w, guess.split(' ')[0]))).slice(0, 3).map((c) => c.name);
+      return { reply: `Не нашла в Клике чат «${guess}».` + (like.length ? ` Похожие: ${like.join(', ')}.` : ` Чатов в списке: ${chats.length} — если нужного нет, нажмите «Загрузить чаты».`), done: true, error: true, tg: true, cliq: true };
+    }
     const t = this.deps.tgChats ? parseTg(text, this.deps.tgChats()) : null;
     if (t) return this.startTg(t);
     const p = parse(text);

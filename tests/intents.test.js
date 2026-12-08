@@ -143,6 +143,10 @@ assert.deepStrictEqual(emails(['маше']), []);
     assert.match(r.reply, /Что написать в Клик — Viktoria Ivanova/);
     await hq.handle('Буду через десять минут'); assert.deepStrictEqual(sentQ.pop(), ['CT_v', 'Буду через десять минут']);
     assert.strictEqual(await hq.handle('напиши Виктории привет'), null); // без «клик» — не Cliq
+    r = await hq.handle('Напиши в клик: «Виктория Максимова, проверяю MCP»');
+    assert.match(r.reply, /^Отправила в Клик — Viktoria Ivanova/); sentQ.pop();
+    assert.match((await hq.handle('напиши в клик Олегу привет')).reply, /Не нашла в Клике чат «олегу привет»|Не нашла в Клике чат «олегу/);
+    assert.match((await mk({ cliqChats: async () => [] }).handle('напиши в клик Олегу привет')).reply, /Не вижу чатов Cliq/);
     const hn = mk({ cliqChats: async () => [{ id: 'CT_v', name: 'Viktoria' }], cliqSend: async () => {}, cliqApprove: async () => false });
     assert.match((await hn.handle('напиши в клик Виктории привет')).reply, /не отправляю/);
   }

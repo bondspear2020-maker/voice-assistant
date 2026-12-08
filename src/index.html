@@ -458,6 +458,7 @@
       <button type="button" role="tab" id="tab-stt" data-tab="stt" aria-controls="pane-stt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="tl">Распознавание речи</span></button>
       <button type="button" role="tab" id="tab-mail" data-tab="mail" hidden aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
       <button type="button" role="tab" id="tab-yt" data-tab="yt" hidden aria-controls="pane-yt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="tl">YouTube</span></button>
+      <button type="button" role="tab" id="tab-weather" data-tab="weather" hidden aria-controls="pane-weather" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg><span class="tl">Open-Meteo</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -472,14 +473,6 @@
         <div class="group">
           <div class="ghead"><b>Запуск</b><span>Автозапуск вместе с Windows</span></div>
           <label class="check" id="autostartRow"><input type="checkbox" id="autostart"> Запускать вместе с Windows (чтобы напоминания и запланированные письма срабатывали вовремя)</label>
-        </div>
-        <div class="group">
-          <div class="ghead"><b>Погода</b><span>По кнопке и голосом (Open-Meteo)</span></div>
-          <label for="weatherCity" style="margin:0">Город <span class="muted">— страна по умолчанию Украина</span></label>
-          <input id="weatherCity" type="text" placeholder="Харьков" autocomplete="off">
-          <div class="row" style="align-items:center"><button type="button" id="btnWeather">Сказать погоду</button><small id="weatherResult" style="flex:1"></small></div>
-          <small>Голосом: «какая погода», «погода завтра», «погода в Киеве».</small>
-          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: Open-Meteo · без ключа</span></div>
         </div>
         <div class="group">
           <div class="ghead"><b>Браузер для ссылок</b><span>Где открываются ссылки, которые вы просите открыть</span></div>
@@ -703,6 +696,20 @@
         <div class="group">
           <div class="ghead"><b>Модуль</b><span>YouTube подключён как модуль из шаблона</span></div>
           <div class="row" style="margin-top:0"><button type="button" id="btnYtModOff">Отключить модуль</button></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-weather" role="tabpanel" aria-labelledby="tab-weather" hidden>
+        <div class="group">
+          <div class="ghead"><b>Погода</b><span>По кнопке и голосом (Open-Meteo)</span></div>
+          <label for="weatherCity" style="margin:0">Город <span class="muted">— страна по умолчанию Украина</span></label>
+          <input id="weatherCity" type="text" placeholder="Харьков" autocomplete="off">
+          <div class="row" style="align-items:center"><button type="button" id="btnWeather">Сказать погоду</button><small id="weatherResult" style="flex:1"></small></div>
+          <small>Голосом: «какая погода», «погода завтра», «погода в Киеве».</small>
+          <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: Open-Meteo · без ключа</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Open-Meteo подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnWeatherModOff">Отключить модуль</button></div>
         </div>
       </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
@@ -2328,13 +2335,16 @@ for (const a of document.querySelectorAll('a.ext')) a.onclick = (e) => { e.preve
 const TG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg>';
 const GMAIL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
 const YT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg>';
+const WEATHER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
   { id: 'telegram', name: 'Telegram', tab: 'tg', icon: TG_ICON,
     text: 'Вход в аккаунт, слежение за чатами и озвучка новых сообщений, ответы и отправка голосом.' },
   { id: 'youtube', name: 'YouTube', tab: 'yt', icon: YT_ICON,
-    text: 'Слежение за каналами: помощник скажет, когда выйдет новое видео. Shorts можно пропускать.' }
+    text: 'Слежение за каналами: помощник скажет, когда выйдет новое видео. Shorts можно пропускать.' },
+  { id: 'weather', name: 'Open-Meteo', tab: 'weather', icon: WEATHER_ICON,
+    text: 'Погода по кнопке и голосом: «какая погода», «погода завтра», «погода в Киеве». Живой фон чата по погоде.' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2389,17 +2399,20 @@ async function modConnect(id) {
   showTab(t.tab);
   // Состояние входа читалось, пока модуль был выключен, — перечитываем (вход по сохранённой сессии)
   if (id === 'telegram') { try { tgShowStatus(await window.api.tgStatus()); } catch (_) {} }
+  if (id === 'weather') fxRefresh().catch(() => {});
   // у Gmail состояние не зависит от подключения — настройки уже на месте
 }
 $('btnTgModOff').onclick = () => modDisconnect('telegram');
 $('btnMailModOff').onclick = () => modDisconnect('gmail');
 $('btnYtModOff').onclick = () => modDisconnect('youtube');
+$('btnWeatherModOff').onclick = () => modDisconnect('weather');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;
   let list = null;
   try { list = await window.api.setModules(modOn.filter((m) => m !== id)); } catch (_) {}
   modSetOn(list || modOn.filter((m) => m !== id));
+  if (id === 'weather') fxRefresh().catch(() => {});
   showTab('modules'); modShow('home');
 }
 function modHowTo() {

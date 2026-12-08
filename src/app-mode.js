@@ -268,7 +268,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -2142,8 +2142,10 @@ function registerIpc() {
       return { ...fx, image: img ? img.id : '', imageName: img ? img.name : '', scene: { scene: 'none', intensity: 2, wind: 0, windDir: 270, isDay: true, t: 0, label: 'картинка' } };
     }
     if (fx.mode !== 'auto') return { ...fx, scene: { scene: fx.mode, intensity: 2, wind: 3, windDir: 270, isDay: true, t: 0, label: weatherLib.SCENE_NAME[fx.mode] || '' } };
-    const city = weatherConfig().city;
-    let w = null;
+    // Погода — модуль Open-Meteo: без него фон по времени года
+    const wOn = modulesOn().includes('weather');
+    const city = wOn ? weatherConfig().city : '';
+    let w = wOn ? null : { ok: false, text: 'модуль Open-Meteo не подключён' };
     if (city) {
       if (fxCache && fxCache.city === city && Date.now() - fxCache.at < 15 * 60 * 1000) w = fxCache.w;
       else { w = await weatherLib.getConditions({ city }); if (w.ok) fxCache = { city, at: Date.now(), w }; }

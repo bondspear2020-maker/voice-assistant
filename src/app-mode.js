@@ -545,7 +545,7 @@ const autoUpdate = () => loadSettings().autoUpdate !== false;
 const sendUpdate = () => send('update:status', updateInfo());
 function updateInfo() {
   const rt = rtInfo();
-  return { current: getVersion(), base: rt.baseVersion || getVersion(), updated: !!rt.updated, repo: updater().repo || '', auto: autoUpdate(), last: updater().last && { ...updater().last, manifest: undefined } };
+  return { current: getVersion(), base: rt.baseVersion || getVersion(), updated: !!rt.updated, repo: updater().repo || '', branch: updater().branch || 'release', auto: autoUpdate(), last: updater().last && { ...updater().last, manifest: undefined } };
 }
 function restartApp({ hidden = false } = {}) {
   quitting = true;
@@ -669,18 +669,29 @@ async function devStatuses() {
 }
 // Скачанное обновление ставим «на лету»: как только помощник не занят разговором (проверяем каждые 10 секунд),
 // перезапускаемся в том же виде — окно скрыто, если было скрыто. Кнопки «перезапустить» человек не видит.
-function applyWhenIdle() {
-  if (applyTimer) return;
+// now — человек сам нажал «Проверить»: ставим сразу, как только помощник не занят (без ожидания паузы мыши),
+// а если «занят» держится дольше 20 секунд (зависло) — всё равно ставим: он сам попросил.
+// Без кнопки: ждём паузу, но не бесконечно — через 5 минут ставим, как только не идёт разговор
+// (на Linux/Wayland время простоя системы бывает не узнать — тогда пауза «никогда» не наступала).
+let applySince = 0, applyForceAt = 0;
+function applyWhenIdle(now = false) {
+  if (now) applyForceAt = Date.now() + 20000;
+  if (applyTimer) { if (now) setImmediate(() => applyTick()); return; }
+  applySince = Date.now();
   const tryNow = () => {
-    if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; return; }
-    if (!autoUpdate() || !idleForUpdate(devWaiting())) return;
+    if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; applyForceAt = 0; return; }
+    const forced = applyForceAt && Date.now() >= applyForceAt;
+    const urgent = devWaiting() || !!applyForceAt || Date.now() - applySince > 5 * 60 * 1000;
+    if (!forced && (!autoUpdate() && !applyForceAt || !idleForUpdate(urgent))) return;
     clearInterval(applyTimer); applyTimer = null;
     const hidden = !win || !win.isVisible() || win.isMinimized();
     updateAnnounce(updater().last.latest).then(() => restartApp({ hidden }));
   };
-  applyTimer = setInterval(tryNow, 10 * 1000);
+  applyTick = tryNow;
+  applyTimer = setInterval(tryNow, now ? 2000 : 10 * 1000);
   tryNow();
 }
+let applyTick = () => {};
 // Защита от вечного перезапуска: при запуске перезапускаемся ради обновления не чаще раза в 3 минуты.
 function mayRestartForUpdate() {
   const s = loadSettings();
@@ -2027,8 +2038,9 @@ function registerIpc() {
     if (!url) setSecret('devToken', '');
     return { ok: true, text: url ? (getSecret('devToken') ? 'Подключено: доработки будут уходить разработчику сразу.' : 'Адрес сохранён — добавьте токен.') : 'Отключено: доработки уходят письмом.' };
   });
-  ipcMain.handle('update:check', async () => { const r = await updateNow({ install: autoUpdate() }); if (r.status === 'ready' && autoUpdate()) applyWhenIdle(); return updateInfo(); });
-  ipcMain.handle('update:install', async () => { const r = await updateNow({ install: true }); if (r.status === 'ready' && autoUpdate()) applyWhenIdle(); return updateInfo(); });
+  // «Проверить» нажал человек — нашлась новая версия: скачать и поставить сразу (он ждёт её сейчас).
+  ipcMain.handle('update:check', async () => { const r = await updateNow({ install: true }); if (r.status === 'ready') applyWhenIdle(true); return updateInfo(); });
+  ipcMain.handle('update:install', async () => { const r = await updateNow({ install: true }); if (r.status === 'ready') applyWhenIdle(true); return updateInfo(); });
   ipcMain.handle('update:restart', () => { restartApp({ hidden: false }); return true; });
   ipcMain.handle('update:setAuto', (_e, on) => {
     const s = loadSettings(); s.autoUpdate = !!on; saveSettings(s);

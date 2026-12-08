@@ -267,10 +267,16 @@ function saveContacts(list) {
   fs.writeFileSync(contactsPath(), JSON.stringify(clean, null, 2));
   return clean;
 }
-const mailConfig = () => {
+// Модули (Настройки → Модули): какие подключены.
+const MODULE_IDS = ['telegram', 'gmail'];
+const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
+// Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
+const mailAccount = () => {
   const s = loadSettings();
   return { email: s.mailEmail || '', password: (getSecret('mailPassword') || '').replace(/\s+/g, ''), name: s.mailName || '' };
 };
+// Почта для всего остального: пока модуль Gmail не подключён — как будто не настроена.
+const mailConfig = () => (modulesOn().includes('gmail') ? mailAccount() : { email: '', password: '', name: '', off: true });
 const mailConfigured = () => { const c = mailConfig(); return !!(c.email && c.password); };
 
 // Автозапуск с Windows — нужен, чтобы запланированные письма уходили, даже если программу не открывали вручную.
@@ -640,7 +646,7 @@ async function sendDevRequest(text) {
       return { id: m.id, how: 'routine' };
     } catch (e) { note = 'Мгновенный запуск не удался (' + e.message + '), отправляю письмом.'; }
   }
-  const cfg = mailConfig();
+  const cfg = mailAccount();
   if (!cfg.email || !cfg.password) throw new Error((note ? note + ' ' : '') + 'Нужен разработчик (Настройки → Версии → Доработки) или почта Gmail.');
   await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text });
   devReq().add(m.id, t, getVersion(), { via: 'mail' });
@@ -892,9 +898,6 @@ function removeTgWatched(key) {
   return r;
 }
 const tgWatchEnabled = () => loadSettings().tgWatch !== false;
-// Модули (Настройки → Модули): какие подключены. Пока модуль один — Telegram.
-const MODULE_IDS = ['telegram'];
-const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 const tg = new TelegramService({
   isEnabled: () => modulesOn().includes('telegram'),
   getConfig: () => ({ apiId: loadSettings().tgApiId || '', apiHash: getSecret('tgApiHash'), session: getSecret('tgSession') }),
@@ -2264,7 +2267,7 @@ function registerIpc() {
   ipcMain.handle('contacts:save', (_e, list) => saveContacts(list));
   // Проверка входа в почту: введённые (несохранённые) значения, пустые — из сохранённых.
   ipcMain.handle('mail:test', async (_e, { mailEmail, mailPassword } = {}) => {
-    const c = mailConfig();
+    const c = mailAccount();
     try {
       const r = await mail.testLogin({ email: (mailEmail || '').trim() || c.email, password: (mailPassword || '').replace(/\s+/g, '') || c.password });
       return { ok: true, text: `Вход выполнен. Во входящих ${r.messages} писем, непрочитанных ${r.unseen}.` };
@@ -2302,6 +2305,7 @@ function registerIpc() {
     s.modules = [...new Set((Array.isArray(list) ? list : []).filter((m) => MODULE_IDS.includes(m)))];
     saveSettings(s);
     const on = modulesOn();
+    if (was.includes('gmail') !== on.includes('gmail')) restartMailWatch();
     if (was.includes('telegram') !== on.includes('telegram')) {
       if (on.includes('telegram')) restartTgWatch();
       else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }

@@ -38,6 +38,7 @@ function explain(e) {
 }
 
 function newClient(cfg, extra = {}) {
+  if (cfg.off) throw new MailError('Модуль Gmail не подключён. Откройте настройки (⚙) → Модули → Шаблоны → Gmail → «Подключить».');
   if (!cfg.email || !cfg.password) throw new MailError('Почта не настроена: укажите адрес Gmail и пароль приложения в настройках (⚙ → Аккаунты).');
   return new ImapFlow({
     ...IMAP,
@@ -194,6 +195,7 @@ async function findContact(cfg, name) {
 
 // Отправка. replyToUid — ответ на письмо из входящих (сохранит цепочку и «Re:»).
 async function sendEmail(cfg, { to, subject, text, replyToUid } = {}) {
+  if (cfg.off) throw new MailError('Модуль Gmail не подключён. Откройте настройки (⚙) → Модули → Шаблоны → Gmail → «Подключить».');
   if (!cfg.email || !cfg.password) throw new MailError('Почта не настроена.');
   if (!to || !String(text || '').trim()) throw new MailError('Нужны адресат и текст письма.');
   const headers = {};

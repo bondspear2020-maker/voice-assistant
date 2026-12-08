@@ -455,7 +455,7 @@
       <button type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="pane-ai" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="tl">AI</span></button>
       <div class="tgroup" role="presentation"><span>Функции</span></div>
       <button type="button" role="tab" id="tab-stt" data-tab="stt" aria-controls="pane-stt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="tl">Распознавание речи</span></button>
-      <button type="button" role="tab" id="tab-mail" data-tab="mail" aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
+      <button type="button" role="tab" id="tab-mail" data-tab="mail" hidden aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -679,6 +679,10 @@
             <button type="button" id="btnBlAdd">Добавить</button>
           </div>
           <div id="blList"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Gmail подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnMailModOff">Отключить модуль</button></div>
         </div>
       </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
@@ -2316,7 +2320,10 @@ for (const a of document.querySelectorAll('a.ext')) a.onclick = (e) => { e.preve
 // ---------- Модули ----------
 // Шаблон = готовый модуль. Подключённый модуль появляется в меню под «Модулями» и открывает свою вкладку настроек.
 const TG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg>';
+const GMAIL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
 const MOD_TPL = [
+  { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
+    text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
   { id: 'telegram', name: 'Telegram', tab: 'tg', icon: TG_ICON,
     text: 'Вход в аккаунт, слежение за чатами и озвучка новых сообщений, ответы и отправка голосом.' }
 ];
@@ -2373,8 +2380,10 @@ async function modConnect(id) {
   showTab(t.tab);
   // Состояние входа читалось, пока модуль был выключен, — перечитываем (вход по сохранённой сессии)
   if (id === 'telegram') { try { tgShowStatus(await window.api.tgStatus()); } catch (_) {} }
+  // у Gmail состояние не зависит от подключения — настройки уже на месте
 }
 $('btnTgModOff').onclick = () => modDisconnect('telegram');
+$('btnMailModOff').onclick = () => modDisconnect('gmail');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;

@@ -269,6 +269,36 @@
   .tgroup:first-child::after { display:none; }
   #settings.collapsed .tgroup span { opacity:0; }
   #settings.collapsed .tgroup::after { opacity:1; }
+  /* «Модули» (пока макет с тестовыми данными) */
+  #modSubs { display:contents; }
+  #tabs button.msub { height:30px; padding-left:28px; font-size:12.5px; }
+  #tabs button.msub .mic { width:18px; height:18px; flex:none; border-radius:5px; background:var(--panel); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; }
+  #tabs button.msub[aria-current="true"] { background:#262a33; color:var(--text); font-weight:600; }
+  #settings.collapsed #tabs button.msub { padding-left:11px; }
+  .mod-head p { margin:4px 0 0; color:var(--muted); font-size:12.5px; }
+  .mod-head b { font-size:16px; }
+  .mod-big { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; padding:18px 0; }
+  .mod-card { display:flex; flex-direction:column; align-items:flex-start; gap:8px; text-align:left; padding:22px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  .mod-card:hover { border-color:var(--muted); }
+  .mod-card svg { width:28px; height:28px; }
+  .mod-card b { font-size:15px; }
+  .mod-card span { font-size:12.5px; color:var(--muted); line-height:1.45; }
+  .mod-top { display:flex; align-items:center; gap:8px; }
+  .mod-top button { padding:4px 8px; }
+  .mod-list { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .mod-row { display:flex; align-items:center; gap:12px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .mod-row:last-child { border-bottom:0; }
+  .mod-pic { width:46px; height:46px; flex:none; border-radius:8px; background:#262a33; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; color:var(--text); }
+  .mod-row .mt { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .mod-row .mt b { font-size:13.5px; }
+  .mod-row .mt span { font-size:12px; color:var(--muted); }
+  .mod-new { font-size:10px; font-weight:500; border:1px solid var(--line); border-radius:6px; padding:0 6px; margin-left:6px; color:var(--muted); }
+  .mod-ok { font-size:12px; color:#5bc98a; }
+  .mod-veil { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .mod-dlg { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:20px 22px; max-width:480px; max-height:90vh; overflow:auto; display:flex; flex-direction:column; gap:10px; font-size:13px; line-height:1.5; }
+  .mod-dlg ol { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; }
+  .mod-dlg .ex { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .mod-dlg .muted { color:var(--muted); }
   #tabs button { position:relative; }
   .tdot { width:8px; height:8px; border-radius:50%; background:#e5646b; flex:none; margin-left:auto; }
   .tdot[hidden] { display:none; }
@@ -406,6 +436,14 @@
         <span id="sideTitle">Настройки</span>
       </div>
     <nav id="tabs" role="tablist" aria-orientation="vertical" aria-label="Разделы настроек">
+      <div class="tgroup" role="presentation"><span>Система</span></div>
+      <button type="button" role="tab" id="tab-modules" data-tab="modules" aria-controls="pane-modules" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span class="tl">Модули</span></button>
+      <div id="modSubs" role="presentation"></div>
+      <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
+      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1" title="Дизайн: аватар, фон и украшения чата"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="tl">Дизайн</span></button>
+      <!-- Вкладка «Кэш» временно спрятана по просьбе владельца (VA-20261207-231242); чтобы вернуть — убрать hidden. -->
+      <button type="button" role="tab" id="tab-cache" data-tab="cache" hidden aria-controls="pane-cache" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="tl">Кэш</span></button>
+      <button type="button" role="tab" id="tab-versions" data-tab="versions" aria-controls="pane-versions" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tl">Версии</span></button>
       <div class="tgroup" role="presentation"><span>Помощник</span></div>
       <button type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="pane-ai" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="tl">AI</span></button>
       <div class="tgroup" role="presentation"><span>Функции</span></div>
@@ -418,16 +456,11 @@
       <button type="button" role="tab" id="tab-addons" data-tab="addons" aria-controls="pane-addons" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-7h2.5a1.5 1.5 0 0 0 0-3H4V4z"/></svg><span class="tl">Дополнения</span></button>
       <div class="tgroup" role="presentation"><span>Аккаунты</span></div>
       <button type="button" role="tab" id="tab-accounts" data-tab="accounts" aria-controls="pane-accounts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg><span class="tl">Аккаунты</span><i class="tdot" id="accDot" hidden title="Есть ошибка"></i></button>
-      <div class="tgroup" role="presentation"><span>Система</span></div>
-      <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
-      <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1" title="Дизайн: аватар, фон и украшения чата"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="tl">Дизайн</span></button>
-      <!-- Вкладка «Кэш» временно спрятана по просьбе владельца (VA-20261207-231242); чтобы вернуть — убрать hidden. -->
-      <button type="button" role="tab" id="tab-cache" data-tab="cache" hidden aria-controls="pane-cache" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="tl">Кэш</span></button>
-      <button type="button" role="tab" id="tab-versions" data-tab="versions" aria-controls="pane-versions" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="tl">Версии</span></button>
     </nav>
     </aside>
     <div id="setMain">
     <div id="panes">
+      <section class="pane" id="pane-modules" role="tabpanel" aria-labelledby="tab-modules" hidden><div id="modView" style="display:flex;flex-direction:column;gap:14px"></div></section>
       <section class="pane" id="pane-general" role="tabpanel" aria-labelledby="tab-general" hidden>
         <div class="group">
           <div class="ghead"><b>Запуск</b><span>Автозапуск вместе с Windows</span></div>
@@ -1067,7 +1100,7 @@ let settingsLoaded = false;
 async function openSettings(tab) {
   // Старые названия вкладок (их шлёт и основной процесс): ключи теперь в «Аккаунтах»
   if (typeof tab === 'string') tab = { zoho: 'accounts:zoho', connections: 'accounts:twitch', mcp: 'accounts:zoho' }[tab] || tab;
-  const [tabKey, accKey] = typeof tab === 'string' ? tab.split(':') : ['general'];
+  const [tabKey, accKey] = typeof tab === 'string' ? tab.split(':') : ['modules'];
   settingsLoaded = false;
   showTab(tabKey);
   const s = await window.api.getSettings();
@@ -2267,13 +2300,85 @@ $('btnAccCheckAll').onclick = () => { for (const k of ACC_KEYS) if (['ok', 'bad'
 // Внешние ссылки в «Аккаунтах» — в браузере, а не в окне помощника
 for (const a of document.querySelectorAll('a.ext')) a.onclick = (e) => { e.preventDefault(); window.api.openUrl(a.href); };
 
+// ---------- Модули (макет: тестовые шаблоны, подключение хранится локально) ----------
+const MOD_TPL = ['Telegram','Почта','Погода','Календарь','Магазин','YouTube','Twitch','Zoho Cliq','Банк','CRM','Задачи','Напоминания','Что посмотреть','Музыка','Новости','Курсы валют','Доставка','Счета','WhatsApp','Умный дом']
+  .map((name, i) => ({ id: 't' + i, name, isNew: i >= 17 || i === 15,
+    text: ['Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'Sed do eiusmod tempor incididunt ut labore et dolore.', 'Ut enim ad minim veniam, quis nostrud exercitation.', 'Duis aute irure dolor in reprehenderit in voluptate.'][i % 4] }));
+const MOD_KEY = 'modulesOn';
+let modOn = [];
+try { modOn = JSON.parse(localStorage.getItem(MOD_KEY) || '[]').filter((id) => MOD_TPL.some((t) => t.id === id)); } catch (_) { modOn = []; }
+let modCur = 'home';
+const modEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function modSave() { try { localStorage.setItem(MOD_KEY, JSON.stringify(modOn)); } catch (_) {} }
+function modSubs() {
+  const box = $('modSubs');
+  box.innerHTML = modOn.map((id) => { const t = MOD_TPL.find((x) => x.id === id);
+    return `<button type="button" class="msub" data-mod="${id}" aria-current="${currentTab === 'modules' && modCur === id}" title="${modEsc(t.name)}"><span class="mic">${modEsc(t.name[0])}</span><span class="tl">${modEsc(t.name)}</span></button>`; }).join('');
+  for (const b of box.querySelectorAll('.msub')) b.onclick = () => { showTab('modules'); modShow(b.dataset.mod); };
+}
+const MOD_BACK = '<button type="button" class="mod-back" aria-label="Назад">←</button>';
+function modShow(v) {
+  modCur = v;
+  const el = $('modView');
+  if (v === 'home') {
+    el.innerHTML = `<div class="mod-head"><b>Модули</b><p>Пульс — это ядро. Всё остальное подключается модулями.</p></div>
+      <div class="mod-big">
+        <button type="button" class="mod-card" id="modNew"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg><b>Создать с нуля</b><span>Чистый лист: опишите голосом, что нужно, и модуль появится.</span></button>
+        <button type="button" class="mod-card" id="modTpl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><b>Шаблоны</b><span>Готовые модули: выберите, подключите, настройте. Новые приходят каждый день.</span></button>
+      </div>`;
+    $('modNew').onclick = modHowTo;
+    $('modTpl').onclick = () => modShow('tpl');
+  } else if (v === 'tpl') {
+    el.innerHTML = `<div class="mod-top">${MOD_BACK}<b style="font-size:16px">Шаблоны</b><span class="muted" style="font-size:12px">${MOD_TPL.length}</span></div>
+      <div class="mod-list">${MOD_TPL.map((t) => `<div class="mod-row"><div class="mod-pic" aria-hidden="true">${modEsc(t.name[0])}</div>
+        <div class="mt"><b>${modEsc(t.name)}${t.isNew ? '<span class="mod-new">Новый</span>' : ''}</b><span>${modEsc(t.text)}</span></div>
+        ${modOn.includes(t.id) ? '<span class="mod-ok">Подключён</span>' : `<button type="button" data-add="${t.id}">Подключить</button>`}</div>`).join('')}</div>`;
+    for (const b of el.querySelectorAll('[data-add]')) b.onclick = () => { if (!modOn.includes(b.dataset.add)) modOn.push(b.dataset.add); modSave(); modShow(b.dataset.add); };
+  } else {
+    const t = MOD_TPL.find((x) => x.id === v);
+    if (!t) return modShow('home');
+    el.innerHTML = `<div class="mod-top">${MOD_BACK}<b style="font-size:16px">${modEsc(t.name)}</b></div>
+      <div class="group"><div class="ghead"><b>Состояние</b><span>Модуль подключён и работает</span></div>
+        <label style="margin:0">Lorem ipsum: ключ или вход</label><input type="text" placeholder="Вставьте ключ" autocomplete="off">
+        <label style="margin:0">Dolor sit amet: что слушать</label><input type="text" placeholder="Все чаты" autocomplete="off">
+        <div class="row"><button type="button" id="modOff">Отключить</button></div></div>`;
+    $('modOff').onclick = () => { modOn = modOn.filter((id) => id !== t.id); modSave(); modShow('home'); };
+  }
+  const back = el.querySelector('.mod-back');
+  if (back) back.onclick = () => modShow('home');
+  modSubs();
+  $('panes').scrollTop = 0;
+}
+function modHowTo() {
+  const veil = document.createElement('div');
+  veil.className = 'mod-veil';
+  veil.innerHTML = `<div class="mod-dlg" role="dialog" aria-modal="true" aria-labelledby="modHowT">
+    <div class="mod-top" style="justify-content:space-between"><b id="modHowT" style="font-size:15px">Как создать модуль</b><button type="button" class="mod-x" aria-label="Закрыть">✕</button></div>
+    <div class="muted">Начните фразу со слова «Доработка». Главное — называть всё конкретно.</div>
+    <ol><li><b>Название модуля.</b> Как он будет называться в списке.</li>
+      <li><b>К чему подключиться.</b> Точное название сервиса, программы или сайта: «Приватбанк», «Trello», «мой магазин на Хорошоп». Не «банк» и не «какая-то CRM».</li>
+      <li><b>Что делать.</b> Читать, отправлять, сообщать, считать — и когда: по команде или само.</li></ol>
+    <div>Если сервис известный, больше ничего не нужно: поля для входа, ключей и настроек появятся сами.</div>
+    <div>Если нужна своя настройка — перечислите, какие поля нужны для ввода и как модуль должен с ними работать.</div>
+    <div class="muted">Пример</div>
+    <div class="ex">«Доработка: модуль Оплаты. Подключись к Приватбанку. Сообщай голосом о каждой оплате больше суммы. Поле на ввод — сумма порога, по умолчанию 10 000».</div>
+    <div class="muted">Когда модуль будет готов, он появится слева под «Модулями».</div>
+    <button type="button" class="primary mod-x">Понятно</button></div>`;
+  const close = () => { veil.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  veil.addEventListener('click', (e) => { if (e.target === veil || e.target.closest('.mod-x')) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(veil);
+  veil.querySelector('button.primary').focus();
+}
+
 // ---------- Вкладки настроек ----------
 const TAB_KEYS = [...document.querySelectorAll('#tabs [role=tab]:not([hidden])')].map((b) => b.dataset.tab);
-let currentTab = 'general';
+let currentTab = 'modules';
 function showTab(key, focus = false) {
   if (key === 'voice') key = 'ai';
   if (key === 'zoho' || key === 'mcp' || key === 'connections') key = 'accounts';
-  if (!TAB_KEYS.includes(key)) key = 'general';
+  if (!TAB_KEYS.includes(key)) key = 'modules';
   for (const b of document.querySelectorAll('#tabs [role=tab]')) {
     const on = b.dataset.tab === key;
     b.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -2282,6 +2387,7 @@ function showTab(key, focus = false) {
   }
   for (const p of document.querySelectorAll('#panes .pane')) p.hidden = p.id !== 'pane-' + key;
   currentTab = key;
+  if (key === 'modules') modShow(modCur === 'tpl' || MOD_TPL.some((t) => t.id === modCur) ? modCur : 'home'); else modSubs();
   if (key === 'ai') loadSysVolume();
   if (key === 'versions') renderVersions();
   if (key === 'addons') renderLlm();

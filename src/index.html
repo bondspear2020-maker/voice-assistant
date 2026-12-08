@@ -459,9 +459,10 @@
       <button type="button" role="tab" id="tab-mail" data-tab="mail" hidden aria-controls="pane-mail" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="tl">Gmail</span></button>
       <button type="button" role="tab" id="tab-yt" data-tab="yt" hidden aria-controls="pane-yt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="tl">YouTube</span></button>
       <button type="button" role="tab" id="tab-weather" data-tab="weather" hidden aria-controls="pane-weather" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg><span class="tl">Open-Meteo</span></button>
+      <button type="button" role="tab" id="tab-twitch" data-tab="twitch" hidden aria-controls="pane-twitch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg><span class="tl">Twitch</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
-      <button type="button" role="tab" id="tab-suggest" data-tab="suggest" aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
+      <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
       <button type="button" role="tab" id="tab-watch" data-tab="watch" hidden aria-controls="pane-watch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><span class="tl">IMDb</span></button>
       <button type="button" role="tab" id="tab-addons" data-tab="addons" aria-controls="pane-addons" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-7h2.5a1.5 1.5 0 0 0 0-3H4V4z"/></svg><span class="tl">Дополнения</span></button>
     </nav>
@@ -725,6 +726,34 @@
           <div class="row" style="margin-top:0"><button type="button" id="btnWeatherModOff">Отключить модуль</button></div>
         </div>
       </section>
+      <section class="pane" id="pane-twitch" role="tabpanel" aria-labelledby="tab-twitch" hidden>
+        <div class="group">
+          <div class="ghead"><b>Twitch</b><span>Сообщать, когда канал вышел в эфир</span></div>
+          <label class="check"><input type="checkbox" id="twWatch"> Сообщать о начале стримов на каналах</label>
+          <small>Каналы проверяются раз в 3 минуты. Добавьте ссылку twitch.tv/имя или просто имя канала — или скажите: «следи за каналом … на твиче».</small>
+          <div class="tgrow">
+            <input id="twInput" placeholder="twitch.tv/имя_канала" autocomplete="off">
+            <button type="button" id="btnTwAdd">Добавить</button>
+          </div>
+          <small id="twResult"></small>
+          <div id="twList"></div>
+          <div class="row" style="margin-top:2px"><button type="button" id="btnTwCheck">Проверить сейчас</button></div>
+          <div class="src" data-acc="twitch"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Предложения</b><span>Популярные трансляции прямо сейчас — по просьбе или кнопкой</span></div>
+          <small id="sugResult">Голосом: «что идёт на твиче». После предложения: «открой», «следи за этим каналом».</small>
+          <label class="check"><input type="checkbox" id="sugTw"> Twitch — популярные трансляции прямо сейчас</label>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
+            <div class="row"><button type="button" id="btnSugNowTw">Предложить сейчас</button></div>
+            <div class="src" data-acc="twitch"></div>
+          </div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Twitch подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnTwModOff">Отключить модуль</button></div>
+        </div>
+      </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
         <div class="group">
           <div class="ghead"><b>Аккаунт Telegram</b><span>Вход от вашего имени — как в Telegram Desktop, чтобы видеть ваши чаты и отвечать в них</span></div>
@@ -780,30 +809,8 @@
           <label class="check"><input type="checkbox" id="mailWatch"> Следить за новыми письмами</label>
           <div class="src" data-acc="gmail"></div>
         </div>
-        <div class="group">
-          <div class="ghead"><b>Twitch — стримы</b><span>Сообщать, когда канал вышел в эфир</span></div>
-          <label class="check"><input type="checkbox" id="twWatch"> Сообщать о начале стримов на каналах</label>
-          <small>Каналы проверяются раз в 3 минуты. Добавьте ссылку twitch.tv/имя или просто имя канала — или скажите: «следи за каналом … на твиче».</small>
-          <div class="tgrow">
-            <input id="twInput" placeholder="twitch.tv/имя_канала" autocomplete="off">
-            <button type="button" id="btnTwAdd">Добавить</button>
-          </div>
-          <small id="twResult"></small>
-          <div id="twList"></div>
-          <div class="row" style="margin-top:2px"><button type="button" id="btnTwCheck">Проверить сейчас</button></div>
-          <div class="src" data-acc="twitch"></div>
-        </div>
       </section>
       <section class="pane" id="pane-suggest" role="tabpanel" aria-labelledby="tab-suggest" hidden>
-        <div class="group">
-          <div class="ghead"><b>Источники</b><span>Откуда брать предложения</span></div>
-          <small id="sugResult">Голосом: «что идёт на твиче». Видео с YouTube — в Модули → YouTube, фильмы и сериалы — в Модули → IMDb. После предложения: «открой», «следи за этим каналом».</small>
-          <label class="check"><input type="checkbox" id="sugTw"> Twitch — популярные трансляции прямо сейчас</label>
-          <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
-            <div class="row"><button type="button" id="btnSugNowTw">Предложить сейчас</button></div>
-            <div class="src" data-acc="twitch"></div>
-          </div>
-        </div>
         <div class="group hide">
           <div class="ghead"><b>Неинтересные каналы</b><span>Фильтр при поиске: эти каналы помощник не предлагает</span></div>
           <div class="row" style="align-items:center"><button type="button" id="btnSugList">Открыть list.txt</button><small id="sugBlocked" style="flex:1"></small></div>
@@ -2346,6 +2353,7 @@ const GMAIL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const YT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg>';
 const WEATHER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg>';
 const IMDB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>';
+const TWITCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
@@ -2356,7 +2364,9 @@ const MOD_TPL = [
   { id: 'weather', name: 'Open-Meteo', tab: 'weather', icon: WEATHER_ICON,
     text: 'Погода по кнопке и голосом: «какая погода», «погода завтра», «погода в Киеве». Живой фон чата по погоде.' },
   { id: 'imdb', name: 'IMDb', tab: 'watch', icon: IMDB_ICON,
-    text: '«Что посмотреть?»: подборка фильмов и сериалов обложками в чате, фильтры по жанрам и годам, список «Что смотрю».' }
+    text: '«Что посмотреть?»: подборка фильмов и сериалов обложками в чате, фильтры по жанрам и годам, список «Что смотрю».' },
+  { id: 'twitch', name: 'Twitch', tab: 'twitch', icon: TWITCH_ICON,
+    text: 'Сообщает, когда канал вышел в эфир, и предлагает популярные трансляции прямо сейчас.' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2419,6 +2429,7 @@ $('btnMailModOff').onclick = () => modDisconnect('gmail');
 $('btnYtModOff').onclick = () => modDisconnect('youtube');
 $('btnWeatherModOff').onclick = () => modDisconnect('weather');
 $('btnImdbModOff').onclick = () => modDisconnect('imdb');
+$('btnTwModOff').onclick = () => modDisconnect('twitch');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;

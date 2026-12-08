@@ -916,7 +916,7 @@ const tools = [
 ];
 
 // Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).
-const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb']];
+const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch']];
 for (const t of tools) {
   const m = MODULE_OF.find(([p]) => t.name.startsWith(p));
   if (!m) continue;

@@ -31,6 +31,8 @@ const tools = require(APP + '/src/tools.js');
     const r = await tools.get('what_to_watch').run({}, { moduleOn: (id) => id !== 'imdb', watch: { suggest: async () => { called = true; return {}; } } });
     assert.ok(/Модуль IMDb не подключён/.test(r) && !called);
   }
+  // Модуль Twitch не подключён — его инструменты отвечают подсказкой
+  assert.ok(/Модуль Twitch не подключён/.test(await tools.get('tw_list_channels').run({}, { moduleOn: (id) => id !== 'twitch' })));
   // Модуль Telegram отключён (Настройки → Модули): программа считает его ненастроенным и подсказывает, где подключить.
   {
     let on = false;

@@ -269,7 +269,7 @@ class Suggester {
   // only — конкретный источник (кнопка / просьба «что на твиче»): работает, даже если галочка источника снята.
   async _suggest(only) {
     const cfg = this.o.getConfig();
-    if (!only && !cfg.yt && !cfg.tw) throw new Error('Все источники выключены в настройках «Предложения».');
+    if (!only && !cfg.yt && !cfg.tw) throw new Error('Предложения выключены: включите их в Модули → YouTube или Модули → Twitch.');
     const sources = only === 'youtube' || only === 'twitch' ? [only] : [cfg.yt && 'youtube', cfg.tw && 'twitch'].filter(Boolean);
     if (sources.length > 1 && Math.random() < 0.5) sources.reverse(); // источники чередуются случайно
     let lastErr = null;

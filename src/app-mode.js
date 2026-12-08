@@ -268,7 +268,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -334,7 +334,7 @@ async function processReminder({ job: j, missed }) {
   }
   // Не перебиваем ответ на текущий запрос: ждём его окончания (до минуты), потом говорим.
   for (let i = 0; i < 60 && agentBusy; i++) await new Promise((r) => setTimeout(r, 1000));
-  if (ttsConfig().enabled && getSecret('elevenKey')) speak(spoken);
+  if (ttsConfig().enabled && modulesOn().includes('eleven') && getSecret('elevenKey')) speak(spoken);
   else shell.beep(); // озвучка выключена — хотя бы звуковой сигнал
 }
 
@@ -1273,7 +1273,8 @@ async function speakAndWait(text, opts, maxMs = 25000) {
 // Возвращает true, если фраза ушла на проигрывание.
 async function speak(text, { cache = true } = {}) {
   const cfg = ttsConfig();
-  if (!cfg.enabled || !text.trim()) return false;
+  // Озвучивание — модуль ElevenLabs: без него молчим
+  if (!cfg.enabled || !modulesOn().includes('eleven') || !text.trim()) return false;
   stopSpeaking();
   const model = cfg.model || tts.DEFAULT_MODEL;
   const useCache = cache && ttsCacheEnabled() && TtsCache.cacheable(text) && cfg.voiceId;
@@ -2325,6 +2326,7 @@ function registerIpc() {
     if (was.includes('youtube') !== on.includes('youtube')) restartYouTube();
     if (was.includes('twitch') !== on.includes('twitch')) restartTwitchWatch();
     if (was.includes('cliq') !== on.includes('cliq')) restartCliq();
+    if (!on.includes('eleven')) stopSpeaking();
     if (was.includes('telegram') !== on.includes('telegram')) {
       if (on.includes('telegram')) restartTgWatch();
       else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }

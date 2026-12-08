@@ -460,6 +460,7 @@
       <button type="button" role="tab" id="tab-weather" data-tab="weather" hidden aria-controls="pane-weather" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg><span class="tl">Open-Meteo</span></button>
       <button type="button" role="tab" id="tab-twitch" data-tab="twitch" hidden aria-controls="pane-twitch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg><span class="tl">Twitch</span></button>
       <button type="button" role="tab" id="tab-cliq" data-tab="cliq" hidden aria-controls="pane-cliq" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg><span class="tl">Zoho Cliq</span></button>
+      <button type="button" role="tab" id="tab-eleven" data-tab="eleven" hidden aria-controls="pane-eleven" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="tl">ElevenLabs</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -533,28 +534,6 @@
           <div class="src" id="srcVosk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/></svg><span>Vosk · на компьютере, без интернета</span></div>
           <div class="src" data-acc="eleven" id="srcScribe"></div>
           <div class="src" data-acc="whispaste" id="srcWp"></div>
-        </div>
-        <div class="group">
-          <div class="ghead"><b>Озвучка</b><span>Голос помощника (ElevenLabs)</span></div>
-
-          <label class="check"><input type="checkbox" id="ttsEnabled"> Озвучивать ответы (ElevenLabs)</label>
-          <div id="ttsBlock">
-            <label>ID голоса</label>
-            <input id="ttsVoiceId" placeholder="например JBFqnCBsd6RMkjVDRZzb" autocomplete="off">
-            <small>ElevenLabs → Voices → выберите голос → ⋯ → Copy voice ID.</small>
-            <label>Громкость голоса</label>
-            <div class="vol"><input type="range" id="ttsVolume" min="0" max="100" step="5"><span id="ttsVolumeVal"></span></div>
-            <small>Только голос помощника. Голосом: «говори тише», «громкость голоса 40».</small>
-            <label>Модель озвучки</label>
-            <select id="ttsModel">
-              <option value="eleven_flash_v2_5">Flash v2.5 — быстрее всего (рекомендуется)</option>
-              <option value="eleven_multilingual_v2">Multilingual v2 — качественнее, медленнее</option>
-              <option value="eleven_v3">v3 — самая выразительная, медленнее</option>
-            </select>
-            <div class="row" style="margin-top:2px"><button id="btnTtsTest" type="button">Проверить голос</button></div>
-            <small id="ttsTestResult"></small>
-          </div>
-          <div class="src" data-acc="eleven"></div>
         </div>
       </section>
       <section class="pane" id="pane-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
@@ -773,6 +752,34 @@
           <div class="row" style="margin-top:0"><button type="button" id="btnCliqModOff">Отключить модуль</button></div>
         </div>
       </section>
+      <section class="pane" id="pane-eleven" role="tabpanel" aria-labelledby="tab-eleven" hidden>
+        <div class="group">
+          <div class="ghead"><b>Озвучивание</b><span>Голос помощника (ElevenLabs)</span></div>
+
+          <label class="check"><input type="checkbox" id="ttsEnabled"> Озвучивать ответы (ElevenLabs)</label>
+          <div id="ttsBlock">
+            <label>ID голоса</label>
+            <input id="ttsVoiceId" placeholder="например JBFqnCBsd6RMkjVDRZzb" autocomplete="off">
+            <small>ElevenLabs → Voices → выберите голос → ⋯ → Copy voice ID.</small>
+            <label>Громкость голоса</label>
+            <div class="vol"><input type="range" id="ttsVolume" min="0" max="100" step="5"><span id="ttsVolumeVal"></span></div>
+            <small>Только голос помощника. Голосом: «говори тише», «громкость голоса 40».</small>
+            <label>Модель озвучки</label>
+            <select id="ttsModel">
+              <option value="eleven_flash_v2_5">Flash v2.5 — быстрее всего (рекомендуется)</option>
+              <option value="eleven_multilingual_v2">Multilingual v2 — качественнее, медленнее</option>
+              <option value="eleven_v3">v3 — самая выразительная, медленнее</option>
+            </select>
+            <div class="row" style="margin-top:2px"><button id="btnTtsTest" type="button">Проверить голос</button></div>
+            <small id="ttsTestResult"></small>
+          </div>
+          <div class="src" data-acc="eleven"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>ElevenLabs подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnElevenModOff">Отключить модуль</button></div>
+        </div>
+      </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
         <div class="group">
           <div class="ghead"><b>Аккаунт Telegram</b><span>Вход от вашего имени — как в Telegram Desktop, чтобы видеть ваши чаты и отвечать в них</span></div>
@@ -938,7 +945,7 @@
         <article class="acc" id="acc-eleven" data-acc="eleven">
           <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-eleven">
             <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span>
-            <span class="acc-txt"><span class="acc-name">ElevenLabs<em class="acc-who" id="accWho-eleven"></em></span><span class="acc-uses">Нужен для: озвучки ответов, распознавания Scribe</span><small class="acc-when" id="accWhen-eleven"></small></span>
+            <span class="acc-txt"><span class="acc-name">ElevenLabs<em class="acc-who" id="accWho-eleven"></em></span><span class="acc-uses">Нужен для: модуля ElevenLabs — озвучивание, и распознавания Scribe</span><small class="acc-when" id="accWhen-eleven"></small></span>
             <span class="acc-st"><span class="pill" id="accPill-eleven"></span></span>
             <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
@@ -1154,7 +1161,8 @@ async function openSettings(tab) {
   showTab(tabKey);
   const s = await window.api.getSettings();
   modSetOn(s.modules);
-  if (modTab(tabKey) && !modOn.includes(modTab(tabKey).id)) showTab('modules'); else if (modTab(tabKey)) showTab(tabKey);
+  { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
+    if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
   $('wpTestResult').textContent = '';
   $('model').value = s.model;
   $('language').value = s.language;
@@ -2361,6 +2369,7 @@ const WEATHER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const IMDB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>';
 const TWITCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg>';
 const CLIQ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg>';
+const ELEVEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
@@ -2375,7 +2384,9 @@ const MOD_TPL = [
   { id: 'twitch', name: 'Twitch', tab: 'twitch', icon: TWITCH_ICON,
     text: 'Сообщает, когда канал вышел в эфир, и предлагает популярные трансляции прямо сейчас.' },
   { id: 'cliq', name: 'Zoho Cliq', tab: 'cliq', icon: CLIQ_ICON,
-    text: 'Прослушивание чатов Cliq: новые сообщения в окне и голосом, отправка голосом «напиши в клик …». Нужен проект Zoho MCP в «Аккаунтах».' }
+    text: 'Прослушивание чатов Cliq: новые сообщения в окне и голосом, отправка голосом «напиши в клик …». Нужен проект Zoho MCP в «Аккаунтах».' },
+  { id: 'eleven', name: 'ElevenLabs', tab: 'eleven', icon: ELEVEN_ICON,
+    text: 'Озвучивание ответов голосом ElevenLabs: выбор голоса, громкость, модель. Нужен ключ ElevenLabs в «Аккаунтах».' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2440,6 +2451,7 @@ $('btnWeatherModOff').onclick = () => modDisconnect('weather');
 $('btnImdbModOff').onclick = () => modDisconnect('imdb');
 $('btnTwModOff').onclick = () => modDisconnect('twitch');
 $('btnCliqModOff').onclick = () => modDisconnect('cliq');
+$('btnElevenModOff').onclick = () => modDisconnect('eleven');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;
@@ -2476,7 +2488,7 @@ function modHowTo() {
 const TAB_KEYS = [...document.querySelectorAll('#tabs [role=tab]:not([hidden])')].map((b) => b.dataset.tab);
 let currentTab = 'modules';
 function showTab(key, focus = false) {
-  if (key === 'voice' || key === 'ai') key = 'stt'; // озвучка теперь в «Распознавании речи»
+  if (key === 'voice' || key === 'ai') key = 'eleven'; // озвучивание — модуль ElevenLabs (без модуля откроются «Модули»)
   if (key === 'zoho' || key === 'mcp' || key === 'connections') key = 'accounts';
   const modT = modTab(key);
   if (modT && !modOn.includes(modT.id)) key = 'modules';

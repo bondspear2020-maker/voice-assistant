@@ -883,6 +883,7 @@
             <div class="row" style="margin-top:2px">
               <button type="button" id="btnZohoNew">+ Добавить проект</button>
               <button type="button" id="btnZohoCheck" class="hide">Проверить connection</button>
+              <button type="button" id="btnZohoRelogin" class="hide" title="Нужно после добавления новых инструментов на сервер Zoho MCP — чтобы Zoho разрешил и их">Войти заново</button>
               <button type="button" id="btnZohoDel" class="hide">Удалить проект</button>
             </div>
             <div id="zohoStatus" class="zstatus"></div>
@@ -907,7 +908,7 @@
               <small id="cliqInfo"></small>
               <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
               <small>Личные чаты — все сообщения собеседника. Групповые чаты и каналы — только сообщения, где вас отметили (@Дмитрий). Ваши собственные сообщения не читаются никогда.</small>
-              <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat», а после его добавления — войти заново («Проверить connection» выше), чтобы Zoho разрешил отправку. Чтобы говорить по-русски, впишите рядом с чатом имя для голоса.</small>
+              <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat», а после его добавления — нажать «Войти заново» выше, чтобы Zoho разрешил отправку. Чтобы говорить по-русски, впишите рядом с чатом имя для голоса.</small>
               <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
               <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
                 <label style="margin:0">Проверять каждые</label>
@@ -1950,6 +1951,7 @@ async function renderZoho() {
   $('btnZohoDel').textContent = 'Удалить проект';
   $('btnZohoDel').classList.toggle('hide', !a);
   $('btnZohoCheck').classList.toggle('hide', !a);
+  $('btnZohoRelogin').classList.toggle('hide', !a);
   showZohoStatus(a);
   accRender();
 }
@@ -1980,6 +1982,15 @@ $('btnZohoCheck').onclick = async () => {
   $('zohoStatus').className = 'zstatus';
   $('zohoStatus').textContent = 'Проверяю… если откроется браузер — войдите в Zoho и нажмите «Разрешить».';
   try { await window.api.zohoCheck(id); } finally { btn.disabled = false; }
+  renderZoho();
+};
+$('btnZohoRelogin').onclick = async () => {
+  const id = zohoState.activeId;
+  if (!id) return;
+  const btn = $('btnZohoRelogin'); btn.disabled = true;
+  $('zohoStatus').className = 'zstatus';
+  $('zohoStatus').textContent = 'Открываю вход в Zoho… войдите и нажмите «Разрешить» — Zoho выдаст права на все инструменты сервера, в том числе новые.';
+  try { await window.api.zohoRelogin(id); } finally { btn.disabled = false; }
   renderZoho();
 };
 $('twLink').onclick = (e) => { e.preventDefault(); window.api.openUrl('https://dev.twitch.tv/console/apps'); };

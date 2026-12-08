@@ -182,7 +182,7 @@ class CliqWatcher {
     const x = await this.session();
     if (!x.tools.send) throw new Error('На сервере Zoho MCP нет инструмента «Post message in chat» (send_message_to_chat) — добавьте его: Configure Tools → Zoho Cliq.');
     const r = await zohoAuth.callInSession(x.url, x.s, x.tools.send.name, argsFor(x.tools.send, { chatId, text }));
-    const SCOPE = 'Zoho не дал права на отправку: после добавления «Post message in chat» нужно войти заново — вкладка Zoho MCP → «Проверить connection» и в браузере разрешить доступ (право ZohoCliq.Webhooks.CREATE).';
+    const SCOPE = 'Zoho не дал права на отправку: нажмите «Войти заново» (Настройки → Аккаунты → Zoho MCP) и в браузере разрешите доступ — Zoho выдаст право на отправку (ZohoCliq.Webhooks.CREATE).';
     if (r.needAuth || /scope|oauth|unauthori|permission|forbidden|access.?denied/i.test(r.text || '')) throw new Error(SCOPE + (r.text ? ` Ответ Zoho: ${r.text}` : ''));
     if (!r.ok) throw new Error(`${r.text} (параметры инструмента: ${schemaHint(x.tools.send)})`);
     return true;

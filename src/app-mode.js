@@ -1107,7 +1107,9 @@ async function zohoServers() {
   return [server];
 }
 
-async function zohoCheck(id) {
+// relogin — войти заново, не используя старый токен: Zoho выдаст права на инструменты, добавленные после прошлого входа
+// (например, «Post message in chat» → ZohoCliq.Webhooks.CREATE).
+async function zohoCheck(id, { relogin = false } = {}) {
   if (zohoChecking) return { ok: false, text: 'Проверка уже идёт.' };
   const url = zoho.url(id);
   if (!url) return { ok: false, text: 'Проект не найден.' };
@@ -1119,13 +1121,13 @@ async function zohoCheck(id) {
     return { ok, text };
   };
   try {
-    let auth = zoho.getAuth(id);
+    let auth = relogin ? null : zoho.getAuth(id);
     let token = null;
     if (auth) {
       try { const f = await zohoAuth.freshToken(auth); token = f.token; if (f.auth !== auth) zoho.setAuth(id, f.auth); } catch (_) { auth = null; }
     }
     let r = await zohoAuth.probe(url, token);
-    if (r.needAuth) {
+    if (r.needAuth || (relogin && !token)) {
       auth = await zohoAuth.login(url, r.www, { openUrl: (u) => shell.openExternal(u) });
       zoho.setAuth(id, auth);
       r = await zohoAuth.probe(url, auth.access_token);
@@ -2237,6 +2239,7 @@ function registerIpc() {
     try { zoho.setActive(id ? String(id) : null); agent.reset(); send('zoho:changed'); return { ok: true }; } catch (e) { return { ok: false, text: e.message }; }
   });
   ipcMain.handle('zoho:check', (_e, id) => zohoCheck(String(id)));
+  ipcMain.handle('zoho:relogin', (_e, id) => zohoCheck(String(id), { relogin: true }));
   ipcMain.handle('zoho:logs', (_e, id) => zoho.logs(String(id), 10));
   ipcMain.handle('tw:list', () => (twitchW ? twitchW.list() : []));
   ipcMain.handle('tw:add', async (_e, { input, name } = {}) => {

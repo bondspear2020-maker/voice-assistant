@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('api', {
   zohoRemove: (id) => ipcRenderer.invoke('zoho:remove', id),
   zohoActivate: (id) => ipcRenderer.invoke('zoho:activate', id),
   zohoCheck: (id) => ipcRenderer.invoke('zoho:check', id),
+  zohoRelogin: (id) => ipcRenderer.invoke('zoho:relogin', id),
   zohoLogs: (id) => ipcRenderer.invoke('zoho:logs', id),
   onZohoChanged: (cb) => ipcRenderer.on('zoho:changed', () => cb()),
   onZohoLog: (cb) => ipcRenderer.on('zoho:log', (_e, id) => cb(id)),

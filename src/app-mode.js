@@ -2038,9 +2038,10 @@ function registerIpc() {
     if (!url) setSecret('devToken', '');
     return { ok: true, text: url ? (getSecret('devToken') ? 'Подключено: доработки будут уходить разработчику сразу.' : 'Адрес сохранён — добавьте токен.') : 'Отключено: доработки уходят письмом.' };
   });
-  // «Проверить» нажал человек — нашлась новая версия: скачать и поставить сразу (он ждёт её сейчас).
-  ipcMain.handle('update:check', async () => { const r = await updateNow({ install: true }); if (r.status === 'ready') applyWhenIdle(true); return updateInfo(); });
-  ipcMain.handle('update:install', async () => { const r = await updateNow({ install: true }); if (r.status === 'ready') applyWhenIdle(true); return updateInfo(); });
+  // Кнопки вкладки «Версии»: «Проверить» → «Скачать …» → «Перезапустить и обновить» — каждое действие по нажатию.
+  // (При автообновлении новая версия сама скачивается и ставится в паузе; кнопки позволяют сделать это сразу.)
+  ipcMain.handle('update:check', async () => { await updateNow({ install: false }); return updateInfo(); });
+  ipcMain.handle('update:install', async () => { await updateNow({ install: true }); return updateInfo(); });
   ipcMain.handle('update:restart', () => { restartApp({ hidden: false }); return true; });
   ipcMain.handle('update:setAuto', (_e, on) => {
     const s = loadSettings(); s.autoUpdate = !!on; saveSettings(s);

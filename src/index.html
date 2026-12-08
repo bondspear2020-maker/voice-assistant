@@ -1703,12 +1703,12 @@ function renderUpdate(u) {
   const pill = $('updBadge'); pill.className = 'pill'; pill.textContent = '';
   if (l && UPD_PILL[l.status]) { pill.classList.add(UPD_PILL[l.status][0]); pill.textContent = UPD_PILL[l.status][1]; }
   const when = l && l.checkedAt ? ' Проверено ' + new Date(l.checkedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : '';
-  const lText = l && l.status === 'ready' ? `Версия ${l.latest} скачана — программа сейчас перезапустится и обновится (если идёт разговор — сразу после него).` : l ? (l.text || '') : '';
+  const lText = l && l.status === 'ready' ? `Версия ${l.latest} скачана. Нажмите «Перезапустить и обновить»` + (u.auto ? ' — или она поставится сама в паузе.' : '.') : l ? (l.text || '') : '';
   $('updState').textContent = !u.repo ? 'Репозиторий обновлений не задан.' : l ? lText + when : 'Ещё не проверял.';
   const act = $('btnUpdAction'); act.hidden = true; act.onclick = null;
-  // При автообновлении кнопок «Установить» / «Перезапустить» нет — всё происходит само; они нужны, только если автообновление выключено.
-  if (l && l.status === 'available' && !u.auto) { act.hidden = false; act.textContent = `Установить ${l.latest}`; act.onclick = () => updAction(() => window.api.updateInstall(), 'Скачиваю…'); }
-  if (l && l.status === 'ready' && !u.auto) { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
+  // Кнопки всегда: нашлась версия — «Скачать», скачана — «Перезапустить и обновить».
+  if (l && l.status === 'available') { act.hidden = false; act.textContent = `Скачать ${l.latest}`; act.onclick = () => updAction(() => window.api.updateInstall(), 'Скачиваю…'); }
+  if (l && l.status === 'ready') { act.hidden = false; act.textContent = 'Перезапустить и обновить'; act.onclick = () => window.api.updateRestart(); }
   if (l && l.status === 'incompatible' && l.url) { act.hidden = false; act.textContent = 'Открыть на GitHub'; act.onclick = () => window.api.openUrl(l.url); }
   $('updAuto').checked = !!u.auto;
   $('updNote').textContent = (u.repo ? `Источник: github.com/${u.repo}, ветка ${u.branch || 'release'}. ` : '') + 'Проверка — при запуске и каждые 2 минуты (пока ждёте доработку — каждые 30 секунд). Новая версия ставится сама: при запуске — до приветствия, во время работы — сразу, как только помощник не занят разговором (переписка сохранится). Скачивается только код программы (2–3 МБ). Если новая версия не запустится, программа сама вернётся к прежней.' +

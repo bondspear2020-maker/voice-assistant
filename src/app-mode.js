@@ -495,10 +495,17 @@ function dislikeChannel(name) {
 }
 let suggester = null;
 let lastSuggest = null;
+// «Предложи видео с ютуба» — только с модулем YouTube; без источника — из того, что включено
+function suggestNowGated(src) {
+  const ytOn = modulesOn().includes('youtube');
+  if (src === 'youtube' && !ytOn) return Promise.reject(new Error('Модуль YouTube не подключён. Его можно подключить в настройках: Модули → Шаблоны → YouTube → «Подключить».'));
+  return suggester.suggestNow(src);
+}
 function initSuggest() {
   suggester = new Suggester({
     file: path.join(app.getPath('userData'), 'suggest.json'),
-    getConfig: sugConfig,
+    // YouTube-предложения — часть модуля YouTube: без модуля источник выключен
+    getConfig: () => { const c = sugConfig(); c.yt = !!c.yt && modulesOn().includes('youtube'); return c; },
     canTalk: () => !agentBusy && micState === 'idle' && !mailBusy && powerMonitor.getSystemIdleTime() < 300,
     apiKey: () => getSecret('apiKey'),
     twitchAuth: () => ({ id: sugConfig().twId, secret: getSecret('twitchSecret') }),
@@ -1525,7 +1532,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggester.suggestNow(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -2097,7 +2104,7 @@ function registerIpc() {
     try { return { ok: true, name: await browsers.open('https://www.google.com', { browser, customPath: browserPath }, shell) }; } catch (e) { return { ok: false, text: e.message }; }
   });
   ipcMain.handle('suggest:now', async (_e, source) => {
-    try { const it = await suggester.suggestNow(source); return { ok: true, item: it }; } catch (e) { return { ok: false, text: e.message }; }
+    try { const it = await suggestNowGated(source); return { ok: true, item: it }; } catch (e) { return { ok: false, text: e.message }; }
   });
   // «Что посмотреть?»
   ipcMain.handle('llm:status', () => llmStatus());

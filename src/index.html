@@ -694,6 +694,19 @@
           <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
         </div>
         <div class="group">
+          <div class="ghead"><b>Предложения</b><span>Популярные видео за неделю — по просьбе или кнопкой</span></div>
+          <small id="sugResultYt">Голосом: «предложи видео», «что популярного на ютубе». После предложения: «открой», «следи за этим каналом».</small>
+          <label class="check"><input type="checkbox" id="sugYt"> YouTube — популярные видео за неделю</label>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
+            <label style="margin:0">Языки видео <span class="muted">— можно несколько, чередуются</span></label>
+            <div id="sugLangs" class="chips" role="group" aria-label="Языки видео"></div>
+            <label class="check"><input type="checkbox" id="sugSkipShorts"> Не предлагать Shorts</label>
+            <div class="row"><button type="button" id="btnSugNow">Предложить сейчас</button></div>
+            <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
+          </div>
+          <small>Категории помощник выбирает сам, с учётом каналов, за которыми вы следите (Модули → YouTube): примерно половина — рядом с вашими интересами, остальное — другие популярные темы. Каждый канал предлагается только один раз, каналы из слежения не предлагаются. Понравился канал — скажите «следи за этим каналом» или добавьте его в Модули → YouTube.</small>
+        </div>
+        <div class="group">
           <div class="ghead"><b>Модуль</b><span>YouTube подключён как модуль из шаблона</span></div>
           <div class="row" style="margin-top:0"><button type="button" id="btnYtModOff">Отключить модуль</button></div>
         </div>
@@ -784,21 +797,12 @@
       <section class="pane" id="pane-suggest" role="tabpanel" aria-labelledby="tab-suggest" hidden>
         <div class="group">
           <div class="ghead"><b>Источники</b><span>Откуда брать предложения</span></div>
-          <small id="sugResult">Голосом: «предложи видео», «что популярного на ютубе». Фильмы и сериалы — раздел «Что посмотреть?». После предложения: «открой», «следи за этим каналом».</small>
-          <label class="check"><input type="checkbox" id="sugYt"> YouTube — популярные видео за неделю</label>
-          <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
-            <label style="margin:0">Языки видео <span class="muted">— можно несколько, чередуются</span></label>
-            <div id="sugLangs" class="chips" role="group" aria-label="Языки видео"></div>
-            <label class="check"><input type="checkbox" id="sugSkipShorts"> Не предлагать Shorts</label>
-            <div class="row"><button type="button" id="btnSugNow">Предложить сейчас</button></div>
-            <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
-          </div>
+          <small id="sugResult">Голосом: «что идёт на твиче». Видео с YouTube — в Модули → YouTube, фильмы и сериалы — в Модули → IMDb. После предложения: «открой», «следи за этим каналом».</small>
           <label class="check"><input type="checkbox" id="sugTw"> Twitch — популярные трансляции прямо сейчас</label>
           <div style="display:flex;flex-direction:column;gap:8px;padding-left:26px">
             <div class="row"><button type="button" id="btnSugNowTw">Предложить сейчас</button></div>
             <div class="src" data-acc="twitch"></div>
           </div>
-          <small>Категории помощник выбирает сам, с учётом каналов, за которыми вы следите (Модули → YouTube): примерно половина — рядом с вашими интересами, остальное — другие популярные темы. Каждый канал предлагается только один раз, каналы из слежения не предлагаются. Понравился канал — скажите «следи за этим каналом» или добавьте его в Модули → YouTube.</small>
         </div>
         <div class="group hide">
           <div class="ghead"><b>Неинтересные каналы</b><span>Фильтр при поиске: эти каналы помощник не предлагает</span></div>
@@ -1362,10 +1366,11 @@ $('btnSugReset').onclick = async () => {
   await window.api.suggestResetChannels(); renderSuggest();
 };
 const sugNow = (btn, source) => async () => {
-  btn.disabled = true; $('sugResult').textContent = 'Ищу популярное…';
+  const out = $(source === 'youtube' ? 'sugResultYt' : 'sugResult'); // результат — рядом с нажатой кнопкой
+  btn.disabled = true; out.textContent = 'Ищу популярное…';
   const r = await window.api.suggestNow(source);
   btn.disabled = false;
-  $('sugResult').textContent = r.ok ? `✓ ${r.item.channel} — ${r.item.title}` : '✗ ' + r.text;
+  out.textContent = r.ok ? `✓ ${r.item.channel} — ${r.item.title}` : '✗ ' + r.text;
 };
 $('btnWeather').onclick = async () => {
   const b = $('btnWeather'); b.disabled = true; $('weatherResult').textContent = 'Узнаю…';

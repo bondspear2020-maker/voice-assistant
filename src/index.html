@@ -129,7 +129,7 @@
   #settings { position:absolute; inset:0; z-index:10; background:var(--bg); display:none; flex-direction:column; }
   #settings.open { display:flex; flex-direction:row; }
   /* Боковое меню разделов: сворачивается до иконок (кнопка вверху), состояние запоминается */
-  #setSide { width:214px; flex:none; display:flex; flex-direction:column; gap:6px; padding:10px 8px; background:#181b21; border-right:1px solid var(--line);
+  #setSide { width:228px; flex:none; display:flex; flex-direction:column; gap:6px; padding:10px 8px; background:#181b21; border-right:1px solid var(--line);
     overflow:hidden; transition:width .28s cubic-bezier(.2,.8,.2,1); }
   #settings.collapsed #setSide { width:56px; }
   #sideHead { display:flex; align-items:center; gap:6px; height:36px; flex:none; }
@@ -444,10 +444,10 @@
       </div>
     <nav id="tabs" role="tablist" aria-orientation="vertical" aria-label="Разделы настроек">
       <div class="tgroup" role="presentation"><span>Система</span></div>
+      <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
       <button type="button" role="tab" id="tab-modules" data-tab="modules" aria-controls="pane-modules" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span class="tl">Модули</span></button>
       <div id="modSubs" role="presentation"></div>
       <button type="button" role="tab" id="tab-accounts" data-tab="accounts" aria-controls="pane-accounts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg><span class="tl">Аккаунты</span><i class="tdot" id="accDot" hidden title="Есть ошибка"></i></button>
-      <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
       <button type="button" role="tab" id="tab-avatar" data-tab="avatar" aria-controls="pane-avatar" aria-selected="false" tabindex="-1" title="Дизайн: аватар, фон и украшения чата"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg><span class="tl">Дизайн</span></button>
       <!-- Вкладка «Кэш» временно спрятана по просьбе владельца (VA-20261207-231242); чтобы вернуть — убрать hidden. -->
       <button type="button" role="tab" id="tab-cache" data-tab="cache" hidden aria-controls="pane-cache" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="tl">Кэш</span></button>
@@ -464,7 +464,7 @@
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
       <button type="button" role="tab" id="tab-watch" data-tab="watch" hidden aria-controls="pane-watch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><span class="tl">IMDb</span></button>
-      <button type="button" role="tab" id="tab-addons" data-tab="addons" aria-controls="pane-addons" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-7h2.5a1.5 1.5 0 0 0 0-3H4V4z"/></svg><span class="tl">Дополнения</span></button>
+      <button type="button" role="tab" id="tab-addons" data-tab="addons" aria-controls="pane-addons" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-7h2.5a1.5 1.5 0 0 0 0-3H4V4z"/></svg><span class="tl">Распознавание текста</span></button>
     </nav>
     </aside>
     <div id="setMain">
@@ -560,12 +560,6 @@
           <div class="src" id="srcVosk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/></svg><span>Vosk · на компьютере, без интернета</span></div>
           <div class="src" data-acc="eleven" id="srcScribe"></div>
           <div class="src" data-acc="whispaste" id="srcWp"></div>
-        </div>
-        <div class="group">
-          <div class="ghead"><b>Продвинутый обработчик</b><span>Узнаёт команды сам, без Claude и бесплатно</span></div>
-          <label class="check"><input type="checkbox" id="localIntents"> Продвинутый обработчик</label>
-          <label class="check"><input type="checkbox" id="localConfirm"> Окно «Отправить письмо?» с черновиком перед отправкой</label>
-          <small>Пока знает одну команду: «отправь письмо Тане, напиши, что я задержусь». Голосом не переспрашивает «да или нет» — перед отправкой показывает окно с черновиком (кому, тема, текст): «Отправить» или «Отмена». Выключите окно — письмо будет уходить сразу. Если включена локальная LLM («Дополнения»), текст письма оформляет она. Что обработчик не узнал — уходит дальше.</small>
         </div>
       </section>
       <section class="pane" id="pane-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
@@ -819,6 +813,12 @@
         </div>
       </section>
       <section class="pane" id="pane-addons" role="tabpanel" aria-labelledby="tab-addons" hidden>
+        <div class="group">
+          <div class="ghead"><b>Продвинутый обработчик</b><span>Узнаёт команды сам, без Claude и бесплатно</span></div>
+          <label class="check"><input type="checkbox" id="localIntents"> Продвинутый обработчик</label>
+          <label class="check"><input type="checkbox" id="localConfirm"> Окно «Отправить письмо?» с черновиком перед отправкой</label>
+          <small>Пока знает одну команду: «отправь письмо Тане, напиши, что я задержусь». Голосом не переспрашивает «да или нет» — перед отправкой показывает окно с черновиком (кому, тема, текст): «Отправить» или «Отмена». Выключите окно — письмо будет уходить сразу. Если ниже включена локальная LLM, текст письма оформляет она. Что обработчик не узнал — уходит дальше.</small>
+        </div>
         <div class="group">
           <div class="ghead"><b>Локальная LLM</b><span>Языковая модель на вашем компьютере: бесплатно, без интернета, без Claude</span></div>
           <small>Отвечает на вопросы на знания, объясняет, считает, переводит, придумывает тексты и поздравления. Действия (письма, программы, напоминания) и свежие данные (погода, новости) по-прежнему делают продвинутый обработчик и Claude — модель сама передаёт им такие просьбы.</small>
@@ -2821,7 +2821,7 @@ window.api.onRestoreChat(() => {
     if (j && j.html && Date.now() - j.at < 30 * 60 * 1000) { $('log').innerHTML = j.html; $('log').scrollTop = $('log').scrollHeight; }
   } catch (_) {}
 });
-// ---------- Дополнения: локальная LLM (Ollama) ----------
+// ---------- Распознавание текста (бывш. «Дополнения»): локальная LLM (Ollama) ----------
 let llmSt = null;
 const gbTxt = (n) => String(n).replace('.', ',');
 async function renderLlm() {

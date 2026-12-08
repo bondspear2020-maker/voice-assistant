@@ -1491,7 +1491,7 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
       throw e;
     }
   },
-  // Текст письма оформляет локальная LLM (если включена и разрешено в «Дополнениях»).
+  // Текст письма оформляет локальная LLM (если включена и разрешено в «Распознавании текста»).
   get compose() { return llmEnabled() && llmConfig().composeMail ? composeWithLlm : null; },
   // Окно «Отправить письмо?» с черновиком (Распознавание речи → Продвинутый обработчик).
   get approve() { return loadSettings().localConfirm !== false ? approveEmail : null; }

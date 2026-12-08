@@ -459,6 +459,7 @@
       <button type="button" role="tab" id="tab-yt" data-tab="yt" hidden aria-controls="pane-yt" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="tl">YouTube</span></button>
       <button type="button" role="tab" id="tab-weather" data-tab="weather" hidden aria-controls="pane-weather" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg><span class="tl">Open-Meteo</span></button>
       <button type="button" role="tab" id="tab-twitch" data-tab="twitch" hidden aria-controls="pane-twitch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg><span class="tl">Twitch</span></button>
+      <button type="button" role="tab" id="tab-cliq" data-tab="cliq" hidden aria-controls="pane-cliq" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg><span class="tl">Zoho Cliq</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -747,6 +748,31 @@
           <div class="row" style="margin-top:0"><button type="button" id="btnTwModOff">Отключить модуль</button></div>
         </div>
       </section>
+      <section class="pane" id="pane-cliq" role="tabpanel" aria-labelledby="tab-cliq" hidden>
+        <div class="group">
+          <div class="ghead"><b>Zoho Cliq — прослушивание чатов</b><span>Чаты Cliq через проект Zoho MCP (Аккаунты → Zoho MCP)</span></div>
+          <small>Раз в несколько секунд помощник проверяет отмеченные чаты Cliq и рассказывает о новых сообщениях: в окне и голосом. Только чтение — ничего не отправляет. Работает через активный проект Zoho MCP; в нём нужны два инструмента Cliq: <b>«Retrieve all direct chats»</b> и <b>«Get Messages»</b> (mcp.zoho.com → ваш сервер → Configure Tools → Zoho Cliq). Инструменты, которые удаляют и отправляют («Delete a message» и т.п.), для прослушивания не нужны.</small>
+          <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap">
+            <button type="button" id="btnCliqCheck">Проверить инструменты</button>
+            <button type="button" id="btnCliqChats">Загрузить чаты</button>
+          </div>
+          <small id="cliqInfo"></small>
+          <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
+          <small>Личные чаты — все сообщения собеседника. Групповые чаты и каналы — только сообщения, где вас отметили (@Дмитрий). Ваши собственные сообщения не читаются никогда.</small>
+          <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat», а после его добавления — нажать «Войти заново» в Аккаунты → Zoho MCP, чтобы Zoho разрешил отправку. Чтобы говорить по-русски, впишите рядом с чатом имя для голоса.</small>
+          <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
+          <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
+            <label style="margin:0">Проверять каждые</label>
+            <select id="cliqInterval" style="width:auto"><option value="15">15 с</option><option value="30">30 с</option><option value="60">1 мин</option><option value="120">2 мин</option></select>
+            <label style="margin:0">Моё имя в Cliq</label>
+            <input id="cliqMe" placeholder="Дмитрий, Dmitriy" title="Как вас зовут в Cliq — можно несколько вариантов через запятую" style="flex:1;min-width:160px" autocomplete="off">
+          </div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Zoho Cliq подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnCliqModOff">Отключить модуль</button></div>
+        </div>
+      </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
         <div class="group">
           <div class="ghead"><b>Аккаунт Telegram</b><span>Вход от вашего имени — как в Telegram Desktop, чтобы видеть ваши чаты и отвечать в них</span></div>
@@ -928,7 +954,7 @@
         <article class="acc" id="acc-gmail" data-acc="gmail">
           <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-gmail">
             <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
-            <span class="acc-txt"><span class="acc-name">Gmail<em class="acc-who" id="accWho-gmail"></em></span><span class="acc-uses">Нужен для: чтения и отправки писем, уведомлений</span><small class="acc-when" id="accWhen-gmail"></small></span>
+            <span class="acc-txt"><span class="acc-name">Gmail<em class="acc-who" id="accWho-gmail"></em></span><span class="acc-uses">Нужен для: модуля Gmail — чтение, отправка, уведомления</span><small class="acc-when" id="accWhen-gmail"></small></span>
             <span class="acc-st"><span class="pill" id="accPill-gmail"></span></span>
             <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
@@ -946,7 +972,7 @@
         <article class="acc" id="acc-zoho" data-acc="zoho">
           <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-zoho">
             <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg></span>
-            <span class="acc-txt"><span class="acc-name">Zoho MCP<em class="acc-who" id="accWho-zoho"></em></span><span class="acc-uses">Нужен для: инструментов Zoho в командах</span><small class="acc-when" id="accWhen-zoho"></small></span>
+            <span class="acc-txt"><span class="acc-name">Zoho MCP<em class="acc-who" id="accWho-zoho"></em></span><span class="acc-uses">Нужен для: инструментов Zoho в командах и модуля Zoho Cliq</span><small class="acc-when" id="accWhen-zoho"></small></span>
             <span class="acc-st"><span class="pill" id="accPill-zoho"></span></span>
             <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
@@ -973,31 +999,12 @@
               </div>
             </div>
             <small id="zohoMsg"></small>
-            <div id="cliqBox" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">
-              <b>Zoho Cliq — прослушивание чатов</b>
-              <small>Раз в несколько секунд помощник проверяет отмеченные чаты Cliq и рассказывает о новых сообщениях: в окне и голосом. Только чтение — ничего не отправляет. Работает через активный проект Zoho MCP; в нём нужны два инструмента Cliq: <b>«Retrieve all direct chats»</b> и <b>«Get Messages»</b> (mcp.zoho.com → ваш сервер → Configure Tools → Zoho Cliq). Инструменты, которые удаляют и отправляют («Delete a message» и т.п.), для прослушивания не нужны.</small>
-              <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap">
-                <button type="button" id="btnCliqCheck">Проверить инструменты</button>
-                <button type="button" id="btnCliqChats">Загрузить чаты</button>
-              </div>
-              <small id="cliqInfo"></small>
-              <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
-              <small>Личные чаты — все сообщения собеседника. Групповые чаты и каналы — только сообщения, где вас отметили (@Дмитрий). Ваши собственные сообщения не читаются никогда.</small>
-              <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat», а после его добавления — нажать «Войти заново» выше, чтобы Zoho разрешил отправку. Чтобы говорить по-русски, впишите рядом с чатом имя для голоса.</small>
-              <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
-              <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
-                <label style="margin:0">Проверять каждые</label>
-                <select id="cliqInterval" style="width:auto"><option value="15">15 с</option><option value="30">30 с</option><option value="60">1 мин</option><option value="120">2 мин</option></select>
-                <label style="margin:0">Моё имя в Cliq</label>
-                <input id="cliqMe" placeholder="Дмитрий, Dmitriy" title="Как вас зовут в Cliq — можно несколько вариантов через запятую" style="flex:1;min-width:160px" autocomplete="off">
-              </div>
-            </div>
           </div>
         </article>
         <article class="acc" id="acc-twitch" data-acc="twitch">
           <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-twitch">
             <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-5 5h-4l-3 3H6v-3H4z"/><path d="M11 8v4M15 8v4"/></svg></span>
-            <span class="acc-txt"><span class="acc-name">Twitch<em class="acc-who" id="accWho-twitch"></em></span><span class="acc-uses">Нужен для: стримов в «Напоминаниях» и предложений Twitch</span><small class="acc-when" id="accWhen-twitch"></small></span>
+            <span class="acc-txt"><span class="acc-name">Twitch<em class="acc-who" id="accWho-twitch"></em></span><span class="acc-uses">Нужен для: модуля Twitch — стримы и предложения</span><small class="acc-when" id="accWhen-twitch"></small></span>
             <span class="acc-st"><span class="pill" id="accPill-twitch"></span></span>
             <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
@@ -1028,10 +1035,10 @@
         </article>
         </div>
         <div class="group acc-free">
-          <div class="ghead"><b>Без ключа</b><span>Работает само: ни ключей, ни входа. Выключается вместе со своей функцией.</span></div>
-          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><b>Open-Meteo</b><span>Погода по кнопке и голосом</span><em>Общие</em></div>
-          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg><b>YouTube</b><span>Новые видео каналов (RSS) и популярное для предложений</span><em>Напоминания, Предложения</em></div>
-          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><b>IMDb</b><span>Фильмы и сериалы: подборка, рейтинг, постеры; русские названия — из Википедии</span><em>Что посмотреть?</em></div>
+          <div class="ghead"><b>Без ключа</b><span>Работает само: ни ключей, ни входа. Выключается вместе со своим модулем.</span></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><b>Open-Meteo</b><span>Погода по кнопке и голосом</span><em>Модуль Open-Meteo</em></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg><b>YouTube</b><span>Новые видео каналов (RSS) и популярное для предложений</span><em>Модуль YouTube</em></div>
+          <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><b>IMDb</b><span>Фильмы и сериалы: подборка, рейтинг, постеры; русские названия — из Википедии</span><em>Модуль IMDb</em></div>
           <div class="free"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/></svg><b>Vosk</b><span>Распознавание речи прямо на компьютере, без интернета</span><em>Офлайн</em></div>
         </div>
       </section>
@@ -2353,6 +2360,7 @@ const YT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const WEATHER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></svg>';
 const IMDB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>';
 const TWITCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg>';
+const CLIQ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
@@ -2365,7 +2373,9 @@ const MOD_TPL = [
   { id: 'imdb', name: 'IMDb', tab: 'watch', icon: IMDB_ICON,
     text: '«Что посмотреть?»: подборка фильмов и сериалов обложками в чате, фильтры по жанрам и годам, список «Что смотрю».' },
   { id: 'twitch', name: 'Twitch', tab: 'twitch', icon: TWITCH_ICON,
-    text: 'Сообщает, когда канал вышел в эфир, и предлагает популярные трансляции прямо сейчас.' }
+    text: 'Сообщает, когда канал вышел в эфир, и предлагает популярные трансляции прямо сейчас.' },
+  { id: 'cliq', name: 'Zoho Cliq', tab: 'cliq', icon: CLIQ_ICON,
+    text: 'Прослушивание чатов Cliq: новые сообщения в окне и голосом, отправка голосом «напиши в клик …». Нужен проект Zoho MCP в «Аккаунтах».' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2429,6 +2439,7 @@ $('btnYtModOff').onclick = () => modDisconnect('youtube');
 $('btnWeatherModOff').onclick = () => modDisconnect('weather');
 $('btnImdbModOff').onclick = () => modDisconnect('imdb');
 $('btnTwModOff').onclick = () => modDisconnect('twitch');
+$('btnCliqModOff').onclick = () => modDisconnect('cliq');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;

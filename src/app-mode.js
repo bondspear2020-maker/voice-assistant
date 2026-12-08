@@ -268,7 +268,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -1195,7 +1195,8 @@ function cliqWatcher() {
 }
 function restartCliq() {
   const c = cliqCfg();
-  if (c.enabled && c.watched.length) cliqWatcher().start(c.interval); else if (cliqW) cliqW.stop();
+  // Zoho Cliq — модуль: без него не слушаем
+  if (c.enabled && c.watched.length && modulesOn().includes('cliq')) cliqWatcher().start(c.interval); else if (cliqW) cliqW.stop();
 }
 // Как Telegram: какой чат, кто пишет, текст — как есть (бесплатно); длинное — начало.
 async function processCliq(b) {
@@ -1454,7 +1455,8 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   // «Напиши в чат Семья …» — чаты из списка отслеживаемых, отправка сразу.
   tgChats: () => (tg.configured() ? loadTgWatched() : []),
   // Zoho Cliq: «напиши в клик Виктории …» — все чаты из списка Cliq; отправка — «Post message in chat».
-  cliqChats: async () => (zoho && zoho.active() ? cliqWatcher().allChats() : []),
+  cliqOff: () => !modulesOn().includes('cliq'),
+  cliqChats: async () => (zoho && zoho.active() && modulesOn().includes('cliq') ? cliqWatcher().allChats() : []),
   cliqSend: (chatId, text) => cliqWatcher().send(chatId, text),
   cliqCached: () => (zoho && zoho.active() ? cliqWatcher().cachedChats() : []),
   get cliqApprove() { return loadSettings().localConfirm !== false ? approveCliq : null; },
@@ -2322,6 +2324,7 @@ function registerIpc() {
     if (was.includes('gmail') !== on.includes('gmail')) restartMailWatch();
     if (was.includes('youtube') !== on.includes('youtube')) restartYouTube();
     if (was.includes('twitch') !== on.includes('twitch')) restartTwitchWatch();
+    if (was.includes('cliq') !== on.includes('cliq')) restartCliq();
     if (was.includes('telegram') !== on.includes('telegram')) {
       if (on.includes('telegram')) restartTgWatch();
       else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }

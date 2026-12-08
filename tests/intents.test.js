@@ -147,6 +147,8 @@ assert.deepStrictEqual(emails(['маше']), []);
     assert.match(r.reply, /^Отправила в Клик — Viktoria Ivanova/); sentQ.pop();
     assert.match((await hq.handle('напиши в клик Олегу привет')).reply, /Не нашла в Клике чат «олегу привет»|Не нашла в Клике чат «олегу/);
     assert.match((await mk({ cliqChats: async () => [] }).handle('напиши в клик Олегу привет')).reply, /Не вижу чатов Cliq/);
+    // модуль Zoho Cliq не подключён — подсказка, чаты не запрашиваются
+    assert.match((await mk({ cliqOff: () => true, cliqChats: async () => { throw new Error('не должен'); } }).handle('напиши в клик Олегу привет')).reply, /Модуль Zoho Cliq не подключён/);
     // алиас по-русски и «напиши в чат …» без слова «клик» (в Телеграме такого чата нет)
     const ha = mk({ cliqChats: async () => [], cliqCached: () => [{ id: 'CT_m', name: 'Victoria Maksymova', title: 'Виктория Максимова, Вика' }],
       tgChats: () => [{ id: 't1', name: 'Мама' }], tgSend: async () => {}, cliqSend: async (id, t) => { sentQ.push([id, t]); }, cliqApprove: async () => true });

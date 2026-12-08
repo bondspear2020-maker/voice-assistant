@@ -269,7 +269,19 @@
   .tgroup:first-child::after { display:none; }
   #settings.collapsed .tgroup span { opacity:0; }
   #settings.collapsed .tgroup::after { opacity:1; }
-  /* «Модули» (пока макет с тестовыми данными) */
+  /* «Ядро»: лицо робота-помощника на фоне */
+  .core { position:relative; min-height:440px; border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; }
+  .core-bot { position:absolute; right:-40px; top:50%; transform:translateY(-50%); width:400px; height:400px; color:var(--text); opacity:.07; pointer-events:none; }
+  .core-bot .core-glow { color:var(--accent); opacity:1; }
+  .core-body { position:relative; display:flex; flex-direction:column; gap:12px; padding:22px 24px; max-width:520px; }
+  .core-head { display:flex; align-items:baseline; gap:10px; }
+  .core-head b { font-size:18px; }
+  .core-head span { font-size:12px; color:var(--muted); }
+  .core-body p { margin:0; font-size:13px; line-height:1.55; color:var(--muted); }
+  .core-list { display:flex; flex-direction:column; border-top:1px solid var(--line); }
+  .core-list div { display:grid; grid-template-columns:96px 1fr; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .core-list span { color:var(--muted); }
+  /* «Модули» */
   #modSubs { display:contents; }
   #tabs button.msub { height:30px; padding-left:28px; font-size:12.5px; }
   #tabs button.msub svg { width:16px; height:16px; }
@@ -445,6 +457,7 @@
     <nav id="tabs" role="tablist" aria-orientation="vertical" aria-label="Разделы настроек">
       <div class="tgroup" role="presentation"><span>Система</span></div>
       <button type="button" role="tab" id="tab-general" data-tab="general" aria-controls="pane-general" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tl">Общие</span></button>
+      <button type="button" role="tab" id="tab-core" data-tab="core" aria-controls="pane-core" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 7V4M9.5 12h.01M14.5 12h.01M9.5 16h5M3 12v3M21 12v3"/></svg><span class="tl">Ядро</span></button>
       <button type="button" role="tab" id="tab-modules" data-tab="modules" aria-controls="pane-modules" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span class="tl">Модули</span></button>
       <div id="modSubs" role="presentation"></div>
       <button type="button" role="tab" id="tab-accounts" data-tab="accounts" aria-controls="pane-accounts" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg><span class="tl">Аккаунты</span><i class="tdot" id="accDot" hidden title="Есть ошибка"></i></button>
@@ -470,6 +483,31 @@
     </aside>
     <div id="setMain">
     <div id="panes">
+      <section class="pane" id="pane-core" role="tabpanel" aria-labelledby="tab-core" hidden>
+        <div class="core">
+          <svg class="core-bot" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="200" y1="62" x2="200" y2="96" stroke-width="5"/><circle cx="200" cy="50" r="13" stroke-width="5" class="core-glow"/>
+            <rect x="92" y="96" width="216" height="200" rx="52" stroke-width="6"/>
+            <rect x="66" y="160" width="26" height="72" rx="10" stroke-width="5"/><rect x="308" y="160" width="26" height="72" rx="10" stroke-width="5"/>
+            <rect x="122" y="130" width="156" height="92" rx="30" stroke-width="4"/>
+            <circle cx="166" cy="176" r="20" stroke-width="5" class="core-glow"/><circle cx="234" cy="176" r="20" stroke-width="5" class="core-glow"/>
+            <circle cx="166" cy="176" r="6" fill="currentColor" class="core-glow"/><circle cx="234" cy="176" r="6" fill="currentColor" class="core-glow"/>
+            <path d="M156 252h88M156 252v16h88v-16M178 252v16M200 252v16M222 252v16" stroke-width="4"/>
+            <path d="M150 296v22h100v-22" stroke-width="5"/><path d="M118 340h164" stroke-width="5"/>
+          </svg>
+          <div class="core-body">
+            <div class="core-head"><b>Ядро</b><span id="coreVer"></span></div>
+            <p>Агент-помощник — то, что работает всегда, без модулей. Слушает, понимает команды, отвечает и умеет дописывать себя доработками. Всё остальное подключается модулями.</p>
+            <div class="core-list">
+              <div><b>Слышит</b><span>Распознавание речи: Vosk на компьютере, WhisPaste или ElevenLabs Scribe</span></div>
+              <div><b>Понимает</b><span>Продвинутый обработчик → кэш команд → локальная LLM → Claude</span></div>
+              <div><b>Отвечает</b><span>Текстом в окне; голосом — с модулем ElevenLabs</span></div>
+              <div><b>Растёт</b><span>Обновления сами, доработки голосом: «Доработка, …»</span></div>
+              <div><b>Модули</b><span id="coreMods">—</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="pane" id="pane-modules" role="tabpanel" aria-labelledby="tab-modules" hidden><div id="modView" style="display:flex;flex-direction:column;gap:14px"></div></section>
       <section class="pane" id="pane-general" role="tabpanel" aria-labelledby="tab-general" hidden>
         <div class="group">
@@ -2392,7 +2430,11 @@ let modOn = [];
 let modCur = 'home';
 const modEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const modTab = (tab) => MOD_TPL.find((t) => t.tab === tab);
-function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); }
+function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); coreInfo(); }
+function coreInfo() {
+  const names = MOD_TPL.filter((t) => modOn.includes(t.id)).map((t) => t.name);
+  $('coreMods').textContent = names.length ? `подключено ${names.length} из ${MOD_TPL.length}: ${names.join(', ')}` : `пока ни одного — подключите в «Модулях» (${MOD_TPL.length} шаблонов)`;
+}
 function modSubs() {
   const box = $('modSubs');
   box.innerHTML = modOn.map((id) => { const t = MOD_TPL.find((x) => x.id === id);
@@ -3106,7 +3148,7 @@ window.api.onEvent((ev) => {
 });
 window.api.onFocus(() => $('input').focus());
 window.api.onOpenSettings((tab) => openSettings(tab));
-window.api.getSettings().then((s) => { isWin = s.platform === 'win32'; if (!isWin) { $('btnMic').title = 'Голосовой ввод (Ctrl+Alt+Пробел)'; $('hint').innerHTML = $('hint').innerHTML.replace('удерживайте Ctrl+Alt', 'Ctrl+Alt+Пробел'); } $('ver').textContent = 'v' + s.version; savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
+window.api.getSettings().then((s) => { isWin = s.platform === 'win32'; if (!isWin) { $('btnMic').title = 'Голосовой ввод (Ctrl+Alt+Пробел)'; $('hint').innerHTML = $('hint').innerHTML.replace('удерживайте Ctrl+Alt', 'Ctrl+Alt+Пробел'); } $('ver').textContent = 'v' + s.version; $('coreVer').textContent = 'версия ' + s.version; savedVolume = s.tts.volume; player.volume = s.tts.volume / 100; if (!s.hasKey) openSettings(); });
 </script>
 </body>
 </html>

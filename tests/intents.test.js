@@ -147,6 +147,12 @@ assert.deepStrictEqual(emails(['маше']), []);
     assert.match(r.reply, /^Отправила в Клик — Viktoria Ivanova/); sentQ.pop();
     assert.match((await hq.handle('напиши в клик Олегу привет')).reply, /Не нашла в Клике чат «олегу привет»|Не нашла в Клике чат «олегу/);
     assert.match((await mk({ cliqChats: async () => [] }).handle('напиши в клик Олегу привет')).reply, /Не вижу чатов Cliq/);
+    // алиас по-русски и «напиши в чат …» без слова «клик» (в Телеграме такого чата нет)
+    const ha = mk({ cliqChats: async () => [], cliqCached: () => [{ id: 'CT_m', name: 'Victoria Maksymova', title: 'Виктория Максимова, Вика' }],
+      tgChats: () => [{ id: 't1', name: 'Мама' }], tgSend: async () => {}, cliqSend: async (id, t) => { sentQ.push([id, t]); }, cliqApprove: async () => true });
+    await ha.handle('Напиши в чат Виктория Максимова: проверяю MCP'); assert.deepStrictEqual(sentQ.pop(), ['CT_m', 'Проверяю MCP']);
+    await ha.handle('напиши Вике привет'); assert.deepStrictEqual(sentQ.pop(), ['CT_m', 'Привет']);
+    assert.ok(I.nameLike('Victoria', 'Виктории') && I.nameLike('Maksymova', 'Максимовой'));
     const hn = mk({ cliqChats: async () => [{ id: 'CT_v', name: 'Viktoria' }], cliqSend: async () => {}, cliqApprove: async () => false });
     assert.match((await hn.handle('напиши в клик Виктории привет')).reply, /не отправляю/);
   }

@@ -94,6 +94,10 @@
   .badge { display:inline-block; font-size:10px; color:var(--accent); border:1px solid var(--line); border-radius:6px; padding:0 5px; margin-left:6px; vertical-align:1px; }
   #pane-cache:not([hidden]) { display:flex; flex-direction:column; }
   #cacheGroup { display:flex; flex-direction:column; flex:1; min-height:calc(100vh - 100px); }
+  .cliqrow { display:grid; grid-template-columns:minmax(140px,1fr) minmax(160px,1.3fr) auto; gap:8px; align-items:center; padding:4px; border-bottom:1px solid var(--line); }
+  .cliqrow:last-child { border-bottom:0; }
+  .cliqrow input.cliqalias { margin:0; font-size:12px; padding:4px 8px; }
+  .cliqrow select.cliqtype { width:auto; margin:0; font-size:12px; padding:3px 6px; }
   #cacheList { flex:1; min-height:240px; overflow:auto; display:flex; flex-direction:column; gap:2px; margin-top:8px; border:1px solid var(--line); border-radius:8px; padding:4px; }
   .crow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:7px 8px; border-radius:6px; font-size:13px; }
   .crow:hover { background:rgba(255,255,255,.04); }
@@ -903,7 +907,7 @@
               <small id="cliqInfo"></small>
               <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
               <small>Личные чаты — все сообщения собеседника. Групповые чаты и каналы — только сообщения, где вас отметили (@Дмитрий). Ваши собственные сообщения не читаются никогда.</small>
-              <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat».</small>
+              <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat», а после его добавления — войти заново («Проверить connection» выше), чтобы Zoho разрешил отправку. Чтобы говорить по-русски, впишите рядом с чатом имя для голоса.</small>
               <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
               <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
                 <label style="margin:0">Проверять каждые</label>
@@ -1848,11 +1852,14 @@ async function renderCliq() {
 function drawCliqList(c) {
   const box = $('cliqList');
   const watched = new Map(c.watched.map((w) => [w.id, w]));
+  const meta = c.meta || {};
   const list = cliqChatsList.length ? cliqChatsList : c.watched;
   box.innerHTML = '';
   if (!list.length) { box.innerHTML = '<small class="muted">Нажмите «Загрузить чаты».</small>'; return; }
   for (const ch of list) {
-    const l = document.createElement('label'); l.className = 'check'; l.style.margin = '2px 4px';
+    const m = meta[ch.id] || {};
+    const row = document.createElement('div'); row.className = 'cliqrow';
+    const l = document.createElement('label'); l.className = 'check'; l.style.margin = '0'; l.title = 'Слушать этот чат';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = watched.has(ch.id);
     cb.onchange = async () => {
       const cur = await window.api.cliqGet();
@@ -1860,8 +1867,17 @@ function drawCliqList(c) {
       if (cb.checked) w.push({ id: ch.id, name: ch.name || ch.id });
       drawCliqList(await window.api.cliqSet({ watched: w }));
     };
-    l.append(cb, document.createTextNode(' ' + (ch.name || ch.id) + (ch.type ? ` · ${ch.type}` : '')));
-    box.appendChild(l);
+    l.append(cb, document.createTextNode(' ' + (ch.name || ch.id)));
+    const al = document.createElement('input'); al.className = 'cliqalias'; al.value = m.alias || '';
+    al.placeholder = 'имя для голоса: Виктория Максимова, Вика'; al.title = 'Как вы называете этот чат голосом (по-русски, можно несколько через запятую)';
+    al.onchange = () => window.api.cliqSet({ meta: { id: ch.id, alias: al.value.trim() } });
+    const ty = document.createElement('select'); ty.className = 'cliqtype'; ty.title = 'Личный — читаю всё; группа — только где вас отметили';
+    for (const [v, t] of [['dm', 'личный'], ['group', 'группа']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; ty.appendChild(o); }
+    const direct = typeof m.direct === 'boolean' ? m.direct : !!ch.direct;
+    ty.value = direct ? 'dm' : 'group';
+    ty.onchange = () => window.api.cliqSet({ meta: { id: ch.id, direct: ty.value === 'dm' } });
+    row.append(l, al, ty);
+    box.appendChild(row);
   }
 }
 $('btnCliqCheck').onclick = async () => {

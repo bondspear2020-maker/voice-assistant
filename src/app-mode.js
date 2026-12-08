@@ -1142,7 +1142,7 @@ async function zohoCheck(id) {
 
 // ---------- Zoho Cliq: только прослушивание (src/cliq.js) ----------
 // Через MCP-сервер активного проекта Zoho; раз в N секунд — новые сообщения в отмеченных чатах.
-const cliqCfg = () => { const c = loadSettings().cliq || {}; return { enabled: !!c.enabled, watched: Array.isArray(c.watched) ? c.watched : [], interval: c.interval || 30, myName: c.myName || '' }; };
+const cliqCfg = () => { const c = loadSettings().cliq || {}; return { enabled: !!c.enabled, watched: Array.isArray(c.watched) ? c.watched : [], interval: c.interval || 30, myName: c.myName || '', meta: c.meta && typeof c.meta === 'object' ? c.meta : {} }; };
 function setCliqCfg(patch) { const s = loadSettings(); s.cliq = { ...(s.cliq || {}), ...patch }; saveSettings(s); }
 async function zohoConn() {
   const a = zoho && zoho.active();
@@ -1165,6 +1165,7 @@ function cliqWatcher() {
     conn: zohoConn,
     getWatched: () => cliqCfg().watched,
     getMyName: () => cliqCfg().myName,
+    getMeta: () => cliqCfg().meta,
     state, saveState: (x) => { try { fs.writeFileSync(st, JSON.stringify(x)); } catch (_) {} },
     onBatch: (b) => { mailQueue.push({ kind: 'cliq', ...b }); processMailQueue(); },
     log: (t) => { console.log(t); send('cliq:status', { text: t }); }
@@ -1434,6 +1435,7 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   // Zoho Cliq: «напиши в клик Виктории …» — все чаты из списка Cliq; отправка — «Post message in chat».
   cliqChats: async () => (zoho && zoho.active() ? cliqWatcher().allChats() : []),
   cliqSend: (chatId, text) => cliqWatcher().send(chatId, text),
+  cliqCached: () => (zoho && zoho.active() ? cliqWatcher().cachedChats() : []),
   get cliqApprove() { return loadSettings().localConfirm !== false ? approveCliq : null; },
   tgSend: async (chatId, text) => {
     send('agent:event', { type: 'tool_start', name: 'tg_send_message', input: { chat: chatId, text } });
@@ -2207,13 +2209,22 @@ function registerIpc() {
   ipcMain.handle('zoho:list', () => zoho.list());
   ipcMain.handle('cliq:get', () => cliqCfg());
   ipcMain.handle('cliq:check', async () => { try { return await cliqWatcher().check(); } catch (e) { return { ok: false, error: zohoAuth.redact(e.message, '') }; } });
-  ipcMain.handle('cliq:chats', async () => { try { return { ok: true, chats: await cliqWatcher().chats() }; } catch (e) { return { ok: false, error: e.message }; } });
+  ipcMain.handle('cliq:chats', async () => { try { await cliqWatcher().chats(); return { ok: true, chats: await cliqWatcher().allChats() }; } catch (e) { return { ok: false, error: e.message }; } });
   ipcMain.handle('cliq:set', (_e, patch = {}) => {
     const p = {};
     if (typeof patch.enabled === 'boolean') p.enabled = patch.enabled;
     if (Array.isArray(patch.watched)) p.watched = patch.watched.slice(0, 50).map((w) => ({ id: String(w.id), name: String(w.name || w.id).slice(0, 60) }));
     if ([15, 30, 60, 120].includes(Number(patch.interval))) p.interval = Number(patch.interval);
     if (typeof patch.myName === 'string') p.myName = patch.myName.slice(0, 60);
+    // { meta: { id, alias?, direct? } } — русское имя чата для голоса и «личный / группа»
+    if (patch.meta && patch.meta.id) {
+      const m = { ...cliqCfg().meta };
+      const cur = { ...(m[patch.meta.id] || {}) };
+      if (typeof patch.meta.alias === 'string') cur.alias = patch.meta.alias.slice(0, 120);
+      if (typeof patch.meta.direct === 'boolean') cur.direct = patch.meta.direct;
+      m[String(patch.meta.id)] = cur;
+      p.meta = m;
+    }
     setCliqCfg(p);
     restartCliq();
     return cliqCfg();

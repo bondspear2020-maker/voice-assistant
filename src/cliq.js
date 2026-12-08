@@ -95,7 +95,9 @@ function parseChats(json) {
     id: str(c.chat_id || c.chatid || c.id),
     name: str(c.name || c.title || c.chat_name || (c.recipients_summary && c.recipients_summary.map((r) => r.name).join(', '))),
     type: str(c.chat_type || c.type),
-    direct: isDirect(c.chat_type || c.type),
+    // тип из ответа, а если его нет — по числу участников (двое — личный)
+    direct: (c.chat_type || c.type) ? isDirect(c.chat_type || c.type)
+      : Number(c.participant_count || c.members_count || (Array.isArray(c.recipients_summary) ? c.recipients_summary.length : 0)) === 2,
     modified: ms(c.last_modified_time || c.lastmodifiedtime || c.modified_time)
   })).filter((c) => c.id);
 }
@@ -122,8 +124,9 @@ function parseMessages(json) {
 class CliqWatcher {
   // conn() → { url, token } активного проекта Zoho MCP; onBatch({ chatId, name, messages }) — новые сообщения.
   // state — { lastSeen: { chatId: time } } (хранится в настройках, чтобы после перезапуска не читать старое).
-  constructor({ conn, onBatch, getWatched, getMyName, state, saveState, log = () => {} }) {
-    Object.assign(this, { conn, onBatch, getWatched, getMyName, state: state || { lastSeen: {} }, saveState, log });
+  // getMeta() → { chatId: { alias, direct } } — что задал человек: русское имя чата и «личный / группа» (важнее того, что ответил Zoho).
+  constructor({ conn, onBatch, getWatched, getMyName, getMeta = () => ({}), state, saveState, log = () => {} }) {
+    Object.assign(this, { conn, onBatch, getWatched, getMyName, getMeta, state: state || { lastSeen: {} }, saveState, log });
     this.timer = null; this.busy = false; this.lastError = '';
   }
 
@@ -164,7 +167,14 @@ class CliqWatcher {
   // Все чаты из последнего списка (для «напиши в клик …»); пусто — загрузить.
   async allChats() {
     if (!this.state.types || !Object.keys(this.state.types).length) { try { await this.chats(); } catch (_) { return []; } }
-    return Object.entries(this.state.types || {}).map(([id, c]) => ({ id, name: c.name, direct: c.direct }));
+    const meta = this.getMeta() || {};
+    return Object.entries(this.state.types || {}).map(([id, c]) => ({ id, name: c.name, title: (meta[id] && meta[id].alias) || '', direct: meta[id] && typeof meta[id].direct === 'boolean' ? meta[id].direct : c.direct }));
+  }
+
+  // То же без сети — только то, что уже загружено (для фраз без слова «клик»).
+  cachedChats() {
+    const meta = this.getMeta() || {};
+    return Object.entries(this.state.types || {}).map(([id, c]) => ({ id, name: c.name, title: (meta[id] && meta[id].alias) || '' }));
   }
 
   // Отправить сообщение в чат — инструментом «Post message in chat» (send_message_to_chat). Только по команде владельца.
@@ -172,6 +182,8 @@ class CliqWatcher {
     const x = await this.session();
     if (!x.tools.send) throw new Error('На сервере Zoho MCP нет инструмента «Post message in chat» (send_message_to_chat) — добавьте его: Configure Tools → Zoho Cliq.');
     const r = await zohoAuth.callInSession(x.url, x.s, x.tools.send.name, argsFor(x.tools.send, { chatId, text }));
+    const SCOPE = 'Zoho не дал права на отправку: после добавления «Post message in chat» нужно войти заново — вкладка Zoho MCP → «Проверить connection» и в браузере разрешить доступ (право ZohoCliq.Webhooks.CREATE).';
+    if (r.needAuth || /scope|oauth|unauthori|permission|forbidden|access.?denied/i.test(r.text || '')) throw new Error(SCOPE + (r.text ? ` Ответ Zoho: ${r.text}` : ''));
     if (!r.ok) throw new Error(`${r.text} (параметры инструмента: ${schemaHint(x.tools.send)})`);
     return true;
   }
@@ -196,7 +208,8 @@ class CliqWatcher {
         const r = await zohoAuth.callInSession(x.url, x.s, x.tools.messages.name, argsFor(x.tools.messages, { chatId: w.id, limit: 20 }), id++);
         if (!r.ok) { this.log(`Cliq ${w.name}: ${r.text} (параметры инструмента: ${schemaHint(x.tools.messages)})`); continue; }
         const msgs = parseMessages(r.json).sort((a, b) => a.time - b.time);
-        const direct = w.direct != null ? w.direct : !!(types[w.id] && types[w.id].direct);
+        const mt = (this.getMeta() || {})[w.id] || {};
+        const direct = typeof mt.direct === 'boolean' ? mt.direct : w.direct != null ? w.direct : !!(types[w.id] && types[w.id].direct);
         const other = (types[w.id] && types[w.id].name) || w.name; // в личном чате — имя собеседника
         if (direct) for (const m of msgs) {
           if (m.whoId && !sameName(m.who, [other]) && !ids.has(m.whoId)) { ids.add(m.whoId); this.state.meIds = [...ids]; changed = true; }
@@ -208,7 +221,7 @@ class CliqWatcher {
         // Личный чат — все сообщения собеседника; групповой и канал — только где отметили меня (@Дмитрий). Своё — никогда.
         const fresh = msgs.filter((m) => m.time > last && !mine(m) && (direct || mentionsMe(m, names, ids)));
         if (top > last) { this.state.lastSeen[w.id] = top; changed = true; }
-        if (fresh.length) this.onBatch({ chatId: w.id, name: w.name, direct, messages: fresh });
+        if (fresh.length) this.onBatch({ chatId: w.id, name: (mt.alias || '').split(/[,;]/)[0].trim() || w.name, direct, messages: fresh });
       }
       if (changed && this.saveState) this.saveState(this.state);
       this.lastError = '';

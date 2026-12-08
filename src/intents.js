@@ -202,10 +202,12 @@ const TG_VERB = /^(напиш|отправ|пошл|скаж|передай|пе
 const TG_WORD = /^(телеграм|телеграмм|telegram|тг|телеге|телега)/;
 const TG_SKIP = new Set(['в', 'во', 'на', 'чат', 'чате', 'чату', 'группу', 'группе', 'сообщение', 'сообщением', 'мне', 'пожалуйста', 'ну', 'давай', 'ка', 'с', 'со', 'для', 'к', 'слушай']);
 const MAIL_OBJ = /^(письм|email|имейл|емейл|мейл|почт|электронк)/;
-function tgAliases(c) { return [c.name, c.title].map((a) => words(a)).filter((a) => a.length); }
+// Имя чата и его алиасы (несколько — через запятую: «Виктория Максимова, Вика»).
+function tgAliases(c) { return [c.name, ...String(c.title || '').split(/[,;]/)].map((a) => words(a)).filter((a) => a.length); }
 // «Виктории» ~ «Viktoria», «Атмологии» ~ «Atmology»: сравнение и в латинице (имена в Cliq часто латиницей).
-const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
-const lat = (x) => String(x || '').toLowerCase().replace(/[а-яё]/g, (c) => LAT[c]).replace(/[^a-z0-9]/g, '').replace(/kh/g, 'h').replace(/ks/g, 'x').replace(/[yj]/g, 'i').replace(/([a-z])\1+/g, '$1');
+const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+// Victoria = Виктория = Viktoriya, Maksymova = Максимова: c→k, y/j→i, повторы букв схлопываем.
+const lat = (x) => String(x || '').toLowerCase().replace(/[а-яё]/g, (c) => LAT[c]).replace(/[^a-z0-9]/g, '').replace(/ck/g, 'k').replace(/c(?!h)/g, 'k').replace(/kh/g, 'h').replace(/ks/g, 'x').replace(/[yj]/g, 'i').replace(/([a-z])\1+/g, '$1');
 function nameLike(w, r) {
   if (sameName(w, r)) return true;
   const a = lat(w), b = lat(nameStem(r));
@@ -357,6 +359,9 @@ class IntentHandler {
     }
     const t = this.deps.tgChats ? parseTg(text, this.deps.tgChats()) : null;
     if (t) return this.startTg(t);
+    // «Напиши в чат Виктория Максимова …» без слова «клик»: если такого чата нет в Телеграме, но он есть в Cliq — это Cliq.
+    const q2 = this.deps.cliqCached ? parseTg(text, this.deps.cliqCached(), { word: CLIQ_WORD }) : null;
+    if (q2) return this.startTg(q2, 'cliq');
     const p = parse(text);
     if (!p) return null;
     if (p.intent === 'send_email') return this.startEmail(p);

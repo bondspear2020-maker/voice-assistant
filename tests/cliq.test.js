@@ -63,6 +63,10 @@ srv.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual(argsFor({ inputSchema: { properties: { chatid: { type: 'string' } } } }, { chatId: 'X' }), { chatid: 'X' });
     const { schemaHint } = require(process.argv[2] + '/src/cliq.js');
     assert.strictEqual(schemaHint(nested), 'path_variables.CHAT_ID, query_params.limit');
+    { // отправка: «Post message in chat» с номером чата и текстом во вложенных параметрах
+      const tool = { inputSchema: { properties: { path_variables: { type: 'object', properties: { CHAT_ID: { type: 'string' } } }, body: { type: 'object', properties: { text: { type: 'string' } } } } } };
+      assert.deepStrictEqual(argsFor(tool, { chatId: 'CT_1', text: 'привет' }), { path_variables: { CHAT_ID: 'CT_1' }, body: { text: 'привет' } });
+    }
     console.log('cliq: ok');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { srv.close(); }
 });

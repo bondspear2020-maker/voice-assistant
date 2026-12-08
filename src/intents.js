@@ -203,41 +203,55 @@ const TG_WORD = /^(телеграм|телеграмм|telegram|тг|телег�
 const TG_SKIP = new Set(['в', 'во', 'на', 'чат', 'чате', 'чату', 'группу', 'группе', 'сообщение', 'сообщением', 'мне', 'пожалуйста', 'ну', 'давай', 'ка', 'с', 'со', 'для', 'к', 'слушай']);
 const MAIL_OBJ = /^(письм|email|имейл|емейл|мейл|почт|электронк)/;
 function tgAliases(c) { return [c.name, c.title].map((a) => words(a)).filter((a) => a.length); }
+// «Виктории» ~ «Viktoria», «Атмологии» ~ «Atmology»: сравнение и в латинице (имена в Cliq часто латиницей).
+const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+const lat = (x) => String(x || '').toLowerCase().replace(/[а-яё]/g, (c) => LAT[c]).replace(/[^a-z0-9]/g, '').replace(/kh/g, 'h').replace(/ks/g, 'x').replace(/[yj]/g, 'i').replace(/([a-z])\1+/g, '$1');
+function nameLike(w, r) {
+  if (sameName(w, r)) return true;
+  const a = lat(w), b = lat(nameStem(r));
+  return b.length >= 3 && a.length >= 3 && (a === b || a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 2;
+}
 // Сколько слов с позиции i — имя чата: самый длинный префикс (до 3 слов), совпавший с алиасом. → { chats, k }
 function matchTgChat(ws, i, chats, full = false) {
   for (let k = Math.min(3, ws.length - i); k >= 1; k--) {
     const rec = ws.slice(i, i + k);
     const found = chats.filter((c) => tgAliases(c).some((al) => {
-      const hit = rec.filter((r) => al.some((w) => sameName(w, r))).length;
+      const hit = rec.filter((r) => al.some((w) => nameLike(w, r))).length;
       return hit === rec.length && (!full || hit === al.length);
     }));
     if (found.length) return { chats: found, k };
   }
   return null;
 }
-function parseTg(text, chats) {
+// Zoho Cliq — те же формы, но с названием мессенджера: «напиши в клик Виктории: …», «напиши в клик Атмология …».
+const CLIQ_WORD = /^(клик|клике|клику|клика|кликом|cliq|click|клиг)$/;
+// word — слово мессенджера; need — без него команда не наша (для Cliq обязательно, иначе это Telegram).
+function parseTg(text, chats, { word = TG_WORD, need = false } = {}) {
   if (!chats || !chats.length) return null;
   const { raw, out } = tokens(text);
   const ws = out.map((t) => t.w);
   if (!ws.length) return null;
   if (ws.slice(0, 5).some((w) => MAIL_OBJ.test(w) && w !== 'почти')) return null;
+  if (word === TG_WORD && ws.slice(0, 5).some((w) => CLIQ_WORD.test(w))) return null; // «в клик» — это не Телеграм
+  let seen = false;
   let i = 0, verb = false;
   // вступление: «слушай», «телеграм», «в телеграм», «напиши», «отправь сообщение»
   // обращение к помощнику перед командой: «Квинн, напиши в чат …» (слово с запятой, а за ним глагол)
   if (ws.length > 2 && !TG_VERB.test(ws[0]) && !TG_WORD.test(ws[0]) && TG_VERB.test(ws[1]) && /[,!]$/.test(raw[out[0].i]) && out[1].i === out[0].i + 1) i = 1;
   for (let n = 0; n < 6 && i < ws.length; n++) {
     const w = ws[i];
-    if (TG_WORD.test(w)) { i++; continue; }
+    if (word.test(w)) { seen = true; i++; continue; }
     if (!verb && i <= 2 && TG_VERB.test(w) && !/^(написал|отправил|отправлен|сказал|ответил)/.test(w)) { verb = true; i++; continue; }
     if (TG_SKIP.has(w)) { i++; continue; }
     break;
   }
-  if (!verb) return null;
+  if (!verb || (need && !seen)) return null;
   const m = matchTgChat(ws, i, chats);
   if (!m) return null;
   let j = i + m.k;
   // после имени: «в телеграм», «в телеграме», «сообщение»
-  while (j < ws.length && (TG_WORD.test(ws[j]) || /^сообщени/.test(ws[j]) || (ws[j] === 'в' && j + 1 < ws.length && TG_WORD.test(ws[j + 1])))) j++;
+  while (j < ws.length && (word.test(ws[j]) || /^сообщени/.test(ws[j]) || (ws[j] === 'в' && j + 1 < ws.length && word.test(ws[j + 1])))) { if (word.test(ws[j])) seen = true; j++; }
+  if (need && !seen) return null;
   const body = j < out.length ? tgBody(tailFrom(raw, out[j].i)) : '';
   return { chats: m.chats, name: ws.slice(i, i + m.k).join(' '), text: body.replace(/^[«"“„]\s*/, '').replace(/\s*[»"”]+([.!?…]*)\s*$/, '$1') };
 }
@@ -328,6 +342,10 @@ class IntentHandler {
     if (only === 'reminder') return null;
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);
+    // Список чатов Cliq запрашиваем, только если в фразе есть «клик» (он может идти по сети).
+    const q = this.deps.cliqChats && words(text).slice(0, 7).some((w) => CLIQ_WORD.test(w))
+      ? parseTg(text, await this.deps.cliqChats(), { word: CLIQ_WORD, need: true }) : null;
+    if (q) return this.startTg(q, 'cliq');
     const t = this.deps.tgChats ? parseTg(text, this.deps.tgChats()) : null;
     if (t) return this.startTg(t);
     const p = parse(text);
@@ -356,30 +374,37 @@ class IntentHandler {
   }
 
   // Telegram: чат назван голосом → текст → отправка сразу (без подтверждения).
-  startTg(t) {
+  // Мессенджер: 'tg' — Telegram (отправка сразу), 'cliq' — Zoho Cliq (рабочий чат: окно подтверждения, если включено).
+  startTg(t, kind = 'tg') {
     if (t.chats.length > 1) {
-      this.state = { kind: 'tg', step: 'tgpick', candidates: t.chats.slice(0, 4), text: t.text, tries: 0, until: this.now() + this.ttl };
+      this.state = { kind, step: 'tgpick', candidates: t.chats.slice(0, 4), text: t.text, tries: 0, until: this.now() + this.ttl };
       return { reply: 'В какой чат: ' + this.state.candidates.map((c, i) => `${i + 1}) ${tgName(c)}`).join(', ') + '?', tg: true };
     }
-    this.state = { kind: 'tg', step: '', chat: t.chats[0], text: t.text, tries: 0, until: this.now() + this.ttl };
+    this.state = { kind, step: '', chat: t.chats[0], text: t.text, tries: 0, until: this.now() + this.ttl };
     return this.tgNext();
   }
   async tgNext() {
     const s = this.state;
     s.until = this.now() + this.ttl;
-    if (!s.text) { s.step = 'tgtext'; return { reply: `Что написать в Телеграм — ${tgName(s.chat)}?`, tg: true }; }
+    const where = s.kind === 'cliq' ? 'в Клик' : 'в Телеграм';
+    if (!s.text) { s.step = 'tgtext'; return { reply: `Что написать ${where} — ${tgName(s.chat)}?`, tg: true }; }
     return this.tgSendNow();
   }
   async tgSendNow() {
     const s = this.state;
     this.state = null;
     const text = cap(s.text);
-    try {
-      await this.deps.tgSend(s.chat.id, text);
-    } catch (e) {
-      return { reply: 'Сообщение не отправлено: ' + e.message, done: true, error: true, tg: true };
+    const cliq = s.kind === 'cliq';
+    const where = cliq ? 'в Клик' : 'в Телеграм';
+    if (cliq && this.deps.cliqApprove && !(await this.deps.cliqApprove({ chat: tgName(s.chat), text }))) {
+      return { reply: 'Хорошо, не отправляю.', done: true, cancelled: true, tg: true, cliq };
     }
-    return { reply: `${this.f('Отправил', 'Отправила')} в Телеграм — ${tgName(s.chat)}: «${text}»`, done: true, sent: { chat: s.chat.id, text }, tg: true };
+    try {
+      await (cliq ? this.deps.cliqSend : this.deps.tgSend)(s.chat.id, text);
+    } catch (e) {
+      return { reply: 'Сообщение не отправлено: ' + e.message, done: true, error: true, tg: true, cliq };
+    }
+    return { reply: `${this.f('Отправил', 'Отправила')} ${where} — ${tgName(s.chat)}: «${text}»`, done: true, sent: { chat: s.chat.id, text }, tg: true, cliq };
   }
   async tgContinue(text) {
     const s = this.state;
@@ -606,7 +631,7 @@ class IntentHandler {
 
   async continue(text) {
     const s = this.state;
-    if (s.kind === 'tg') return this.tgContinue(text);
+    if (s.kind === 'tg' || s.kind === 'cliq') return this.tgContinue(text);
     if (s.kind === 'rem') return this.remContinue(text);
     if (isNo(text) && s.step !== 'text') { this.state = null; return { reply: 'Хорошо, не отправляю.', done: true }; }
     if (/^(отмена|отмени|стоп)$/.test(words(text).join(' '))) { this.state = null; return { reply: 'Хорошо, отменено.', done: true }; }
@@ -645,4 +670,4 @@ class IntentHandler {
   }
 }
 
-module.exports = { parseApp, parseTg, cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };
+module.exports = { CLIQ_WORD, nameLike, parseApp, parseTg, cleanBody, parse, splitFree, nameVariants, words, nameStem, sameName, matchContacts, subjectOf, isYes, isNo, IntentHandler };

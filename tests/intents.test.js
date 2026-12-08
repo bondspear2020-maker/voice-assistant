@@ -129,6 +129,24 @@ assert.deepStrictEqual(emails(['маше']), []);
     assert.match((await hb.handle('открой блокнот')).reply, /Не получилось: нет доступа/);
   }
 
+  // Zoho Cliq: «напиши в клик Виктории …» — имя по-русски, чат латиницей; окно подтверждения; без «клик» — не Cliq
+  {
+    const sentQ = []; let asked = null;
+    const hq = mk({ cliqChats: async () => [{ id: 'CT_v', name: 'Viktoria Ivanova' }, { id: 'CT_a', name: 'Atmology' }],
+      cliqSend: async (id, t) => { sentQ.push([id, t]); }, cliqApprove: async (d) => { asked = d; return true; } });
+    let r = await hq.handle('Напиши в клик Виктории, что созвон переносится на три');
+    assert.match(r.reply, /^Отправила в Клик — Viktoria Ivanova: «Созвон переносится на три»/);
+    assert.deepStrictEqual(sentQ.pop(), ['CT_v', 'Созвон переносится на три']); assert.strictEqual(asked.chat, 'Viktoria Ivanova');
+    r = await hq.handle('напиши в клик Атмология: релиз сегодня в пять');
+    assert.deepStrictEqual(sentQ.pop(), ['CT_a', 'Релиз сегодня в пять']);
+    r = await hq.handle('напиши в клик Виктории');
+    assert.match(r.reply, /Что написать в Клик — Viktoria Ivanova/);
+    await hq.handle('Буду через десять минут'); assert.deepStrictEqual(sentQ.pop(), ['CT_v', 'Буду через десять минут']);
+    assert.strictEqual(await hq.handle('напиши Виктории привет'), null); // без «клик» — не Cliq
+    const hn = mk({ cliqChats: async () => [{ id: 'CT_v', name: 'Viktoria' }], cliqSend: async () => {}, cliqApprove: async () => false });
+    assert.match((await hn.handle('напиши в клик Виктории привет')).reply, /не отправляю/);
+  }
+
   // ожидание ответа истекло — фраза снова идёт как новая команда
   o = await talk(h, ['отправь письмо маме']); t += 5000;
   assert.strictEqual(await h.handle('какая погода'), null);

@@ -8,6 +8,7 @@ const zohoAuth = require('./zoho-auth');
 const NEED = {
   chats: /^(?:zoho_?cliq[_.-]*)?(list_?chats|listChats(V\d)?)$/i,
   messages: /^(?:zoho_?cliq[_.-]*)?(list_?messages|listMessages(V\d)?|get_?messages)$/i,
+  send: /^(?:zoho_?cliq[_.-]*)?(send_?message_?to_?chat|postMessage(ToChat)?|post_?message_?in_?chat)$/i,
   channels: /^(?:zoho_?cliq[_.-]*)?(list_?channels|listChannels(V\d)?)$/i
 };
 // Инструменты, которые что-то меняют (удалить, отправить, изменить…) — прослушиванию не нужны.
@@ -15,7 +16,7 @@ const WRITE = /(delete|remove|send|post|update|create|forward|archive|leave|add_
 
 function findTools(tools) {
   const by = (re) => tools.find((t) => re.test(t.name));
-  return { chats: by(NEED.chats), messages: by(NEED.messages), channels: by(NEED.channels) };
+  return { chats: by(NEED.chats), messages: by(NEED.messages), channels: by(NEED.channels), send: by(NEED.send) };
 }
 
 // Аргументы — по схеме инструмента, как бы ни назывался параметр и где бы он ни лежал:
@@ -33,6 +34,8 @@ function argsFor(tool, want) {
         if (Object.keys(sub).length) target[k] = sub;
       } else if (want.chatId != null && /^chat_?id$|^chatid$/i.test(k)) {
         target[k] = want.chatId; chatSet = true;
+      } else if (want.text != null && /^(text|message|content|msg|body_?text)$/i.test(k) && (!p || p.type !== 'object')) {
+        target[k] = want.text;
       } else if (want.limit != null && /^(limit|count|max|page_?size)$/i.test(k)) {
         target[k] = p && p.type === 'string' ? String(want.limit) : want.limit;
       }
@@ -142,6 +145,7 @@ class CliqWatcher {
     const cliq = x.names.filter((n) => /cliq|chat|message|channel|thread/i.test(n));
     return { ok: !missing.length, missing, total: x.names.length,
       used: [x.tools.chats, x.tools.messages].filter(Boolean).map((t) => t.name),
+      canSend: !!x.tools.send,
       write: cliq.filter((n) => WRITE.test(n)) };
   }
 
@@ -155,6 +159,21 @@ class CliqWatcher {
     this.state.types = Object.fromEntries(list.map((c) => [c.id, { direct: c.direct, name: c.name }]));
     if (this.saveState) this.saveState(this.state);
     return list;
+  }
+
+  // Все чаты из последнего списка (для «напиши в клик …»); пусто — загрузить.
+  async allChats() {
+    if (!this.state.types || !Object.keys(this.state.types).length) { try { await this.chats(); } catch (_) { return []; } }
+    return Object.entries(this.state.types || {}).map(([id, c]) => ({ id, name: c.name, direct: c.direct }));
+  }
+
+  // Отправить сообщение в чат — инструментом «Post message in chat» (send_message_to_chat). Только по команде владельца.
+  async send(chatId, text) {
+    const x = await this.session();
+    if (!x.tools.send) throw new Error('На сервере Zoho MCP нет инструмента «Post message in chat» (send_message_to_chat) — добавьте его: Configure Tools → Zoho Cliq.');
+    const r = await zohoAuth.callInSession(x.url, x.s, x.tools.send.name, argsFor(x.tools.send, { chatId, text }));
+    if (!r.ok) throw new Error(`${r.text} (параметры инструмента: ${schemaHint(x.tools.send)})`);
+    return true;
   }
 
   // Один проход: новые сообщения во всех отмеченных чатах.

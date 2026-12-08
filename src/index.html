@@ -903,6 +903,7 @@
               <small id="cliqInfo"></small>
               <label class="check" style="margin-top:6px"><input type="checkbox" id="cliqOn"> Слушать отмеченные чаты Cliq</label>
               <small>Личные чаты — все сообщения собеседника. Групповые чаты и каналы — только сообщения, где вас отметили (@Дмитрий). Ваши собственные сообщения не читаются никогда.</small>
+              <small>Писать голосом: «Напиши в клик Виктории, что созвон в три» или «Напиши в клик Атмология: релиз сегодня» — чат ищется по имени среди всех ваших чатов Cliq. Перед отправкой — окно «Отправить в Cliq?». Нужен инструмент «Post message in chat».</small>
               <div id="cliqList" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin-top:4px"><small class="muted">Нажмите «Загрузить чаты».</small></div>
               <div class="row" style="margin-top:6px;align-items:center;flex-wrap:wrap;gap:8px">
                 <label style="margin:0">Проверять каждые</label>
@@ -1866,7 +1867,9 @@ function drawCliqList(c) {
 $('btnCliqCheck').onclick = async () => {
   $('cliqInfo').textContent = 'Проверяю…';
   const r = await window.api.cliqCheck();
-  const warn = r.write && r.write.length ? ` ⚠ На сервере есть инструменты, которые меняют или удаляют (${r.write.join(', ')}). Прослушивание их не вызывает, но этот же сервер получает Claude в командах — если они не нужны, уберите их в mcp.zoho.com.` : '';
+  const other = (r.write || []).filter((n) => !/send_?message_?to_?chat$/i.test(n));
+  const warn = (r.canSend ? ' ✓ Писать голосом можно: «напиши в клик Виктории …».' : ' Чтобы писать голосом («напиши в клик …»), добавьте «Post message in chat».') +
+    (other.length ? ` ⚠ Есть и другие инструменты, которые меняют или удаляют (${other.join(', ')}): помощник их не вызывает, но этот же сервер получает Claude в командах — если не нужны, уберите в mcp.zoho.com.` : '');
   $('cliqInfo').textContent = r.error ? 'Ошибка: ' + r.error
     : r.ok ? `✓ Всё нужное есть. Прослушивание использует только: ${r.used.join(', ')}.` + warn
     : `Не хватает: ${r.missing.join('; ')}. Добавьте их в mcp.zoho.com → Configure Tools → Zoho Cliq. Сейчас на сервере инструментов: ${r.total}.` + warn;

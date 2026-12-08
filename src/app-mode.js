@@ -1431,6 +1431,10 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   sendEmail: (m) => mail.sendEmail(mailConfig(), m),
   // «Напиши в чат Семья …» — чаты из списка отслеживаемых, отправка сразу.
   tgChats: () => (tg.configured() ? loadTgWatched() : []),
+  // Zoho Cliq: «напиши в клик Виктории …» — все чаты из списка Cliq; отправка — «Post message in chat».
+  cliqChats: async () => (zoho && zoho.active() ? cliqWatcher().allChats() : []),
+  cliqSend: (chatId, text) => cliqWatcher().send(chatId, text),
+  get cliqApprove() { return loadSettings().localConfirm !== false ? approveCliq : null; },
   tgSend: async (chatId, text) => {
     send('agent:event', { type: 'tool_start', name: 'tg_send_message', input: { chat: chatId, text } });
     try {
@@ -1484,6 +1488,13 @@ async function composeWithLlm({ text, toName }) {
     inform(`Локальная модель не оформила письмо: ${e.message}. Текст — как продиктовано.`);
     return null;
   }
+}
+async function approveCliq({ chat, text }) {
+  const opts = { type: 'question', buttons: ['Отправить', 'Отмена'], defaultId: 0, cancelId: 1,
+    title: 'Отправить в Cliq?', message: 'Отправить сообщение в Zoho Cliq?', detail: `Чат: ${chat}\n\n${text}` };
+  if (!windowVisible()) showWindow();
+  const r = windowVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  return r.response === 0;
 }
 async function approveEmail({ to, name, subject, text, composed }) {
   if (!localPiped) { pipe('local', 'done', { note: 'отправка письма' }); localPiped = true; }

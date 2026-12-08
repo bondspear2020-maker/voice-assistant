@@ -25,6 +25,12 @@ const tools = require(APP + '/src/tools.js');
     const r = await tools.get('get_weather').run({}, { moduleOn: (id) => id !== 'weather', getWeather: async () => { called = true; return { ok: true, text: '+5' }; } });
     assert.ok(/Модуль Open-Meteo не подключён/.test(r) && !called);
   }
+  // Модуль IMDb не подключён — подборка не ищется
+  {
+    let called = false;
+    const r = await tools.get('what_to_watch').run({}, { moduleOn: (id) => id !== 'imdb', watch: { suggest: async () => { called = true; return {}; } } });
+    assert.ok(/Модуль IMDb не подключён/.test(r) && !called);
+  }
   // Модуль Telegram отключён (Настройки → Модули): программа считает его ненастроенным и подсказывает, где подключить.
   {
     let on = false;

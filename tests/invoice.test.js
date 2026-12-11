@@ -27,11 +27,10 @@ const tools = require(APP + '/src/tools.js');
   assert.deepStrictEqual(p.fields, { INVNO: 'INV-01122026', SD: '1 Dec 2026', DD: '31 Dec 2026', SUM: '500,00' });
   assert.strictEqual(inv.prepare(cfg, { start: '2026-12-04', due: '2026-12-04', amount: 1000 }).fields.SUM, '1000,00');
   assert.strictEqual(inv.prepare(cfg, { start: '2026-12-04', amount: 1000 }).fields.INVNO, 'INV-04122026');
-  { const q = inv.prepare(cfg, { amount: 7 }, new Date(2026, 11, 4)); assert.strictEqual(q.fields.SD, '4 Dec 2026'); assert.strictEqual(q.fields.DD, '4 Dec 2026'); assert.strictEqual(q.no, 'INV-04122026'); }
+  { const q = inv.prepare(cfg, { amount: 7 }, new Date(2026, 11, 4)); assert.strictEqual(q.fields.SD, '4 Dec 2026'); assert.strictEqual(q.fields.DD, '14 Dec 2026'); assert.strictEqual(q.no, 'INV-04122026'); assert.strictEqual(q.subject, ''); assert.strictEqual(q.body, ''); }
+  { const q = inv.prepare(cfg, { amount: 7 }, new Date(2026, 11, 28)); assert.strictEqual(q.fields.DD, '7 Jan 2027'); }
   assert.strictEqual(inv.prepare({ ...cfg, noMode: 'seq', noPrefix: '' }, { start: '2026-12-01', amount: 1 }).no, '48');
   assert.strictEqual(p.to, 'client@crmoz.com');
-  assert.strictEqual(p.subject, 'Invoice INV-01122026');
-  assert.ok(p.body.includes('500,00 USD') && p.body.includes('31 Dec 2026'));
   assert.strictEqual(inv.prepare(cfg, { start: '2026-12-01', due: '2026-12-31', amount: 1, number: 'A-7', to: 'x@y.io' }).no, 'A-7');
   assert.throws(() => inv.prepare(cfg, { start: '2026-12-31', due: '2026-12-01', amount: 1 }), /раньше/);
   assert.throws(() => inv.prepare({}, { start: '2026-12-01', due: '2026-12-31', amount: 1 }), /Кому отправить/);
@@ -53,11 +52,12 @@ const tools = require(APP + '/src/tools.js');
 
   // инструмент агента: подтверждение показывает готовое письмо; без модуля — подсказка
   const t = tools.tools ? tools.tools.find((x) => x.name === 'create_invoice') : tools.get('create_invoice');
-  const ctx = { invoicePreview: (i) => inv.prepare(cfg, i), moduleOn: () => true, sendInvoice: async (i) => ({ no: '48', to: 'client@crmoz.com', subject: 'Invoice 48', pdfUrl: 'u' }) };
-  const txt = t.confirmText({ start_date: '2026-12-01', due_date: '2026-12-31', amount: 500 }, ctx);
-  assert.ok(txt.includes('Инвойс № INV-01122026') && txt.includes('client@crmoz.com') && txt.includes('500,00'), txt);
-  assert.ok(/⚠/.test(t.confirmText({ start_date: '2026-12-01', due_date: '2026-11-01', amount: 5 }, ctx)));
-  assert.ok(/отправлен/.test(await t.run({ start_date: '2026-12-01', due_date: '2026-12-31', amount: 500 }, ctx)));
-  assert.ok(/Модуль Оплаты не подключён/.test(await t.run({ start_date: '2026-12-01', due_date: '2026-12-31', amount: 500 }, { ...ctx, moduleOn: () => false })));
+  const ctx = { invoicePreview: (i) => inv.prepare(cfg, i), moduleOn: () => true, sendInvoice: async (i) => { assert.deepStrictEqual(i, { amount: 500 }); return { no: 'INV-11122026', to: 'client@crmoz.com', pdfUrl: 'u' }; } };
+  const txt = t.confirmText({ amount: 1000 }, ctx);
+  assert.ok(/Инвойс INV-\d{8} на 1000,00 USD/.test(txt) && txt.includes('client@crmoz.com'), txt);
+  assert.ok(/⚠/.test(t.confirmText({ amount: 0 }, ctx)));
+  assert.deepStrictEqual(t.input_schema.required, ['amount']);
+  assert.ok(/отправлен/.test(await t.run({ amount: 500 }, ctx)));
+  assert.ok(/Модуль Оплаты не подключён/.test(await t.run({ amount: 500 }, { ...ctx, moduleOn: () => false })));
   console.log('invoice: ок');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -796,41 +796,15 @@
       </section>
       <section class="pane" id="pane-pay" role="tabpanel" aria-labelledby="tab-pay" hidden>
         <div class="group">
-          <div class="ghead"><b>Выставить инвойс</b><span>Шаблон заполняется, PDF уходит письмом с вашего Gmail</span></div>
-          <div class="pay-grid">
-            <label>Дата инвойса<input type="date" id="payStart"></label>
-            <label>Срок оплаты<input type="date" id="payDue"></label>
-            <label>Сумма, USD<input type="text" id="payAmount" inputmode="decimal" placeholder="500" autocomplete="off"></label>
-            <label>Номер<input type="text" id="payNo" autocomplete="off" title="Собирается сам по дате инвойса; можно вписать свой"></label>
-          </div>
-          <label style="margin:0">Кому</label><input type="email" id="payTo" placeholder="client@example.com" autocomplete="off">
-          <div class="row"><button type="button" class="primary" id="btnPaySend">Отправить инвойс…</button></div>
-          <small id="payResult">Голосом: «выставь инвойс на 1000 долларов, оплата до 20 декабря». Перед отправкой будет окно с письмом.</small>
+          <div class="ghead"><b>Оплаты</b><span>Инвойсы голосом: «отправь инвойс на 1000»</span></div>
+          <label style="margin:0">Кому отправлять инвойсы</label><input type="email" id="payDefTo" placeholder="client@example.com" autocomplete="off">
+          <small>Дата инвойса — сегодня, срок оплаты — через 10 дней, номер — INV-ДДММГГГГ. Письмо без темы и текста, только PDF во вложении. Перед отправкой — окно подтверждения.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Скрипт Google</b><span>Заполняет шаблон и делает PDF на вашем Google Диске</span></div>
           <label style="margin:0">Адрес скрипта (URL веб-приложения)</label><input type="password" id="payUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
           <label style="margin:0">Пароль скрипта (SECRET из кода)</label><input type="password" id="paySecret" autocomplete="off">
           <small>Хранятся только на этом компьютере, в зашифрованном виде.</small>
-        </div>
-        <div class="group">
-          <div class="ghead"><b>Письмо и шаблон</b><span>Метки в теме и тексте — те же, что в шаблоне</span></div>
-          <label style="margin:0">Получатель по умолчанию</label><input type="email" id="payDefTo" placeholder="client@example.com" autocomplete="off">
-          <div class="pay-grid">
-            <label>Номер инвойса<select id="payNoMode"><option value="date">по дате: INV-ДДММГГГГ</option><option value="seq">по порядку: INV-1, INV-2…</option></select></label>
-            <label>Префикс номера<input type="text" id="payNoPrefix" autocomplete="off"></label>
-            <label id="payNextNoL">Следующий номер<input type="number" id="payNextNo" min="1" step="1"></label>
-            <label>Формат даты<select id="payDateFmt"></select></label>
-            <label>Формат суммы<select id="paySumFmt"></select></label>
-          </div>
-          <div class="pay-grid">
-            <label>Метка номера<input type="text" id="payTagNo" autocomplete="off"></label>
-            <label>Метка даты инвойса<input type="text" id="payTagStart" autocomplete="off"></label>
-            <label>Метка срока<input type="text" id="payTagDue" autocomplete="off"></label>
-            <label>Метка суммы<input type="text" id="payTagSum" autocomplete="off"></label>
-          </div>
-          <label style="margin:0">Тема письма</label><input type="text" id="paySubject" autocomplete="off">
-          <label style="margin:0">Текст письма</label><textarea id="payBody" rows="7"></textarea>
           <div class="row"><button type="button" id="btnPaySave">Сохранить</button><small id="paySaveMsg"></small></div>
         </div>
         <div class="group">
@@ -2553,76 +2527,18 @@ function modHowTo() {
   veil.querySelector('button.primary').focus();
 }
 
-// ---------- Модуль «Оплаты» ----------
-let payCfg = null;
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// ---------- Модуль «Оплаты»: настройки — только получатель и скрипт ----------
 function payFill(c) {
-  payCfg = c;
-  const opt = (sel, map, v) => { $(sel).innerHTML = Object.entries(map).map(([k, ex]) => `<option value="${k}"${k === v ? ' selected' : ''}>${ex}</option>`).join(''); };
-  opt('payDateFmt', c.dateFormats || { [c.dateFmt]: c.dateFmt }, c.dateFmt);
-  opt('paySumFmt', c.sumFormats || { [c.sumFmt]: c.sumFmt }, c.sumFmt);
-  $('payDefTo').value = c.to; $('payNextNo').value = c.nextNo;
-  $('payNoMode').value = c.noMode; $('payNoPrefix').value = c.noPrefix; $('payNextNoL').hidden = c.noMode !== 'seq';
-  $('payTagNo').value = c.tags.no; $('payTagStart').value = c.tags.start; $('payTagDue').value = c.tags.due; $('payTagSum').value = c.tags.sum;
-  $('paySubject').value = c.subject; $('payBody').value = c.body;
+  $('payDefTo').value = c.to || '';
   $('payUrl').value = c.hasUrl ? SECRET_MASK : ''; $('paySecret').value = c.hasSecret ? SECRET_MASK : '';
-  if (!$('payTo').value) $('payTo').value = c.to;
-  if (!$('payStart').value) { $('payStart').value = isoDay(new Date()); $('payDue').value = $('payStart').value; }
-  payAutoNo(true);
 }
-// Номер по умолчанию: INV-ДДММГГГГ даты инвойса (или по порядку). Свой номер не перетираем.
-let payNoAuto = '';
-function payAutoNo(force) {
-  if (!payCfg) return;
-  let no;
-  if (payCfg.noMode === 'seq') no = payCfg.noPrefix + payCfg.nextNo;
-  else { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec($('payStart').value); no = m ? payCfg.noPrefix + m[3] + m[2] + m[1] : ''; }
-  if (force || !$('payNo').value || $('payNo').value === payNoAuto) $('payNo').value = no;
-  payNoAuto = no;
-}
-$('payStart').addEventListener('change', () => { if (!$('payDue').value || $('payDue').value < $('payStart').value) $('payDue').value = $('payStart').value; payAutoNo(false); });
-$('payNoMode').addEventListener('change', () => { $('payNextNoL').hidden = $('payNoMode').value !== 'seq'; });
 $('btnPaySave').onclick = async () => {
-  const c = {
-    to: $('payDefTo').value, nextNo: Number($('payNextNo').value), noMode: $('payNoMode').value, noPrefix: $('payNoPrefix').value, dateFmt: $('payDateFmt').value, sumFmt: $('paySumFmt').value,
-    tags: { no: $('payTagNo').value, start: $('payTagStart').value, due: $('payTagDue').value, sum: $('payTagSum').value },
-    subject: $('paySubject').value, body: $('payBody').value
-  };
+  const c = { to: $('payDefTo').value };
   if ($('payUrl').value !== SECRET_MASK) c.url = $('payUrl').value;
   if ($('paySecret').value !== SECRET_MASK) c.secret = $('paySecret').value;
-  const r = await window.api.invoiceSave(c);
-  payFill({ ...payCfg, ...r });
+  payFill(await window.api.invoiceSave(c));
   $('paySaveMsg').textContent = 'Сохранено';
   setTimeout(() => { $('paySaveMsg').textContent = ''; }, 2000);
-};
-$('btnPaySend').onclick = async () => {
-  const input = { start: $('payStart').value, due: $('payDue').value, amount: $('payAmount').value, to: $('payTo').value, number: $('payNo').value };
-  const p = await window.api.invoicePreview(input);
-  if (!p.ok) { $('payResult').textContent = '⚠ ' + p.error; return; }
-  const veil = document.createElement('div');
-  veil.className = 'mod-veil';
-  veil.innerHTML = `<div class="mod-dlg" role="dialog" aria-modal="true" aria-labelledby="payDlgT">
-    <b id="payDlgT" style="font-size:15px">Отправить инвойс № ${modEsc(p.no)}?</b>
-    <div class="muted">Кому: ${modEsc(p.to)}</div><div class="muted">Тема: ${modEsc(p.subject)}</div>
-    <div class="ex" style="white-space:pre-wrap">${modEsc(p.body)}</div>
-    <div class="muted">Во вложении — PDF по шаблону: ${Object.entries(p.fields).map(([k, v]) => modEsc(k) + ' = ' + modEsc(v)).join(', ')}</div>
-    <div class="row" style="margin:0"><button type="button" class="primary" id="payGo">Отправить</button><button type="button" id="payNo2">Отмена</button></div></div>`;
-  document.body.appendChild(veil);
-  const close = () => veil.remove();
-  veil.querySelector('#payNo2').onclick = close;
-  veil.addEventListener('click', (e) => { if (e.target === veil) close(); });
-  veil.querySelector('#payGo').onclick = async () => {
-    const go = veil.querySelector('#payGo');
-    go.disabled = true; go.textContent = 'Отправляю…';
-    const r = await window.api.invoiceSend(input);
-    close();
-    if (!r.ok) { $('payResult').textContent = '⚠ ' + r.error; return; }
-    $('payResult').textContent = `Инвойс № ${r.no} отправлен на ${r.to}.` + (r.pdfUrl ? ' PDF на Google Диске: ' + r.pdfUrl : '');
-    $('payAmount').value = '';
-    if (payCfg.noMode === 'seq' && r.no === payNoAuto) payCfg.nextNo += 1;
-    payFill(payCfg);
-  };
-  veil.querySelector('#payGo').focus();
 };
 
 // ---------- Вкладки настроек ----------

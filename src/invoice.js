@@ -27,8 +27,9 @@ const DEFAULTS = {
   dateFmt: 'd mon yyyy',
   sumFmt: 'plain-comma',
   tags: { no: 'INVNO', start: 'SD', due: 'DD', sum: 'SUM' },
-  subject: 'Invoice {{INVNO}}',
-  body: 'Hello,\n\nPlease find attached invoice {{INVNO}} for {{SUM}} USD (period {{SD}} – {{DD}}).\nPayment is due by {{DD}}.\n\nBest regards'
+  dueDays: 10, // срок оплаты = дата инвойса + 10 дней
+  subject: '', // письмо без темы и текста — только PDF во вложении
+  body: ''
 };
 
 class InvoiceError extends Error {}
@@ -91,8 +92,9 @@ function normalize(c = {}) {
     dateFmt: DATE_FORMATS[c.dateFmt] ? c.dateFmt : DEFAULTS.dateFmt,
     sumFmt: SUM_FORMATS[c.sumFmt] ? c.sumFmt : DEFAULTS.sumFmt,
     tags,
-    subject: typeof c.subject === 'string' && c.subject.trim() ? c.subject : DEFAULTS.subject,
-    body: typeof c.body === 'string' && c.body.trim() ? c.body : DEFAULTS.body
+    dueDays: DEFAULTS.dueDays,
+    subject: typeof c.subject === 'string' ? c.subject : DEFAULTS.subject,
+    body: typeof c.body === 'string' ? c.body : DEFAULTS.body
   };
 }
 
@@ -106,12 +108,12 @@ function autoNumber(c, date = new Date()) {
 // Что пойдёт в шаблон и в письмо. Метки письма — те же, что в шаблоне.
 function prepare(cfg, { start, due, amount, to, number } = {}, now = new Date()) {
   const c = normalize(cfg);
-  // дата инвойса — по умолчанию сегодня, срок оплаты — по умолчанию та же дата
+  // дата инвойса — сегодня, срок оплаты — через 10 дней
   if (!start) start = now;
-  if (!due) due = start;
+  if (!due) { const d = parseDate(start); due = new Date(d.getFullYear(), d.getMonth(), d.getDate() + c.dueDays); }
   if (parseDate(due) < parseDate(start)) throw new InvoiceError('Срок оплаты раньше даты инвойса.');
   const rcpt = String(to || c.to || '').trim();
-  if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+(\s*,\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+)*$/.test(rcpt)) throw new InvoiceError(rcpt ? `Неверный адрес «${rcpt}».` : 'Кому отправить? Укажите email или адрес по умолчанию в настройках модуля «Оплаты».');
+  if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+(\s*,\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+)*$/.test(rcpt)) throw new InvoiceError(rcpt ? `Неверный адрес «${rcpt}».` : 'Кому отправить? Укажите адрес в настройках: Модули → Оплаты → «Кому».');
   const no = number != null && String(number).trim() ? String(number).trim() : autoNumber(c, start);
   const fields = {
     [c.tags.no]: no,
@@ -121,6 +123,7 @@ function prepare(cfg, { start, due, amount, to, number } = {}, now = new Date())
   };
   return {
     no, to: rcpt, fields,
+    sum: fields[c.tags.sum], date: fields[c.tags.start], due: fields[c.tags.due],
     subject: fill(c.subject, fields),
     body: fill(c.body, fields),
     name: `Invoice ${no}`

@@ -916,34 +916,26 @@ const tools = [
   {
     name: 'create_invoice',
     description:
-      'Выставить инвойс (модуль «Оплаты»): шаблон Google Документа заполняется датами, суммой и номером, PDF уходит письмом с Gmail пользователя. ' +
-      'Перед отправкой пользователь видит письмо и подтверждает. start_date — дата инвойса (Invoice Date), due_date — срок оплаты (Due Date), формат ГГГГ-ММ-ДД, ' +
-      'посчитай от текущей даты из системной подсказки. Если пользователь дату инвойса не назвал — не указывай (будет сегодня); срок оплаты не назвал — не указывай (будет равен дате инвойса). ' +
-      'amount — сумма числом, в долларах (валюта в шаблоне — USD). to — email получателя; если не назван — не указывай, возьмётся адрес по умолчанию. ' +
-      'number — только если пользователь сам назвал номер; иначе он соберётся сам (INV-ДДММГГГГ по дате инвойса). Если не названа сумма — спроси, не выдумывай.',
+      'Отправить инвойс (модуль «Оплаты»): «отправь инвойс на 1000», «выставь инвойс на сумму 500». Нужна только сумма в долларах. ' +
+      'Всё остальное программа подставит сама: дата инвойса — сегодня, срок оплаты — через 10 дней, номер INV-ДДММГГГГ, получатель — из настроек модуля. ' +
+      'PDF по шаблону уходит письмом без темы и текста с Gmail пользователя; перед отправкой пользователь подтверждает. Если сумма не названа — спроси.',
     input_schema: {
       type: 'object',
-      properties: {
-        start_date: { type: 'string', description: 'Дата инвойса, ГГГГ-ММ-ДД (необязательно, по умолчанию сегодня)' },
-        due_date: { type: 'string', description: 'Срок оплаты, ГГГГ-ММ-ДД (необязательно)' },
-        amount: { type: 'number', description: 'Сумма, USD' },
-        to: { type: 'string', description: 'Email получателя (необязательно)' },
-        number: { type: 'string', description: 'Номер инвойса (необязательно)' }
-      },
+      properties: { amount: { type: 'number', description: 'Сумма, USD' } },
       required: ['amount']
     },
     confirm: true, // письмо уходит клиенту — только после подтверждения
     confirmText: (i = {}, ctx = {}) => {
       try {
-        const p = ctx.invoicePreview({ start: i.start_date, due: i.due_date, amount: i.amount, to: i.to, number: i.number });
-        return `Инвойс № ${p.no} (PDF во вложении)\nКому: ${p.to}\nТема: ${p.subject}\n\n${p.body}`;
+        const p = ctx.invoicePreview({ amount: i.amount });
+        return `Инвойс ${p.no} на ${p.sum} USD (PDF во вложении, письмо без темы)\nКому: ${p.to}\nДата: ${p.date} · Оплата до: ${p.due}`;
       } catch (e) {
-        return `Инвойс: ${i.start_date || '?'} – ${i.due_date || '?'}, ${i.amount || '?'} USD\nКому: ${i.to || '(по умолчанию)'}\n\n⚠ ${e.message}`;
+        return `Инвойс на ${i.amount || '?'} USD\n\n⚠ ${e.message}`;
       }
     },
     run: async (i = {}, ctx = {}) => {
-      const r = await ctx.sendInvoice({ start: i.start_date, due: i.due_date, amount: i.amount, to: i.to, number: i.number });
-      return `Инвойс № ${r.no} отправлен на ${r.to} (тема «${r.subject}»). PDF сохранён на Google Диске${r.pdfUrl ? ': ' + r.pdfUrl : ''}.`;
+      const r = await ctx.sendInvoice({ amount: i.amount });
+      return `Инвойс ${r.no} отправлен на ${r.to}. PDF сохранён на Google Диске${r.pdfUrl ? ': ' + r.pdfUrl : ''}.`;
     }
   }
 ];

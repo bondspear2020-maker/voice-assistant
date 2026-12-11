@@ -210,8 +210,8 @@
   .zstatus.bad { color:#e5646b; }
   /* Визуализация исполнения скрыта по просьбе владельца; вернуть — убрать это правило */
   #pipe { display:none !important; }
-  /* Подключённые модули — ярлыками рядом с Zoho */
-  #modBadges { display:contents; }
+  /* В шапке — только версия: ярлыки Zoho и модулей скрыты по просьбе владельца */
+  #modBadges, #zohoBadge { display:none !important; }
   .modBadge { margin-left:6px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; font-size:11px; color:var(--muted); cursor:pointer; white-space:nowrap; }
   .modBadge:hover { color:var(--text); }
   #zohoBadge { margin-left:8px; padding:2px 8px; border:1px solid var(--line); border-radius:999px; font-size:11px; color:var(--muted); cursor:pointer; }

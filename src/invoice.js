@@ -6,12 +6,14 @@
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const DATE_FORMATS = {
+  'd mon yyyy': '4 Dec 2026',
   'dd.mm.yyyy': '11.12.2026',
   'mm/dd/yyyy': '12/11/2026',
   'mon d, yyyy': 'Dec 11, 2026',
   'yyyy-mm-dd': '2026-12-11'
 };
 const SUM_FORMATS = {
+  'plain-comma': '1000,00',
   'space-comma': '1 000,00',
   'comma-dot': '1,000.00',
   'plain-dot': '1000.00'
@@ -20,8 +22,10 @@ const SUM_FORMATS = {
 const DEFAULTS = {
   to: '',
   nextNo: 1,
-  dateFmt: 'dd.mm.yyyy',
-  sumFmt: 'space-comma',
+  noMode: 'date', // 'date' — префикс + ДДММГГГГ даты инвойса (INV-04122026); 'seq' — по порядку
+  noPrefix: 'INV-',
+  dateFmt: 'd mon yyyy',
+  sumFmt: 'plain-comma',
   tags: { no: 'INVNO', start: 'SD', due: 'DD', sum: 'SUM' },
   subject: 'Invoice {{INVNO}}',
   body: 'Hello,\n\nPlease find attached invoice {{INVNO}} for {{SUM}} USD (period {{SD}} – {{DD}}).\nPayment is due by {{DD}}.\n\nBest regards'
@@ -47,6 +51,7 @@ function formatDate(v, fmt = DEFAULTS.dateFmt) {
   if (fmt === 'mm/dd/yyyy') return `${mm}/${dd}/${y}`;
   if (fmt === 'mon d, yyyy') return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${y}`;
   if (fmt === 'yyyy-mm-dd') return `${y}-${mm}-${dd}`;
+  if (fmt === 'd mon yyyy') return `${d.getDate()} ${MONTHS[d.getMonth()]} ${y}`;
   return `${dd}.${mm}.${y}`;
 }
 
@@ -66,6 +71,7 @@ function formatSum(v, fmt = DEFAULTS.sumFmt) {
   if (n <= 0) throw new InvoiceError('Сумма должна быть больше нуля.');
   const [int, frac] = (Math.round(n * 100) / 100).toFixed(2).split('.');
   if (fmt === 'plain-dot') return `${int}.${frac}`;
+  if (fmt === 'plain-comma') return `${int},${frac}`;
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, fmt === 'comma-dot' ? ',' : ' ');
   return fmt === 'comma-dot' ? `${grouped}.${frac}` : `${grouped},${frac}`;
 }
@@ -80,6 +86,8 @@ function normalize(c = {}) {
   return {
     to: String(c.to || '').trim(),
     nextNo: Number.isFinite(no) && no > 0 ? no : DEFAULTS.nextNo,
+    noMode: c.noMode === 'seq' ? 'seq' : 'date',
+    noPrefix: typeof c.noPrefix === 'string' ? c.noPrefix.replace(/[{}]/g, '').trim() : DEFAULTS.noPrefix,
     dateFmt: DATE_FORMATS[c.dateFmt] ? c.dateFmt : DEFAULTS.dateFmt,
     sumFmt: SUM_FORMATS[c.sumFmt] ? c.sumFmt : DEFAULTS.sumFmt,
     tags,
@@ -88,15 +96,23 @@ function normalize(c = {}) {
   };
 }
 
+// Номер инвойса, если владелец не назвал свой: INV-ДДММГГГГ по дате инвойса или по порядку
+function autoNumber(c, date = new Date()) {
+  if (c.noMode === 'seq') return c.noPrefix + c.nextNo;
+  const d = parseDate(date);
+  return c.noPrefix + pad(d.getDate()) + pad(d.getMonth() + 1) + d.getFullYear();
+}
+
 // Что пойдёт в шаблон и в письмо. Метки письма — те же, что в шаблоне.
-function prepare(cfg, { start, due, amount, to, number } = {}) {
+function prepare(cfg, { start, due, amount, to, number } = {}, now = new Date()) {
   const c = normalize(cfg);
-  if (!start) throw new InvoiceError('Нужна дата начала.');
-  if (!due) throw new InvoiceError('Нужен срок оплаты.');
-  if (parseDate(due) < parseDate(start)) throw new InvoiceError('Срок оплаты раньше даты начала.');
+  // дата инвойса — по умолчанию сегодня, срок оплаты — по умолчанию та же дата
+  if (!start) start = now;
+  if (!due) due = start;
+  if (parseDate(due) < parseDate(start)) throw new InvoiceError('Срок оплаты раньше даты инвойса.');
   const rcpt = String(to || c.to || '').trim();
   if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+(\s*,\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+)*$/.test(rcpt)) throw new InvoiceError(rcpt ? `Неверный адрес «${rcpt}».` : 'Кому отправить? Укажите email или адрес по умолчанию в настройках модуля «Оплаты».');
-  const no = number != null && String(number).trim() ? String(number).trim() : String(c.nextNo);
+  const no = number != null && String(number).trim() ? String(number).trim() : autoNumber(c, start);
   const fields = {
     [c.tags.no]: no,
     [c.tags.start]: formatDate(start, c.dateFmt),
@@ -141,4 +157,4 @@ async function generate({ url, secret }, prep, { fetchImpl = globalThis.fetch, t
   return { pdf: Buffer.from(r.pdfBase64, 'base64'), pdfName: r.pdfName || `${prep.name}.pdf`, pdfUrl: r.pdfUrl || '', docUrl: r.docUrl || '' };
 }
 
-module.exports = { InvoiceError, DEFAULTS, DATE_FORMATS, SUM_FORMATS, normalize, prepare, generate, formatDate, formatSum, parseSum, fill };
+module.exports = { autoNumber, InvoiceError, DEFAULTS, DATE_FORMATS, SUM_FORMATS, normalize, prepare, generate, formatDate, formatSum, parseSum, fill };

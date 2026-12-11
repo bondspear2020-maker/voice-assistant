@@ -289,7 +289,7 @@ async function sendInvoice(input = {}) {
   // номер по порядку: следующий — на единицу больше отправленного
   const s = loadSettings();
   const cur = invoice.normalize(s.invoice);
-  if (/^\d+$/.test(prep.no) && Number(prep.no) >= cur.nextNo) { s.invoice = { ...(s.invoice || {}), nextNo: Number(prep.no) + 1 }; saveSettings(s); }
+  if (cur.noMode === 'seq' && prep.no === invoice.autoNumber(cur)) { s.invoice = { ...(s.invoice || {}), nextNo: cur.nextNo + 1 }; saveSettings(s); }
   console.log(`invoice: №${prep.no} → ${prep.to}`);
   return { no: prep.no, to: prep.to, subject: prep.subject, pdfUrl: gen.pdfUrl, docUrl: gen.docUrl, pdfName: gen.pdfName };
 }

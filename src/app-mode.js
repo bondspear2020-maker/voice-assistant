@@ -1515,8 +1515,33 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   // Текст письма оформляет локальная LLM (если включена и разрешено в «Распознавании текста»).
   get compose() { return llmEnabled() && llmConfig().composeMail ? composeWithLlm : null; },
   // Окно «Отправить письмо?» с черновиком (Распознавание речи → Продвинутый обработчик).
-  get approve() { return loadSettings().localConfirm !== false ? approveEmail : null; }
+  get approve() { return loadSettings().localConfirm !== false ? approveEmail : null; },
+  // «Отправь инвойс на тысячу» — модуль «Оплаты»
+  invoiceOff: () => !modulesOn().includes('payments'),
+  invoicePreview,
+  sendInvoice: async (input) => {
+    send('agent:event', { type: 'tool_start', name: 'create_invoice', input });
+    try {
+      const r = await sendInvoice(input);
+      send('agent:event', { type: 'tool_end', name: 'create_invoice', result: `Инвойс ${r.no} → ${r.to}`, isError: false });
+      return r;
+    } catch (e) {
+      send('agent:event', { type: 'tool_end', name: 'create_invoice', result: 'Ошибка: ' + e.message, isError: true });
+      throw e;
+    }
+  },
+  get invoiceApprove() { return loadSettings().localConfirm !== false ? approveInvoice : null; }
 }));
+async function approveInvoice(p) {
+  const opts = {
+    type: 'question', buttons: ['Отправить', 'Отмена'], defaultId: 0, cancelId: 1,
+    title: 'Отправить инвойс?', message: `Отправить инвойс ${p.no} на ${p.sum} USD?`,
+    detail: `Кому: ${p.to}\nДата: ${p.date} · Оплата до: ${p.due}\n\nПисьмо без темы и текста, PDF во вложении.`
+  };
+  if (!windowVisible()) showWindow();
+  const r = windowVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  return r.response === 0;
+}
 let localPiped = false; // значок обработчика уже «готово» (чтобы LLM встала после него)
 async function composeWithLlm({ text, toName }) {
   pipe('local', 'done', { note: 'отправка письма' }); localPiped = true;
@@ -1640,7 +1665,9 @@ async function runRequest(text, source, heard) {
   // 0.5. Локальный обработчик команд (без Claude): «отправь письмо маме …» и его уточняющие вопросы.
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
-  const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey'));
+  // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
+  const invoiceCmd = modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text);
+  const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
     localPiped = false;
@@ -1654,6 +1681,8 @@ async function runRequest(text, source, heard) {
     } else if (r && r.reminder) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'напоминание' });
       if (r.action) send('reminders:changed');
+    } else if (r && r.invoice) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'инвойс' });
     } else if (r && r.tg) {
       pipe('local', 'done', { note: 'сообщение в Telegram' });
       pipe('tg', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
@@ -1666,7 +1695,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);

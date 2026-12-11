@@ -5,6 +5,7 @@
 // Если команда распознана, Claude её больше не видит.
 
 const DICT = require('./intents.json');
+const { parseInvoice } = require('./invoice-intent');
 const RI = require('./reminder-intent');
 
 // ---------- Слова ----------
@@ -335,12 +336,41 @@ class IntentHandler {
 
   f(m, w) { return this.deps.gender && this.deps.gender() === 'female' ? w : m; }
 
+  // Инвойс: сумма из фразы (если не разобрали — спрашиваем локальную модель), остальное подставит модуль «Оплаты».
+  // deps.invoiceOff() — модуль не подключён; deps.invoicePreview({ amount }) — что уйдёт; deps.invoiceApprove(p) — окно «Отправить?»;
+  // deps.sendInvoice({ amount }) — заполнить шаблон, получить PDF и отправить.
+  async invoice(inv, text) {
+    const R = (reply, extra = {}) => ({ reply, done: true, invoice: true, ...extra });
+    if (this.deps.invoiceOff && this.deps.invoiceOff()) return R('Модуль «Оплаты» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Оплаты → «Подключить».', { error: true });
+    let amount = inv.amount;
+    if (amount == null && inv.rest && this.deps.llm) {
+      try {
+        const ans = String(await this.deps.llm(`/no_think Из фразы «${text}» выпиши сумму денег одним числом, цифрами, без слов и валюты. Если суммы нет — ответь 0.`));
+        const m = /\d+(?:[.,]\d+)?/.exec(ans.replace(/(\d)\s+(?=\d{3}\b)/g, '$1'));
+        if (m && Number(m[0].replace(',', '.')) > 0) amount = Number(m[0].replace(',', '.'));
+      } catch (_) {}
+    }
+    if (amount == null) return R('На какую сумму? Скажите, например: «отправь инвойс на тысячу».', { error: true });
+    let p;
+    try { p = this.deps.invoicePreview({ amount }); } catch (e) { return R(e.message, { error: true }); }
+    if (this.deps.invoiceApprove && !(await this.deps.invoiceApprove(p))) return R(this.f('Не отправил.', 'Не отправила.'));
+    try {
+      const r = await this.deps.sendInvoice({ amount });
+      return R(`${this.f('Отправил', 'Отправила')} инвойс ${r.no} на ${p.sum} USD — ${r.to}.`);
+    } catch (e) {
+      return R('Инвойс не отправлен: ' + e.message, { error: true });
+    }
+  }
+
   // only: 'reminder' — только напоминания (обработчик команд выключен, но Claude недоступен или включена локальная модель)
   async handle(text, { only } = {}) {
     if (this.state && !this.pending) this.state = null;
     if (this.state) return this.continue(text);
     const rm = this.deps.reminders ? RI.parseReminder(text, new Date(this.now())) : null;
     if (rm) { const r = await this.reminder(rm, text); if (r) return r; }
+    // «Отправь инвойс на тысячу» — модуль «Оплаты», без Claude (работает и при выключенном обработчике, как напоминания)
+    const inv = this.deps.sendInvoice ? parseInvoice(text) : null;
+    if (inv) return this.invoice(inv, text);
     if (only === 'reminder') return null;
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);

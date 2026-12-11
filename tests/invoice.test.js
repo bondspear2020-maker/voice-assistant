@@ -59,5 +59,30 @@ const tools = require(APP + '/src/tools.js');
   assert.deepStrictEqual(t.input_schema.required, ['amount']);
   assert.ok(/отправлен/.test(await t.run({ amount: 500 }, ctx)));
   assert.ok(/Модуль Оплаты не подключён/.test(await t.run({ amount: 500 }, { ...ctx, moduleOn: () => false })));
+
+  // «Отправь инвойс на тысячу» — обработчик без Claude
+  const { parseInvoice, parseAmount } = require(APP + '/src/invoice-intent.js');
+  const cases = { 'Отправь инвойс на тысячу.': 1000, 'отправь инвойс на 1300': 1300, 'Выставь инвойс на сумму тысяча триста долларов': 1300,
+    'отправь инвойс на полторы тысячи': 1500, 'отправь инвойс на 2 тысячи': 2000, 'отправь инвойс на две тысячи пятьсот пятьдесят': 2550,
+    'Инвойс на 750': 750, 'отправь инвойс на 1 300,50': 1300.5, 'отправь инвойс на 1.500': 1500, 'скинь инвойс на пятьсот баксов': 500 };
+  for (const [s, n] of Object.entries(cases)) assert.strictEqual(parseInvoice(s).amount, n, s);
+  assert.strictEqual(parseInvoice('отправь инвойс').amount, null);
+  assert.strictEqual(parseInvoice('отправь письмо Тане'), null);
+  assert.strictEqual(parseInvoice('что такое инвойс'), null);
+  assert.strictEqual(parseAmount('на сорок два'), 42);
+  const { IntentHandler } = require(APP + '/src/intents.js');
+  const sentInv = [];
+  const mkI = (extra = {}) => new IntentHandler({ invoiceOff: () => false, invoicePreview: (i) => inv.prepare(cfg, i), sendInvoice: async (i) => { sentInv.push(i); return { no: 'INV-1', to: 'client@crmoz.com' }; }, ...extra });
+  let r = await mkI().handle('Отправь инвойс на тысячу.');
+  assert.ok(r.invoice && !r.error && /Отправил инвойс INV-1 на 1000,00 USD/.test(r.reply), r.reply);
+  assert.deepStrictEqual(sentInv.pop(), { amount: 1000 });
+  r = await mkI({ invoiceApprove: async () => false }).handle('отправь инвойс на 500'); assert.ok(/Не отправил/.test(r.reply) && !sentInv.length);
+  r = await mkI({ invoiceOff: () => true }).handle('отправь инвойс на 500'); assert.ok(/не подключён/.test(r.reply) && r.error);
+  r = await mkI().handle('отправь инвойс'); assert.ok(/На какую сумму/.test(r.reply));
+  assert.strictEqual(parseInvoice('отправь инвойс на штуку двести пятьдесят').amount, 1250);
+  assert.strictEqual(parseInvoice('отправь инвойс на косарь').amount, 1000);
+  r = await mkI({ llm: async () => '1250' }).handle('отправь инвойс на ту же сумму, что в прошлый раз'); assert.deepStrictEqual(sentInv.pop(), { amount: 1250 });
+  r = await mkI().handle('отправь инвойс на 500', { only: 'reminder' }); assert.ok(r && r.invoice, 'инвойс — и при выключенном обработчике');
+  r = await mkI({ sendInvoice: async () => { throw new Error('Не указан адрес скрипта'); } }).handle('отправь инвойс на 500'); assert.ok(r.error && /адрес скрипта/.test(r.reply));
   console.log('invoice: ок');
 })().catch((e) => { console.error(e); process.exit(1); });

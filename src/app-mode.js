@@ -21,6 +21,7 @@ const tts = require('./tts');
 const { TtsCache } = require('./tts-cache');
 const scribe = require('./stt/scribe');
 const mail = require('./mail');
+const invoice = require('./invoice');
 const { MailScheduler } = require('./mail-scheduler');
 const { Reminders } = require('./reminders');
 const { DailyReminders, normDaily, normItem, normTime, migrateMeals, MAX_ITEMS: DAILY_MAX } = require('./daily');
@@ -214,7 +215,9 @@ const FIELDS = {
   tgApiHash: { val: 'tgApiHash', enc: 'tgApiHashEnc' },
   tgSession: { val: 'tgSession', enc: 'tgSessionEnc' },
   twitchSecret: { val: 'twitchSecret', enc: 'twitchSecretEnc' },
-  devToken: { val: 'devToken', enc: 'devTokenEnc' }
+  devToken: { val: 'devToken', enc: 'devTokenEnc' },
+  invoiceUrl: { val: 'invoiceUrl', enc: 'invoiceUrlEnc' },
+  invoiceSecret: { val: 'invoiceSecret', enc: 'invoiceSecretEnc' }
 };
 function getSecret(name) {
   const s = loadSettings();
@@ -268,13 +271,28 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'payments'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
   const s = loadSettings();
   return { email: s.mailEmail || '', password: (getSecret('mailPassword') || '').replace(/\s+/g, ''), name: s.mailName || '' };
 };
+// ---------- Модуль «Оплаты»: инвойсы через Google Apps Script владельца ----------
+const invoiceCfg = () => invoice.normalize(loadSettings().invoice);
+const invoicePreview = (input) => invoice.prepare(invoiceCfg(), input);
+async function sendInvoice(input = {}) {
+  if (!modulesOn().includes('payments')) throw new Error('Модуль «Оплаты» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Оплаты → «Подключить».');
+  const prep = invoicePreview(input);
+  const gen = await invoice.generate({ url: getSecret('invoiceUrl'), secret: getSecret('invoiceSecret') }, prep);
+  await mail.sendEmail(mailConfig(), { to: prep.to, subject: prep.subject, text: prep.body, attachments: [{ filename: gen.pdfName, content: gen.pdf, contentType: 'application/pdf' }] });
+  // номер по порядку: следующий — на единицу больше отправленного
+  const s = loadSettings();
+  const cur = invoice.normalize(s.invoice);
+  if (/^\d+$/.test(prep.no) && Number(prep.no) >= cur.nextNo) { s.invoice = { ...(s.invoice || {}), nextNo: Number(prep.no) + 1 }; saveSettings(s); }
+  console.log(`invoice: №${prep.no} → ${prep.to}`);
+  return { no: prep.no, to: prep.to, subject: prep.subject, pdfUrl: gen.pdfUrl, docUrl: gen.docUrl, pdfName: gen.pdfName };
+}
 // Почта для всего остального: пока модуль Gmail не подключён — как будто не настроена.
 const mailConfig = () => (modulesOn().includes('gmail') ? mailAccount() : { email: '', password: '', name: '', off: true });
 const mailConfigured = () => { const c = mailConfig(); return !!(c.email && c.password); };
@@ -1539,7 +1557,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1943,6 +1961,7 @@ function registerIpc() {
     suggest: { ...sugConfig(), twHasSecret: !!getSecret('twitchSecret') },
     avatar: avConfig(),
     modules: modulesOn(),
+    invoice: { ...invoiceCfg(), hasUrl: !!getSecret('invoiceUrl'), hasSecret: !!getSecret('invoiceSecret'), dateFormats: invoice.DATE_FORMATS, sumFormats: invoice.SUM_FORMATS },
     tg: {
       apiId: loadSettings().tgApiId || '', phone: loadSettings().tgPhone || '', hasHash: !!getSecret('tgApiHash'),
       watch: tgWatchEnabled(), allPrivate: tgAllPrivate(), notify: ['auto', 'summary', 'headers'].includes(loadSettings().tgNotify) ? loadSettings().tgNotify : 'auto',
@@ -2333,6 +2352,18 @@ function registerIpc() {
     }
     return on;
   });
+  // Модуль «Оплаты»
+  ipcMain.handle('invoice:save', (_e, c = {}) => {
+    const s = loadSettings();
+    const { url, secret, ...rest } = c;
+    s.invoice = invoice.normalize({ ...(s.invoice || {}), ...rest });
+    saveSettings(s);
+    if (typeof url === 'string') setSecret('invoiceUrl', url.trim());
+    if (typeof secret === 'string') setSecret('invoiceSecret', secret.trim());
+    return { ...invoiceCfg(), hasUrl: !!getSecret('invoiceUrl'), hasSecret: !!getSecret('invoiceSecret') };
+  });
+  ipcMain.handle('invoice:preview', (_e, input) => { try { return { ok: true, ...invoicePreview(input) }; } catch (e) { return { ok: false, error: e.message }; } });
+  ipcMain.handle('invoice:send', async (_e, input) => { try { return { ok: true, ...(await sendInvoice(input)) }; } catch (e) { return { ok: false, error: e.message }; } });
   ipcMain.handle('tg:code', (_e, code) => tg.loginCode(code));
   ipcMain.handle('tg:password', (_e, pwd) => tg.loginPassword(pwd));
   ipcMain.handle('tg:cancel', () => { tg.loginCancel(); restartTgWatch(); return true; });

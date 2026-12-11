@@ -912,11 +912,44 @@ const tools = [
       const buf = fs.readFileSync(full);
       return buf.subarray(0, 20000).toString('utf8') + (buf.length > 20000 ? '\n…(обрезано)' : '');
     }
+  },
+  {
+    name: 'create_invoice',
+    description:
+      'Выставить инвойс (модуль «Оплаты»): шаблон Google Документа заполняется датами, суммой и номером, PDF уходит письмом с Gmail пользователя. ' +
+      'Перед отправкой пользователь видит письмо и подтверждает. start_date — дата начала, due_date — срок оплаты, обе в формате ГГГГ-ММ-ДД ' +
+      '(посчитай от текущей даты из системной подсказки: «с 1 по 31 декабря» → 2026-12-01 и 2026-12-31). amount — сумма числом, в долларах (валюта в шаблоне — USD). ' +
+      'to — email получателя; если пользователь его не назвал — не указывай, возьмётся адрес по умолчанию из настроек. number — только если пользователь сам назвал номер инвойса; иначе следующий по порядку. ' +
+      'Если не хватает даты или суммы — спроси, не выдумывай.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        start_date: { type: 'string', description: 'Дата начала, ГГГГ-ММ-ДД' },
+        due_date: { type: 'string', description: 'Срок оплаты, ГГГГ-ММ-ДД' },
+        amount: { type: 'number', description: 'Сумма, USD' },
+        to: { type: 'string', description: 'Email получателя (необязательно)' },
+        number: { type: 'string', description: 'Номер инвойса (необязательно)' }
+      },
+      required: ['start_date', 'due_date', 'amount']
+    },
+    confirm: true, // письмо уходит клиенту — только после подтверждения
+    confirmText: (i = {}, ctx = {}) => {
+      try {
+        const p = ctx.invoicePreview({ start: i.start_date, due: i.due_date, amount: i.amount, to: i.to, number: i.number });
+        return `Инвойс № ${p.no} (PDF во вложении)\nКому: ${p.to}\nТема: ${p.subject}\n\n${p.body}`;
+      } catch (e) {
+        return `Инвойс: ${i.start_date || '?'} – ${i.due_date || '?'}, ${i.amount || '?'} USD\nКому: ${i.to || '(по умолчанию)'}\n\n⚠ ${e.message}`;
+      }
+    },
+    run: async (i = {}, ctx = {}) => {
+      const r = await ctx.sendInvoice({ start: i.start_date, due: i.due_date, amount: i.amount, to: i.to, number: i.number });
+      return `Инвойс № ${r.no} отправлен на ${r.to} (тема «${r.subject}»). PDF сохранён на Google Диске${r.pdfUrl ? ': ' + r.pdfUrl : ''}.`;
+    }
   }
 ];
 
 // Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).
-const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch']];
+const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты']];
 for (const t of tools) {
   const m = MODULE_OF.find(([p]) => t.name.startsWith(p));
   if (!m) continue;

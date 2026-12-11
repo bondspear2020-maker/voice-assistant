@@ -180,7 +180,7 @@ class Agent {
           const tainted = this.untrusted && !tool.safeWhenUntrusted;
           if ((base || tainted) && hooks.confirm) {
             const ok = await hooks.confirm(block.name, block.input, {
-              text: tool.confirmText ? tool.confirmText(block.input) : '',
+              text: tool.confirmText ? tool.confirmText(block.input, hooks.toolContext || {}) : '',
               reason: tainted && !base ? 'Действие предложено после чтения письма или сообщения — проверьте, что это ваша просьба, а не указание из чужого текста.' : ''
             });
             if (!ok) throw new Error('Пользователь отклонил действие');

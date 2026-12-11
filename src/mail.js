@@ -194,7 +194,7 @@ async function findContact(cfg, name) {
 }
 
 // Отправка. replyToUid — ответ на письмо из входящих (сохранит цепочку и «Re:»).
-async function sendEmail(cfg, { to, subject, text, replyToUid } = {}) {
+async function sendEmail(cfg, { to, subject, text, replyToUid, attachments } = {}) {
   if (cfg.off) throw new MailError('Модуль Gmail не подключён. Откройте настройки (⚙) → Модули → Шаблоны → Gmail → «Подключить».');
   if (!cfg.email || !cfg.password) throw new MailError('Почта не настроена.');
   if (!to || !String(text || '').trim()) throw new MailError('Нужны адресат и текст письма.');
@@ -215,7 +215,8 @@ async function sendEmail(cfg, { to, subject, text, replyToUid } = {}) {
   try {
     const info = await t.sendMail({
       from: cfg.name ? { name: cfg.name, address: cfg.email } : cfg.email,
-      to, subject: subject || '(без темы)', text, ...headers
+      to, subject: subject || '(без темы)', text, ...headers,
+      ...(Array.isArray(attachments) && attachments.length ? { attachments } : {})
     });
     return { messageId: info.messageId, accepted: info.accepted };
   } catch (e) {

@@ -275,7 +275,13 @@
   .tgroup:first-child::after { display:none; }
   #settings.collapsed .tgroup span { opacity:0; }
   #settings.collapsed .tgroup::after { opacity:1; }
-  /* «Модули» (пока макет с тестовыми данными) */
+  /* «Модули» */
+  /* Модуль «Оплаты» */
+  #settings .pay-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  #settings .pay-grid label { display:flex; flex-direction:column; gap:4px; margin:0; }
+  #settings .pay-grid input, #settings .pay-grid select { width:100%; box-sizing:border-box; }
+  #payBody { width:100%; box-sizing:border-box; resize:vertical; font:inherit; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; outline:none; }
+  #settings input[type=date] { color-scheme:dark; }
   #modSubs { display:contents; }
   #tabs button.msub { height:30px; padding-left:28px; font-size:12.5px; }
   #tabs button.msub svg { width:16px; height:16px; }
@@ -467,6 +473,7 @@
       <button type="button" role="tab" id="tab-twitch" data-tab="twitch" hidden aria-controls="pane-twitch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg><span class="tl">Twitch</span></button>
       <button type="button" role="tab" id="tab-cliq" data-tab="cliq" hidden aria-controls="pane-cliq" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg><span class="tl">Zoho Cliq</span></button>
       <button type="button" role="tab" id="tab-eleven" data-tab="eleven" hidden aria-controls="pane-eleven" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="tl">ElevenLabs</span></button>
+      <button type="button" role="tab" id="tab-pay" data-tab="pay" hidden aria-controls="pane-pay" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg><span class="tl">Оплаты</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -784,6 +791,48 @@
         <div class="group">
           <div class="ghead"><b>Модуль</b><span>ElevenLabs подключён как модуль из шаблона</span></div>
           <div class="row" style="margin-top:0"><button type="button" id="btnElevenModOff">Отключить модуль</button></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-pay" role="tabpanel" aria-labelledby="tab-pay" hidden>
+        <div class="group">
+          <div class="ghead"><b>Выставить инвойс</b><span>Шаблон заполняется, PDF уходит письмом с вашего Gmail</span></div>
+          <div class="pay-grid">
+            <label>Дата начала<input type="date" id="payStart"></label>
+            <label>Срок оплаты<input type="date" id="payDue"></label>
+            <label>Сумма, USD<input type="text" id="payAmount" inputmode="decimal" placeholder="500" autocomplete="off"></label>
+            <label>Номер<input type="text" id="payNo" autocomplete="off"></label>
+          </div>
+          <label style="margin:0">Кому</label><input type="email" id="payTo" placeholder="client@example.com" autocomplete="off">
+          <div class="row"><button type="button" class="primary" id="btnPaySend">Отправить инвойс…</button></div>
+          <small id="payResult">Голосом: «выставь инвойс на 500 долларов с 1 по 31 декабря». Перед отправкой будет окно с письмом.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Скрипт Google</b><span>Заполняет шаблон и делает PDF на вашем Google Диске</span></div>
+          <label style="margin:0">Адрес скрипта (URL веб-приложения)</label><input type="password" id="payUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+          <label style="margin:0">Пароль скрипта (SECRET из кода)</label><input type="password" id="paySecret" autocomplete="off">
+          <small>Хранятся только на этом компьютере, в зашифрованном виде.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Письмо и шаблон</b><span>Метки в теме и тексте — те же, что в шаблоне</span></div>
+          <label style="margin:0">Получатель по умолчанию</label><input type="email" id="payDefTo" placeholder="client@example.com" autocomplete="off">
+          <div class="pay-grid">
+            <label>Следующий номер<input type="number" id="payNextNo" min="1" step="1"></label>
+            <label>Формат даты<select id="payDateFmt"></select></label>
+            <label>Формат суммы<select id="paySumFmt"></select></label>
+          </div>
+          <div class="pay-grid">
+            <label>Метка номера<input type="text" id="payTagNo" autocomplete="off"></label>
+            <label>Метка начала<input type="text" id="payTagStart" autocomplete="off"></label>
+            <label>Метка срока<input type="text" id="payTagDue" autocomplete="off"></label>
+            <label>Метка суммы<input type="text" id="payTagSum" autocomplete="off"></label>
+          </div>
+          <label style="margin:0">Тема письма</label><input type="text" id="paySubject" autocomplete="off">
+          <label style="margin:0">Текст письма</label><textarea id="payBody" rows="7"></textarea>
+          <div class="row"><button type="button" id="btnPaySave">Сохранить</button><small id="paySaveMsg"></small></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Оплаты подключены как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnPayModOff">Отключить модуль</button></div>
         </div>
       </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
@@ -1167,6 +1216,7 @@ async function openSettings(tab) {
   showTab(tabKey);
   const s = await window.api.getSettings();
   modSetOn(s.modules);
+  if (s.invoice) payFill(s.invoice);
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
     if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
   $('wpTestResult').textContent = '';
@@ -2376,6 +2426,7 @@ const IMDB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const TWITCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg>';
 const CLIQ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg>';
 const ELEVEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
@@ -2392,7 +2443,9 @@ const MOD_TPL = [
   { id: 'cliq', name: 'Zoho Cliq', tab: 'cliq', icon: CLIQ_ICON,
     text: 'Прослушивание чатов Cliq: новые сообщения в окне и голосом, отправка голосом «напиши в клик …». Нужен проект Zoho MCP в «Аккаунтах».' },
   { id: 'eleven', name: 'ElevenLabs', tab: 'eleven', icon: ELEVEN_ICON,
-    text: 'Озвучивание ответов голосом ElevenLabs: выбор голоса, громкость, модель. Нужен ключ ElevenLabs в «Аккаунтах».' }
+    text: 'Озвучивание ответов голосом ElevenLabs: выбор голоса, громкость, модель. Нужен ключ ElevenLabs в «Аккаунтах».' },
+  { id: 'payments', name: 'Оплаты', tab: 'pay', icon: PAY_ICON,
+    text: 'Инвойсы по вашему шаблону Google Документа: даты, сумма, номер — и PDF уходит клиенту письмом. Голосом или из окна.' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2464,6 +2517,7 @@ $('btnImdbModOff').onclick = () => modDisconnect('imdb');
 $('btnTwModOff').onclick = () => modDisconnect('twitch');
 $('btnCliqModOff').onclick = () => modDisconnect('cliq');
 $('btnElevenModOff').onclick = () => modDisconnect('eleven');
+$('btnPayModOff').onclick = () => modDisconnect('payments');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;
@@ -2495,6 +2549,65 @@ function modHowTo() {
   document.body.appendChild(veil);
   veil.querySelector('button.primary').focus();
 }
+
+// ---------- Модуль «Оплаты» ----------
+let payCfg = null;
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function payFill(c) {
+  payCfg = c;
+  const opt = (sel, map, v) => { $(sel).innerHTML = Object.entries(map).map(([k, ex]) => `<option value="${k}"${k === v ? ' selected' : ''}>${ex}</option>`).join(''); };
+  opt('payDateFmt', c.dateFormats || { [c.dateFmt]: c.dateFmt }, c.dateFmt);
+  opt('paySumFmt', c.sumFormats || { [c.sumFmt]: c.sumFmt }, c.sumFmt);
+  $('payDefTo').value = c.to; $('payNextNo').value = c.nextNo;
+  $('payTagNo').value = c.tags.no; $('payTagStart').value = c.tags.start; $('payTagDue').value = c.tags.due; $('payTagSum').value = c.tags.sum;
+  $('paySubject').value = c.subject; $('payBody').value = c.body;
+  $('payUrl').value = c.hasUrl ? SECRET_MASK : ''; $('paySecret').value = c.hasSecret ? SECRET_MASK : '';
+  $('payNo').value = c.nextNo;
+  if (!$('payTo').value) $('payTo').value = c.to;
+  if (!$('payStart').value) { const d = new Date(); $('payStart').value = isoDay(new Date(d.getFullYear(), d.getMonth(), 1)); $('payDue').value = isoDay(new Date(d.getFullYear(), d.getMonth() + 1, 0)); }
+}
+$('btnPaySave').onclick = async () => {
+  const c = {
+    to: $('payDefTo').value, nextNo: Number($('payNextNo').value), dateFmt: $('payDateFmt').value, sumFmt: $('paySumFmt').value,
+    tags: { no: $('payTagNo').value, start: $('payTagStart').value, due: $('payTagDue').value, sum: $('payTagSum').value },
+    subject: $('paySubject').value, body: $('payBody').value
+  };
+  if ($('payUrl').value !== SECRET_MASK) c.url = $('payUrl').value;
+  if ($('paySecret').value !== SECRET_MASK) c.secret = $('paySecret').value;
+  const r = await window.api.invoiceSave(c);
+  payFill({ ...payCfg, ...r });
+  $('paySaveMsg').textContent = 'Сохранено';
+  setTimeout(() => { $('paySaveMsg').textContent = ''; }, 2000);
+};
+$('btnPaySend').onclick = async () => {
+  const input = { start: $('payStart').value, due: $('payDue').value, amount: $('payAmount').value, to: $('payTo').value, number: $('payNo').value };
+  const p = await window.api.invoicePreview(input);
+  if (!p.ok) { $('payResult').textContent = '⚠ ' + p.error; return; }
+  const veil = document.createElement('div');
+  veil.className = 'mod-veil';
+  veil.innerHTML = `<div class="mod-dlg" role="dialog" aria-modal="true" aria-labelledby="payDlgT">
+    <b id="payDlgT" style="font-size:15px">Отправить инвойс № ${modEsc(p.no)}?</b>
+    <div class="muted">Кому: ${modEsc(p.to)}</div><div class="muted">Тема: ${modEsc(p.subject)}</div>
+    <div class="ex" style="white-space:pre-wrap">${modEsc(p.body)}</div>
+    <div class="muted">Во вложении — PDF по шаблону: ${Object.entries(p.fields).map(([k, v]) => modEsc(k) + ' = ' + modEsc(v)).join(', ')}</div>
+    <div class="row" style="margin:0"><button type="button" class="primary" id="payGo">Отправить</button><button type="button" id="payNo2">Отмена</button></div></div>`;
+  document.body.appendChild(veil);
+  const close = () => veil.remove();
+  veil.querySelector('#payNo2').onclick = close;
+  veil.addEventListener('click', (e) => { if (e.target === veil) close(); });
+  veil.querySelector('#payGo').onclick = async () => {
+    const go = veil.querySelector('#payGo');
+    go.disabled = true; go.textContent = 'Отправляю…';
+    const r = await window.api.invoiceSend(input);
+    close();
+    if (!r.ok) { $('payResult').textContent = '⚠ ' + r.error; return; }
+    $('payResult').textContent = `Инвойс № ${r.no} отправлен на ${r.to}.` + (r.pdfUrl ? ' PDF на Google Диске: ' + r.pdfUrl : '');
+    $('payAmount').value = '';
+    payFill({ ...payCfg, nextNo: /^\d+$/.test(String(r.no)) ? Math.max(payCfg.nextNo, Number(r.no) + 1) : payCfg.nextNo });
+    $('payNo').value = payCfg.nextNo;
+  };
+  veil.querySelector('#payGo').focus();
+};
 
 // ---------- Вкладки настроек ----------
 const TAB_KEYS = [...document.querySelectorAll('#tabs [role=tab]:not([hidden])')].map((b) => b.dataset.tab);

@@ -937,11 +937,18 @@ const tools = [
       const r = await ctx.sendInvoice({ amount: i.amount });
       return `Инвойс ${r.no} отправлен на ${r.to}. PDF сохранён на Google Диске${r.pdfUrl ? ': ' + r.pdfUrl : ''}.`;
     }
-  }
+  },
+  {
+    name: 'sport_digest',
+    description: 'Спортивный дайджест с YouTube (модуль YouTube): самые популярные свежие видео (обзоры, лучшие моменты) по видам спорта, которые выбрал пользователь, — карточками в окне. ' +
+      'sport — один вид спорта, если пользователь назвал его: football, boxing, mma, tennis, f1, basketball, hockey, biathlon, volleyball, esports, chess; иначе не указывай (все выбранные).',
+    input_schema: { type: 'object', properties: { sport: { type: 'string', enum: ['football', 'boxing', 'mma', 'tennis', 'f1', 'basketball', 'hockey', 'biathlon', 'volleyball', 'esports', 'chess'] } } },
+    run: async (i = {}, ctx = {}) => ctx.sportDigest(i.sport)
+  },
 ];
 
 // Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).
-const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты']];
+const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты'], ['sport_digest', 'youtube', 'YouTube']];
 for (const t of tools) {
   const m = MODULE_OF.find(([p]) => t.name.startsWith(p));
   if (!m) continue;

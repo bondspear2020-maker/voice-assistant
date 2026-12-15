@@ -6,6 +6,7 @@
 
 const DICT = require('./intents.json');
 const { parseInvoice } = require('./invoice-intent');
+const { parseSportCmd } = require('./sport');
 const RI = require('./reminder-intent');
 
 // ---------- Слова ----------
@@ -371,6 +372,11 @@ class IntentHandler {
     // «Отправь инвойс на тысячу» — модуль «Оплаты», без Claude (работает и при выключенном обработчике, как напоминания)
     const inv = this.deps.sendInvoice ? parseInvoice(text) : null;
     if (inv) return this.invoice(inv, text);
+    // «Что нового по футболу?» — спорт на YouTube (модуль YouTube), тоже без Claude
+    const sp = this.deps.sportDigest && !(this.deps.sportOff && this.deps.sportOff()) ? parseSportCmd(text) : null;
+    if (sp) {
+      try { return { reply: await this.deps.sportDigest(sp.sport), done: true, sport: true }; } catch (e) { return { reply: e.message, done: true, error: true, sport: true }; }
+    }
     if (only === 'reminder') return null;
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);

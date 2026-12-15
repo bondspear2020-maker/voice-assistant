@@ -276,6 +276,16 @@
   #settings.collapsed .tgroup span { opacity:0; }
   #settings.collapsed .tgroup::after { opacity:1; }
   /* «Модули» */
+  /* Спорт */
+  .sport-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .sport-chips label { display:inline-flex; align-items:center; gap:6px; margin:0; padding:5px 10px; border:1px solid var(--line); border-radius:999px; font-size:12.5px; color:var(--text); cursor:pointer; user-select:none; }
+  .sport-chips input { display:none; }
+  .sport-chips label:has(input:checked) { border-color:var(--accent); background:rgba(91,227,176,.08); }
+  .scard { flex:none; width:176px; scroll-snap-align:start; display:flex; flex-direction:column; gap:6px; }
+  .scover { position:relative; display:block; width:176px; height:99px; padding:0; border:0; border-radius:8px; overflow:hidden; background:#262a33; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.35); transition:transform .15s, box-shadow .15s; }
+  .scover:hover, .scover:focus-visible { transform:translateY(-2px); box-shadow:0 0 0 2px var(--accent), 0 6px 14px rgba(0,0,0,.45); outline:none; }
+  .scover img { width:100%; height:100%; object-fit:cover; display:block; }
+  .sdur { position:absolute; right:5px; bottom:5px; padding:0 5px; border-radius:4px; background:rgba(12,13,16,.85); font-size:11px; color:#e8eaf0; }
   /* Модуль «Оплаты» */
   #settings .pay-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
   #settings .pay-grid label { display:flex; flex-direction:column; gap:4px; margin:0; }
@@ -680,6 +690,17 @@
           <div id="ytList"></div>
           <div class="row" style="margin-top:2px"><button type="button" id="btnYtCheck">Проверить сейчас</button></div>
           <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Спорт</b><span>Дайджест свежих видео по выбранным видам спорта и напоминания о новых</span></div>
+          <div id="sportList" class="sport-chips"></div>
+          <div class="pay-grid">
+            <label>Язык видео<select id="sportLang"><option value="ru">Русский</option><option value="uk">Українська</option><option value="en">English</option></select></label>
+            <label>Напоминать, если просмотров от<select id="sportMinViews"></select></label>
+          </div>
+          <label class="check"><input type="checkbox" id="sportNotify"> Напоминать о новых видео по выбранным видам спорта</label>
+          <div class="row"><button type="button" id="btnSportNow">Дайджест сейчас</button></div>
+          <small id="sportResult">Голосом: «что нового в спорте», «что по футболу», «спортивный дайджест». Проверка новых видео — раз в час, не больше трёх напоминаний в день по одному виду спорта.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Предложения</b><span>Популярные видео за неделю — по просьбе или кнопкой</span></div>
@@ -1194,6 +1215,7 @@ async function openSettings(tab) {
   const s = await window.api.getSettings();
   modSetOn(s.modules);
   if (s.invoice) payFill(s.invoice);
+  sportFill(s.sport).catch(() => {});
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
     if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
   $('wpTestResult').textContent = '';
@@ -1601,6 +1623,81 @@ function renderWatchEvent(ev) {
     const h = mk('h4', null, sec.title); if (sec.items.length) h.appendChild(mk('span', null, String(sec.items.length)));
     box.appendChild(h);
     if (sec.items.length) box.appendChild(watchRow(sec.items, true));
+    if (sec.note) box.appendChild(mk('div', 'wnote', sec.note));
+    el.appendChild(box);
+  }
+}
+
+// ---------- Спорт на YouTube ----------
+let sportMeta = null;
+async function sportFill(c) {
+  if (!sportMeta) sportMeta = await window.api.sportMeta();
+  if (!c) return;
+  $('sportList').innerHTML = '';
+  for (const sp of sportMeta.sports) {
+    const l = document.createElement('label');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = sp.id; cb.checked = c.sports.includes(sp.id);
+    cb.onchange = sportSave;
+    l.append(cb, document.createTextNode(`${sp.emoji} ${sp.label}`));
+    $('sportList').appendChild(l);
+  }
+  $('sportLang').value = c.lang;
+  $('sportMinViews').innerHTML = sportMeta.minViews.map((n) => `<option value="${n}">${n.toLocaleString('ru-RU')}</option>`).join('');
+  $('sportMinViews').value = String(c.minViews);
+  $('sportNotify').checked = c.notify;
+}
+async function sportSave() {
+  await window.api.sportSave({
+    sports: [...$('sportList').querySelectorAll('input:checked')].map((i) => i.value),
+    lang: $('sportLang').value, minViews: Number($('sportMinViews').value), notify: $('sportNotify').checked
+  });
+}
+for (const id of ['sportLang', 'sportMinViews', 'sportNotify']) $(id).addEventListener('change', sportSave);
+$('btnSportNow').onclick = async () => {
+  const b = $('btnSportNow');
+  b.disabled = true; $('sportResult').textContent = 'Ищу свежие видео…';
+  const r = await window.api.sportNow(null);
+  b.disabled = false;
+  $('sportResult').textContent = r.text;
+};
+const fmtViews = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тыс.' : String(n || 0));
+const fmtDur = (s) => (s ? `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor((s % 3600) / 60)).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}` : '');
+function sportCard(v) {
+  const card = mk('div', 'scard');
+  const cover = mk('button', 'scover'); cover.type = 'button';
+  cover.title = `${v.title}\n${v.channel} · ${fmtViews(v.views)} просмотров${v.published ? ' · ' + v.published : ''}`;
+  cover.setAttribute('aria-label', v.title);
+  const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
+  im.onerror = () => im.remove(); // нет превью — тёмная плашка
+  cover.appendChild(im);
+  if (v.length) cover.appendChild(mk('span', 'sdur', fmtDur(v.length)));
+  cover.onclick = () => window.api.openUrl(v.url);
+  card.append(cover, mk('div', 'wt', v.title), mk('div', 'wm', `${v.channel} · ${fmtViews(v.views)}${v.published ? ' · ' + v.published : ''}`));
+  return card;
+}
+function sportRow(items) {
+  const box = mk('div', 'wrowbox');
+  const row = mk('div', 'wrow');
+  for (const v of items) row.appendChild(sportCard(v));
+  const prev = mk('button', 'wnav prev', '‹'), next = mk('button', 'wnav next', '›');
+  prev.type = next.type = 'button'; prev.setAttribute('aria-label', 'Прокрутить назад'); next.setAttribute('aria-label', 'Прокрутить дальше');
+  const sync = () => { prev.hidden = row.scrollLeft < 4; next.hidden = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4; };
+  prev.onclick = () => row.scrollBy({ left: -row.clientWidth * 0.8 });
+  next.onclick = () => row.scrollBy({ left: row.clientWidth * 0.8 });
+  row.addEventListener('scroll', sync, { passive: true });
+  new ResizeObserver(sync).observe(row);
+  box.append(prev, row, next);
+  return box;
+}
+function renderSportEvent(ev) {
+  const el = add('watchcard', '');
+  const head = mk('div', 'wc-head'); head.append(mk('b', null, '🏆 Спорт на YouTube'), mk('small', 'muted', 'популярное за сегодня'));
+  el.appendChild(head);
+  for (const sec of ev.sections) {
+    const box = mk('div', 'wsec');
+    const h = mk('h4', null, sec.title); if (sec.items.length) h.appendChild(mk('span', null, String(sec.items.length)));
+    box.appendChild(h);
+    if (sec.items.length) box.appendChild(sportRow(sec.items));
     if (sec.note) box.appendChild(mk('div', 'wnote', sec.note));
     el.appendChild(box);
   }
@@ -3134,6 +3231,8 @@ window.api.onEvent((ev) => {
     a.onclick = (e) => { e.preventDefault(); window.api.openUrl(ev.url); };
     if (pre && ev.text.includes(ev.title)) el.append('🎬 ' + pre, a, ev.text.slice(ev.text.indexOf(ev.title) + ev.title.length));
     else el.append('🎬 ' + ev.text + ' ', a);
+  } else if (ev.type === 'sport') {
+    renderSportEvent(ev);
   } else if (ev.type === 'watch') {
     renderWatchEvent(ev);
   } else if (ev.type === 'proactive') {

@@ -21,6 +21,15 @@ const page = (videos) => '<html><script>var ytInitialData = ' + JSON.stringify({
   assert.strictEqual(P('напиши Тане что футбол завтра в семь вечера на стадионе'), null);
   assert.strictEqual(P('открой блокнот'), null);
   assert.strictEqual(P('я люблю футбол'), null);
+  // много видов спорта по группам; составные названия не путаются с простыми
+  assert.ok(sport.SPORTS.length >= 50);
+  for (const g of ['summer', 'winter', 'all']) assert.ok(sport.SPORTS.some((x) => x.group === g), g);
+  assert.strictEqual(new Set(sport.SPORTS.map((x) => x.id)).size, sport.SPORTS.length, 'id без повторов');
+  const voice = { 'что нового в американском футболе': 'amfootball', 'покажи пляжный волейбол': 'beachvolley', 'что по волейболу': 'volleyball',
+    'настольный теннис обзор': 'tabletennis', 'что нового в теннисе': 'tennis', 'что по кикбоксингу': 'kickboxing', 'что по доте': 'dota',
+    'покажи фигурное катание': 'figureskating', 'что нового по горным лыжам': 'alpine', 'что по шорт-треку': 'shorttrack', 'что по снукеру': 'snooker' };
+  for (const [t, id] of Object.entries(voice)) assert.deepStrictEqual(P(t), { sport: id }, t);
+  for (const x of sport.SPORTS) assert.ok(x.q.ru && x.q.uk && x.q.en, 'запросы на трёх языках: ' + x.id);
   // настройки
   assert.deepStrictEqual(sport.normSport({ sports: ['football', 'нет', 'football'], lang: 'xx', minViews: 7 }), { sports: ['football'], lang: 'ru', notify: true, minViews: 5000 });
 

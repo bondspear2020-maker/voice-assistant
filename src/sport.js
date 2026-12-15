@@ -14,20 +14,79 @@ const KEEP_SEEN = 400;
 const DAILY_PER_SPORT = 3; // не больше трёх напоминаний в день по одному виду спорта
 const DIGEST_PER_SPORT = 8;
 
-// Виды спорта и поисковые запросы на каждом языке (обзоры и лучшие моменты)
-const SPORTS = [
-  { id: 'football', label: 'Футбол', emoji: '⚽', q: { ru: 'футбол обзор матча', uk: 'футбол огляд матчу', en: 'football highlights' } },
-  { id: 'boxing', label: 'Бокс', emoji: '🥊', q: { ru: 'бокс бой', uk: 'бокс бій', en: 'boxing fight highlights' } },
-  { id: 'mma', label: 'ММА / UFC', emoji: '🤼', q: { ru: 'UFC бой', uk: 'UFC бій', en: 'UFC highlights' } },
-  { id: 'tennis', label: 'Теннис', emoji: '🎾', q: { ru: 'теннис обзор матча', uk: 'теніс огляд', en: 'tennis highlights' } },
-  { id: 'f1', label: 'Формула-1', emoji: '🏎', q: { ru: 'Формула 1 гонка обзор', uk: 'Формула 1 огляд гонки', en: 'F1 race highlights' } },
-  { id: 'basketball', label: 'Баскетбол', emoji: '🏀', q: { ru: 'NBA обзор матча', uk: 'NBA огляд', en: 'NBA highlights' } },
-  { id: 'hockey', label: 'Хоккей', emoji: '🏒', q: { ru: 'хоккей обзор матча', uk: 'хокей огляд', en: 'NHL highlights' } },
-  { id: 'biathlon', label: 'Биатлон', emoji: '🎿', q: { ru: 'биатлон гонка обзор', uk: 'біатлон огляд', en: 'biathlon highlights' } },
-  { id: 'volleyball', label: 'Волейбол', emoji: '🏐', q: { ru: 'волейбол обзор матча', uk: 'волейбол огляд', en: 'volleyball highlights' } },
-  { id: 'esports', label: 'Киберспорт', emoji: '🎮', q: { ru: 'киберспорт CS2 матч', uk: 'кіберспорт CS2', en: 'CS2 highlights' } },
-  { id: 'chess', label: 'Шахматы', emoji: '♟', q: { ru: 'шахматы партия разбор', uk: 'шахи партія', en: 'chess game analysis' } }
+// Виды спорта: [id, группа, эмодзи, название ru, uk, en, корень для голоса (регэксп), свой запрос {ru, uk, en}]
+// Запрос по умолчанию: «<название> обзор» / «<назва> огляд» / «<name> highlights».
+const GROUPS = [
+  { id: 'summer', label: 'Летние' },
+  { id: 'winter', label: 'Зимние' },
+  { id: 'all', label: 'Круглый год' }
 ];
+const RAW = [
+  // летние
+  ['football', 'summer', '⚽', 'Футбол', 'Футбол', 'Football', 'футбол|футбик|\\bапл\\b|ла лиг|лиг[аи] чемпион', { ru: 'футбол обзор матча', uk: 'футбол огляд матчу', en: 'football highlights' }],
+  ['basketball', 'summer', '🏀', 'Баскетбол', 'Баскетбол', 'Basketball', 'баскетбол|\\bnba\\b|нба', { ru: 'баскетбол NBA обзор', uk: 'баскетбол огляд', en: 'NBA highlights' }],
+  ['volleyball', 'summer', '🏐', 'Волейбол', 'Волейбол', 'Volleyball', 'волейбол(?! пляж)'],
+  ['beachvolley', 'summer', '🏖', 'Пляжный волейбол', 'Пляжний волейбол', 'Beach volleyball', 'пляжн\\S* волейбол'],
+  ['tennis', 'summer', '🎾', 'Теннис', 'Теніс', 'Tennis', '(?<!настольн\\S* )теннис|(?<!настільн\\S* )теніс'],
+  ['tabletennis', 'summer', '🏓', 'Настольный теннис', 'Настільний теніс', 'Table tennis', 'настольн\\S* теннис|настільн\\S* теніс|пинг.?понг'],
+  ['badminton', 'summer', '🏸', 'Бадминтон', 'Бадмінтон', 'Badminton', 'бадминтон|бадмінтон'],
+  ['handball', 'summer', '🤾', 'Гандбол', 'Гандбол', 'Handball', 'гандбол'],
+  ['waterpolo', 'summer', '🤽', 'Водное поло', 'Водне поло', 'Water polo', 'водн\\S* поло'],
+  ['baseball', 'summer', '⚾', 'Бейсбол', 'Бейсбол', 'Baseball', 'бейсбол|\\bmlb\\b'],
+  ['amfootball', 'summer', '🏈', 'Американский футбол', 'Американський футбол', 'American football', 'американск\\S* футбол|американськ\\S* футбол|\\bnfl\\b|нфл', { ru: 'NFL обзор', uk: 'NFL огляд', en: 'NFL highlights' }],
+  ['rugby', 'summer', '🏉', 'Регби', 'Регбі', 'Rugby', 'регби|регбі'],
+  ['cricket', 'summer', '🏏', 'Крикет', 'Крикет', 'Cricket', 'крикет'],
+  ['golf', 'summer', '⛳', 'Гольф', 'Гольф', 'Golf', 'гольф'],
+  ['athletics', 'summer', '🏃', 'Лёгкая атлетика', 'Легка атлетика', 'Athletics', 'л[её]гк\\S* атлетик|легк\\S* атлетик'],
+  ['swimming', 'summer', '🏊', 'Плавание', 'Плавання', 'Swimming', 'плавани|плавання'],
+  ['diving', 'summer', '🤿', 'Прыжки в воду', 'Стрибки у воду', 'Diving', 'прыжк\\S* в воду|стрибк\\S* у воду'],
+  ['gymnastics', 'summer', '🤸', 'Гимнастика', 'Гімнастика', 'Gymnastics', 'гимнастик|гімнастик'],
+  ['weightlifting', 'summer', '🏋', 'Тяжёлая атлетика', 'Важка атлетика', 'Weightlifting', 'тяж[её]л\\S* атлетик|важк\\S* атлетик'],
+  ['cycling', 'summer', '🚴', 'Велоспорт', 'Велоспорт', 'Cycling', 'велоспорт|велогонк|тур де франс'],
+  ['rowing', 'summer', '🚣', 'Гребля', 'Веслування', 'Rowing', 'гребл|веслуван|каноэ|байдарк'],
+  ['sailing', 'summer', '⛵', 'Парусный спорт', 'Вітрильний спорт', 'Sailing', 'парусн|вітрильн|регат'],
+  ['surfing', 'summer', '🏄', 'Сёрфинг', 'Серфінг', 'Surfing', 'с[её]рфинг|серфінг'],
+  ['skateboarding', 'summer', '🛹', 'Скейтбординг', 'Скейтбординг', 'Skateboarding', 'скейт'],
+  ['climbing', 'summer', '🧗', 'Скалолазание', 'Скелелазіння', 'Climbing', 'скалолаз|скелелаз'],
+  ['triathlon', 'summer', '🏊', 'Триатлон', 'Тріатлон', 'Triathlon', 'триатлон|тріатлон'],
+  ['equestrian', 'summer', '🏇', 'Конный спорт', 'Кінний спорт', 'Equestrian', 'конн\\S* спорт|кінн\\S* спорт|скачк'],
+  ['fencing', 'summer', '🤺', 'Фехтование', 'Фехтування', 'Fencing', 'фехтов|фехтуван'],
+  ['archery', 'summer', '🏹', 'Стрельба из лука', 'Стрільба з лука', 'Archery', 'стрельб\\S* из лука|стрільб\\S* з лука'],
+  ['shooting', 'summer', '🎯', 'Пулевая стрельба', 'Кульова стрільба', 'Shooting sport', 'пулев\\S* стрельб|кульов\\S* стрільб'],
+  // зимние
+  ['hockey', 'winter', '🏒', 'Хоккей', 'Хокей', 'Ice hockey', 'хокке|хокей|\\bnhl\\b|нхл|\\bкхл\\b', { ru: 'хоккей обзор матча', uk: 'хокей огляд матчу', en: 'NHL highlights' }],
+  ['biathlon', 'winter', '🎯', 'Биатлон', 'Біатлон', 'Biathlon', 'биатлон|біатлон'],
+  ['crosscountry', 'winter', '🎿', 'Лыжные гонки', 'Лижні перегони', 'Cross-country skiing', 'лыжн\\S* гонк|лижн\\S* перегон'],
+  ['alpine', 'winter', '⛷', 'Горные лыжи', 'Гірські лижі', 'Alpine skiing', 'горн\\S* лыж|гірськ\\S* лиж|слалом'],
+  ['skijumping', 'winter', '🎿', 'Прыжки с трамплина', 'Стрибки з трампліна', 'Ski jumping', 'трамплин|трамплін'],
+  ['snowboard', 'winter', '🏂', 'Сноуборд', 'Сноуборд', 'Snowboarding', 'сноуборд'],
+  ['freestyleski', 'winter', '⛷', 'Фристайл', 'Фрістайл', 'Freestyle skiing', 'фристайл|фрістайл'],
+  ['figureskating', 'winter', '⛸', 'Фигурное катание', 'Фігурне катання', 'Figure skating', 'фигурн\\S* катани|фігурн\\S* катанн'],
+  ['speedskating', 'winter', '⛸', 'Конькобежный спорт', 'Ковзанярський спорт', 'Speed skating', 'конькобеж|ковзаняр'],
+  ['shorttrack', 'winter', '⛸', 'Шорт-трек', 'Шорт-трек', 'Short track', 'шорт.?трек'],
+  ['curling', 'winter', '🥌', 'Кёрлинг', 'Керлінг', 'Curling', 'к[её]рлинг|керлінг'],
+  ['bobsleigh', 'winter', '🛷', 'Бобслей и санный спорт', 'Бобслей і санний спорт', 'Bobsleigh and luge', 'бобсле|санн\\S* спорт|скелетон'],
+  // круглый год
+  ['boxing', 'all', '🥊', 'Бокс', 'Бокс', 'Boxing', '(?<!кик)бокс|усик|ломаченко', { ru: 'бокс бой', uk: 'бокс бій', en: 'boxing fight highlights' }],
+  ['mma', 'all', '🤼', 'ММА / UFC', 'ММА / UFC', 'MMA / UFC', '\\bmma\\b|мма|ufc|юфс|бо[иё] без правил', { ru: 'UFC бой', uk: 'UFC бій', en: 'UFC highlights' }],
+  ['kickboxing', 'all', '🥊', 'Кикбоксинг', 'Кікбоксинг', 'Kickboxing', 'кикбокс|кікбокс'],
+  ['wrestling', 'all', '🤼', 'Борьба', 'Боротьба', 'Wrestling', 'борьб|боротьб'],
+  ['judo', 'all', '🥋', 'Дзюдо и самбо', 'Дзюдо і самбо', 'Judo', 'дзюдо|самбо'],
+  ['taekwondo', 'all', '🥋', 'Тхэквондо и карате', 'Тхеквондо і карате', 'Taekwondo and karate', 'тхэквондо|тхеквондо|карате'],
+  ['f1', 'all', '🏎', 'Формула-1', 'Формула-1', 'Formula 1', 'формул|\\bf1\\b|ф1', { ru: 'Формула 1 гонка обзор', uk: 'Формула 1 огляд гонки', en: 'F1 race highlights' }],
+  ['motogp', 'all', '🏍', 'MotoGP', 'MotoGP', 'MotoGP', 'moto.?gp|мотогп|мотогонк'],
+  ['rally', 'all', '🚗', 'Ралли', 'Ралі', 'Rally', 'ралли|ралі|\\bwrc\\b'],
+  ['darts', 'all', '🎯', 'Дартс', 'Дартс', 'Darts', 'дартс'],
+  ['snooker', 'all', '🎱', 'Снукер и бильярд', 'Снукер і більярд', 'Snooker', 'снукер|бильярд|більярд'],
+  ['esports', 'all', '🎮', 'Киберспорт: CS2', 'Кіберспорт: CS2', 'Esports: CS2', 'киберспорт|кіберспорт|\\bcs2?\\b|контр.?страйк', { ru: 'CS2 турнир матч', uk: 'CS2 турнір матч', en: 'CS2 highlights' }],
+  ['dota', 'all', '🎮', 'Киберспорт: Dota 2', 'Кіберспорт: Dota 2', 'Esports: Dota 2', 'дот[аеуы]|dota', { ru: 'Dota 2 турнир', uk: 'Dota 2 турнір', en: 'Dota 2 highlights' }],
+  ['chess', 'all', '♟', 'Шахматы', 'Шахи', 'Chess', 'шахмат|шахи', { ru: 'шахматы партия разбор', uk: 'шахи партія', en: 'chess game analysis' }],
+  ['poker', 'all', '🃏', 'Покер', 'Покер', 'Poker', 'покер']
+];
+const SPORTS = RAW.map(([id, group, emoji, ru, uk, en, re, q]) => ({
+  id, group, emoji, label: ru, names: { ru, uk, en }, re: new RegExp(re),
+  q: q || { ru: `${ru} обзор`, uk: `${uk} огляд`, en: `${en} highlights` }
+}));
 const SPORT_LANGS = ['ru', 'uk', 'en'];
 const MIN_VIEWS = [1000, 5000, 20000, 100000];
 
@@ -44,23 +103,14 @@ function normSport(c = {}) {
 
 const sportById = (id) => SPORTS.find((s) => s.id === id);
 
-// «что нового по футболу» → 'football'; «спорт» → null (все выбранные)
-const WORDS = [
-  ['football', /футбол|футбик|апл|ла лиг|лиг[аи] чемпион|champions/],
-  ['boxing', /бокс|усик|ломаченко/],
-  ['mma', /\bmma\b|мма|ufc|юфс|бо[иё] без правил/],
-  ['tennis', /теннис|теніс/],
-  ['f1', /формул|\bf1\b|ф1/],
-  ['basketball', /баскетбол|\bnba\b|нба/],
-  ['hockey', /хокке|хокей|\bnhl\b|нхл/],
-  ['biathlon', /биатлон|біатлон/],
-  ['volleyball', /волейбол/],
-  ['esports', /киберспорт|кіберспорт|\bcs2?\b|дота|dota/],
-  ['chess', /шахмат|шахи/]
-];
+// «что нового по футболу» → 'football'; «спорт» → null (все выбранные).
+// Составные названия проверяем первыми: «пляжный волейбол» раньше «волейбола», «американский футбол» раньше «футбола».
+const BY_SPECIFIC = [...SPORTS].sort((a, b) => b.re.source.length - a.re.source.length);
 function sportFromText(text) {
   const t = String(text || '').toLowerCase().replace(/ё/g, 'е');
-  for (const [id, re] of WORDS) if (re.test(t)) return id;
+  const multi = BY_SPECIFIC.filter((s) => /\s/.test(s.names.ru) && s.re.test(t));
+  if (multi.length) return multi[0].id;
+  for (const s of SPORTS) if (s.re.test(t)) return s.id;
   return null;
 }
 
@@ -180,4 +230,4 @@ class SportWatcher {
   }
 }
 
-module.exports = { SPORTS, SPORT_LANGS, MIN_VIEWS, normSport, sportById, sportFromText, parseSportCmd, SportWatcher, SP };
+module.exports = { GROUPS, SPORTS, SPORT_LANGS, MIN_VIEWS, normSport, sportById, sportFromText, parseSportCmd, SportWatcher, SP };

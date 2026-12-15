@@ -2372,7 +2372,7 @@ function registerIpc() {
   ipcMain.handle('tw:remove', (_e, login) => { const r = twitchW.remove(login); send('twitch:changed'); return !!r; });
   ipcMain.handle('tw:check', async () => { try { return { ok: true, live: (await twitchW.checkAll({ silent: true })).length }; } catch (e) { return { ok: false, text: e.message }; } });
   // Спорт на YouTube
-  ipcMain.handle('sport:meta', () => ({ sports: sportLib.SPORTS.map(({ id, label, emoji }) => ({ id, label, emoji })), langs: sportLib.SPORT_LANGS, minViews: sportLib.MIN_VIEWS }));
+  ipcMain.handle('sport:meta', () => ({ groups: sportLib.GROUPS, sports: sportLib.SPORTS.map(({ id, label, emoji, group }) => ({ id, label, emoji, group })), langs: sportLib.SPORT_LANGS, minViews: sportLib.MIN_VIEWS }));
   ipcMain.handle('sport:save', (_e, c = {}) => { const s = loadSettings(); s.sport = sportLib.normSport({ ...(s.sport || {}), ...c }); saveSettings(s); restartSport(); return s.sport; });
   ipcMain.handle('sport:now', async (_e, only) => { try { return { ok: true, text: await sportNow(only) }; } catch (e) { return { ok: false, text: e.message }; } });
   ipcMain.handle('yt:list', () => (youtube ? youtube.list() : []));

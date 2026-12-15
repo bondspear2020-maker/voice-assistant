@@ -941,8 +941,8 @@ const tools = [
   {
     name: 'sport_digest',
     description: 'Спортивный дайджест с YouTube (модуль YouTube): самые популярные свежие видео (обзоры, лучшие моменты) по видам спорта, которые выбрал пользователь, — карточками в окне. ' +
-      'sport — один вид спорта, если пользователь назвал его: football, boxing, mma, tennis, f1, basketball, hockey, biathlon, volleyball, esports, chess; иначе не указывай (все выбранные).',
-    input_schema: { type: 'object', properties: { sport: { type: 'string', enum: ['football', 'boxing', 'mma', 'tennis', 'f1', 'basketball', 'hockey', 'biathlon', 'volleyball', 'esports', 'chess'] } } },
+      'sport — один вид спорта, если пользователь назвал его; иначе не указывай (все выбранные).',
+    input_schema: { type: 'object', properties: { sport: { type: 'string', enum: require('./sport').SPORTS.map((x) => x.id) } } },
     run: async (i = {}, ctx = {}) => ctx.sportDigest(i.sport)
   },
 ];

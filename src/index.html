@@ -179,14 +179,14 @@
   .check input { width:16px; height:16px; accent-color:var(--accent); }
   /* Переключатели вместо галочек: текст слева, переключатель справа */
   #settings .check { flex-direction:row-reverse; justify-content:space-between; gap:14px; color:var(--text); font-size:13px; padding:3px 0; }
-  #settings input[type=checkbox]:not(.chips input) { -webkit-appearance:none; appearance:none; position:relative; flex:none; width:40px; height:22px; margin:0; padding:0;
+  #settings input[type=checkbox]:not(.chips input):not(.msel-list input) { -webkit-appearance:none; appearance:none; position:relative; flex:none; width:40px; height:22px; margin:0; padding:0;
     border:0; border-radius:11px; background:#3a3f4b; cursor:pointer; transition:background .2s; }
-  #settings input[type=checkbox]:not(.chips input)::before { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%;
+  #settings input[type=checkbox]:not(.chips input):not(.msel-list input)::before { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%;
     background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.35); transition:transform .2s cubic-bezier(.2,.8,.2,1); }
-  #settings input[type=checkbox]:not(.chips input):checked { background:var(--accent); }
-  #settings input[type=checkbox]:not(.chips input):checked::before { transform:translateX(18px); }
-  #settings input[type=checkbox]:not(.chips input):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  #settings input[type=checkbox]:not(.chips input):disabled { opacity:.45; cursor:default; }
+  #settings input[type=checkbox]:not(.chips input):not(.msel-list input):checked { background:var(--accent); }
+  #settings input[type=checkbox]:not(.chips input):not(.msel-list input):checked::before { transform:translateX(18px); }
+  #settings input[type=checkbox]:not(.chips input):not(.msel-list input):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #settings input[type=checkbox]:not(.chips input):not(.msel-list input):disabled { opacity:.45; cursor:default; }
   #ttsBlock { display:flex; flex-direction:column; gap:8px; }
   #ttsBlock.hidden { display:none; }
   .section { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); color:var(--text); font-weight:600; }
@@ -276,11 +276,19 @@
   #settings.collapsed .tgroup span { opacity:0; }
   #settings.collapsed .tgroup::after { opacity:1; }
   /* «Модули» */
-  /* Спорт */
-  .sport-chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .sport-chips label { display:inline-flex; align-items:center; gap:6px; margin:0; padding:5px 10px; border:1px solid var(--line); border-radius:999px; font-size:12.5px; color:var(--text); cursor:pointer; user-select:none; }
-  .sport-chips input { display:none; }
-  .sport-chips label:has(input:checked) { border-color:var(--accent); background:rgba(91,227,176,.08); }
+  /* Спорт: мультиселект с поиском и группами */
+  .msel { position:relative; }
+  .msel-btn { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; text-align:left; }
+  .msel-btn span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .msel-pop { position:absolute; z-index:20; left:0; right:0; top:calc(100% + 4px); background:var(--bg); border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.45); padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .msel-pop[hidden] { display:none; }
+  .msel-list { max-height:300px; overflow-y:auto; display:flex; flex-direction:column; }
+  .msel-group { display:flex; justify-content:space-between; align-items:center; padding:8px 6px 4px; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#a3abbe; }
+  .msel-group button { padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }
+  #settings .msel-list label { display:flex; align-items:center; gap:8px; margin:0; padding:5px 6px; border-radius:6px; font-size:13px; color:var(--text); cursor:pointer; }
+  #settings .msel-list label:hover { background:#262a33; }
+  #settings .msel-list input { width:16px; height:16px; margin:0; accent-color:var(--accent); flex:none; cursor:pointer; }
+  .msel-foot { display:flex; justify-content:space-between; gap:8px; }
   .scard { flex:none; width:176px; scroll-snap-align:start; display:flex; flex-direction:column; gap:6px; }
   .scover { position:relative; display:block; width:176px; height:99px; padding:0; border:0; border-radius:8px; overflow:hidden; background:#262a33; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.35); transition:transform .15s, box-shadow .15s; }
   .scover:hover, .scover:focus-visible { transform:translateY(-2px); box-shadow:0 0 0 2px var(--accent), 0 6px 14px rgba(0,0,0,.45); outline:none; }
@@ -693,7 +701,15 @@
         </div>
         <div class="group">
           <div class="ghead"><b>Спорт</b><span>Дайджест свежих видео по выбранным видам спорта и напоминания о новых</span></div>
-          <div id="sportList" class="sport-chips"></div>
+          <label style="margin:0">Виды спорта</label>
+          <div class="msel" id="sportSel">
+            <button type="button" class="msel-btn" id="sportSelBtn" aria-haspopup="listbox" aria-expanded="false"><span id="sportSelText">Не выбрано</span><span aria-hidden="true">▾</span></button>
+            <div class="msel-pop" id="sportPop" hidden>
+              <input type="search" id="sportSearch" placeholder="Найти вид спорта" autocomplete="off">
+              <div class="msel-list" id="sportList" role="listbox" aria-multiselectable="true"></div>
+              <div class="msel-foot"><button type="button" id="sportClear">Снять все</button><button type="button" class="primary" id="sportDone">Готово</button></div>
+            </div>
+          </div>
           <div class="pay-grid">
             <label>Язык видео<select id="sportLang"><option value="ru">Русский</option><option value="uk">Українська</option><option value="en">English</option></select></label>
             <label>Напоминать, если просмотров от<select id="sportMinViews"></select></label>
@@ -1630,27 +1646,61 @@ function renderWatchEvent(ev) {
 
 // ---------- Спорт на YouTube ----------
 let sportMeta = null;
+let sportSel = [];
 async function sportFill(c) {
   if (!sportMeta) sportMeta = await window.api.sportMeta();
   if (!c) return;
-  $('sportList').innerHTML = '';
-  for (const sp of sportMeta.sports) {
-    const l = document.createElement('label');
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = sp.id; cb.checked = c.sports.includes(sp.id);
-    cb.onchange = sportSave;
-    l.append(cb, document.createTextNode(`${sp.emoji} ${sp.label}`));
-    $('sportList').appendChild(l);
-  }
+  sportSel = [...c.sports];
+  sportRenderList();
+  sportSummary();
   $('sportLang').value = c.lang;
   $('sportMinViews').innerHTML = sportMeta.minViews.map((n) => `<option value="${n}">${n.toLocaleString('ru-RU')}</option>`).join('');
   $('sportMinViews').value = String(c.minViews);
   $('sportNotify').checked = c.notify;
 }
+function sportSummary() {
+  const names = sportMeta.sports.filter((x) => sportSel.includes(x.id)).map((x) => `${x.emoji} ${x.label}`);
+  $('sportSelText').textContent = !names.length ? 'Не выбрано — нажмите, чтобы выбрать' : names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} и ещё ${names.length - 3}`;
+  $('sportSelBtn').title = names.join('\n');
+}
+function sportRenderList() {
+  const q = $('sportSearch').value.trim().toLowerCase();
+  const box = $('sportList');
+  box.innerHTML = '';
+  for (const g of sportMeta.groups) {
+    const items = sportMeta.sports.filter((x) => x.group === g.id && (!q || x.label.toLowerCase().includes(q)));
+    if (!items.length) continue;
+    const head = mk('div', 'msel-group');
+    const all = items.every((x) => sportSel.includes(x.id));
+    const tog = mk('button', null, all ? 'снять' : 'все'); tog.type = 'button';
+    tog.onclick = () => { for (const x of items) { const i = sportSel.indexOf(x.id); if (all && i >= 0) sportSel.splice(i, 1); else if (!all && i < 0) sportSel.push(x.id); } sportRenderList(); sportSummary(); };
+    head.append(mk('span', null, `${g.label} · ${items.length}`), tog);
+    box.appendChild(head);
+    for (const x of items) {
+      const l = document.createElement('label');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = sportSel.includes(x.id);
+      cb.onchange = () => { const i = sportSel.indexOf(x.id); if (cb.checked && i < 0) sportSel.push(x.id); if (!cb.checked && i >= 0) sportSel.splice(i, 1); sportSummary(); head.querySelector('button').textContent = items.every((y) => sportSel.includes(y.id)) ? 'снять' : 'все'; };
+      l.append(cb, document.createTextNode(`${x.emoji} ${x.label}`));
+      box.appendChild(l);
+    }
+  }
+  if (!box.children.length) box.appendChild(mk('div', 'wnote', 'Ничего не найдено.'));
+}
+function sportPop(open) {
+  const was = !$('sportPop').hidden;
+  $('sportPop').hidden = !open;
+  $('sportSelBtn').setAttribute('aria-expanded', String(open));
+  if (open) { $('sportSearch').value = ''; sportRenderList(); setTimeout(() => $('sportSearch').focus(), 0); }
+  else if (was) sportSave(); // сохраняем при закрытии списка
+}
+$('sportSelBtn').onclick = () => sportPop($('sportPop').hidden);
+$('sportDone').onclick = () => sportPop(false);
+$('sportClear').onclick = () => { sportSel = []; sportRenderList(); sportSummary(); };
+$('sportSearch').addEventListener('input', sportRenderList);
+$('sportPop').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); sportPop(false); $('sportSelBtn').focus(); } });
+document.addEventListener('mousedown', (e) => { if (!$('sportPop').hidden && !$('sportSel').contains(e.target)) sportPop(false); });
 async function sportSave() {
-  await window.api.sportSave({
-    sports: [...$('sportList').querySelectorAll('input:checked')].map((i) => i.value),
-    lang: $('sportLang').value, minViews: Number($('sportMinViews').value), notify: $('sportNotify').checked
-  });
+  await window.api.sportSave({ sports: sportSel, lang: $('sportLang').value, minViews: Number($('sportMinViews').value), notify: $('sportNotify').checked });
 }
 for (const id of ['sportLang', 'sportMinViews', 'sportNotify']) $(id).addEventListener('change', sportSave);
 $('btnSportNow').onclick = async () => {

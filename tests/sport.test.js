@@ -7,7 +7,7 @@ const sport = require(APP + '/src/sport.js');
 const page = (videos) => '<html><script>var ytInitialData = ' + JSON.stringify({ contents: videos.map((v) => ({ videoRenderer: {
   videoId: v.id, title: { runs: [{ text: v.title || 'Видео ' + v.id }] },
   ownerText: { runs: [{ text: v.ch || 'Канал ' + v.id, navigationEndpoint: { browseEndpoint: { browseId: 'UC' + (v.ch || v.id) } } }] },
-  viewCountText: { simpleText: `${v.views} просмотров` }, lengthText: { simpleText: v.len ?? '10:05' }, publishedTimeText: { simpleText: '3 часа назад' } } })) }) + ';</script></html>';
+  viewCountText: { simpleText: `${v.views} просмотров` }, lengthText: { simpleText: v.len ?? '35:10' }, publishedTimeText: { simpleText: '3 часа назад' } } })) }) + ';</script></html>';
 
 (async () => {
   // голосовые команды
@@ -31,19 +31,20 @@ const page = (videos) => '<html><script>var ytInitialData = ' + JSON.stringify({
   for (const [t, id] of Object.entries(voice)) assert.deepStrictEqual(P(t), { sport: id }, t);
   for (const x of sport.SPORTS) assert.ok(x.q.ru && x.q.uk && x.q.en, 'запросы на трёх языках: ' + x.id);
   // настройки
-  assert.deepStrictEqual(sport.normSport({ sports: ['football', 'нет', 'football'], lang: 'xx', minViews: 7 }), { sports: ['football'], lang: 'ru', notify: true, minViews: 5000 });
+  assert.deepStrictEqual(sport.normSport({ sports: ['football', 'нет', 'football'], lang: 'xx', minViews: 7 }), { sports: ['football'], lang: 'ru', notify: true, minViews: 5000, minLength: 30 });
 
   // поиск: без Shorts и трансляций, одно видео на канал, по просмотрам
   let urls = [];
   let pages = { day: [], week: [] };
-  const fetchImpl = async (url) => { urls.push(url); const per = /CAMSBAgCEAE/.test(decodeURIComponent(url)) ? 'day' : 'week'; return { ok: true, text: async () => page(pages[per]) }; };
+  const fetchImpl = async (url) => { urls.push(url); const per = /CAMSBggCEAEYAg/.test(decodeURIComponent(url)) ? 'day' : 'week'; return { ok: true, text: async () => page(pages[per]) }; };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sport-')), 'sport.json');
   let cfg = sport.normSport({ sports: ['football', 'boxing'], minViews: 5000 });
   const got = [];
   const w = new sport.SportWatcher(file, { fetchImpl, getConfig: () => cfg, notify: (x) => got.push(x) });
-  pages.day = [{ id: 'a', views: '12 тыс.' }, { id: 'b', views: '50 тыс.', ch: 'Bch' }, { id: 's', views: '900 тыс.', len: '0:40' }, { id: 'l', views: '1 млн', len: '' }, { id: 'c', views: '3 тыс.', ch: 'Bch' }];
+  pages.day = [{ id: 'a', views: '12 тыс.' }, { id: 'b', views: '50 тыс.', ch: 'Bch' }, { id: 's', views: '900 тыс.', len: '0:40' }, { id: 'l', views: '1 млн', len: '' }, { id: 'c', views: '3 тыс.', ch: 'Bch' }, { id: 'k', views: '2 млн', len: '12:30', ch: 'Нарезки' }, { id: 'h', views: '7 тыс.', len: '1:30:00', ch: 'H' }];
   const list = await w.search('football', 'ru', 'day');
-  assert.deepStrictEqual(list.map((v) => v.id), ['b', 'a'], 'без Shorts/трансляций, канал b — один раз');
+  assert.deepStrictEqual(list.map((v) => v.id), ['b', 'a', 'h'], 'только от 30 минут: без Shorts, нарезок и трансляций; канал b — один раз');
+  assert.deepStrictEqual((await w.search('football', 'ru', 'day', 60)).map((v) => v.id), ['h'], 'порог 60 минут');
   assert.ok(list[0].thumb.includes('/vi/b/') && list[0].sport === 'football');
   assert.ok(decodeURIComponent(urls[0]).includes('футбол обзор матча'));
 

@@ -6,8 +6,8 @@ const fs = require('fs');
 const { parseSearch, LANG } = require('./suggest');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-// sp: сортировка по просмотрам (CAM) + дата загрузки (2 — сегодня, 3 — неделя) + только видео
-const SP = { day: 'CAMSBAgCEAE=', week: 'CAMSBAgDEAE=' };
+// sp: сортировка по просмотрам (CAM) + дата загрузки (2 — сегодня, 3 — неделя) + только видео + длинные (больше 20 минут)
+const SP = { day: 'CAMSBggCEAEYAg==', week: 'CAMSBggDEAEYAg==' };
 const POLL_MS = 60 * 60 * 1000; // проверка новых видео раз в час
 const FIRST_POLL_MS = 3 * 60 * 1000;
 const KEEP_SEEN = 400;
@@ -89,6 +89,7 @@ const SPORTS = RAW.map(([id, group, emoji, ru, uk, en, re, q]) => ({
 }));
 const SPORT_LANGS = ['ru', 'uk', 'en'];
 const MIN_VIEWS = [1000, 5000, 20000, 100000];
+const MIN_LENGTH = [20, 30, 45, 60]; // минимальная длина видео, минуты: отсеивает нарезки и короткие ролики
 
 function normSport(c = {}) {
   const ids = new Set(SPORTS.map((s) => s.id));
@@ -97,7 +98,8 @@ function normSport(c = {}) {
     sports: [...new Set(Array.isArray(c.sports) ? c.sports : [])].filter((s) => ids.has(s)),
     lang: SPORT_LANGS.includes(c.lang) ? c.lang : 'ru',
     notify: c.notify !== false,
-    minViews: MIN_VIEWS.includes(mv) ? mv : 5000
+    minViews: MIN_VIEWS.includes(mv) ? mv : 5000,
+    minLength: MIN_LENGTH.includes(Number(c.minLength)) ? Number(c.minLength) : 30
   };
 }
 
@@ -145,7 +147,7 @@ class SportWatcher {
   }
   _save() { try { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2)); } catch (_) {} }
 
-  async search(sportId, lang, period = 'day') {
+  async search(sportId, lang, period = 'day', minLength = this.getConfig().minLength) {
     const s = sportById(sportId);
     if (!s) throw new Error('Неизвестный вид спорта: ' + sportId);
     const L = LANG[lang] || LANG.ru;
@@ -157,10 +159,11 @@ class SportWatcher {
       throw new Error('Нет связи с YouTube: ' + (e.cause && e.cause.code ? e.cause.code : e.message));
     }
     if (!res.ok) throw new Error(`YouTube ответил ${res.status}`);
-    // без Shorts и трансляций (длина 0) — только полноценные видео; одно видео на канал
+    // только длинные видео (по умолчанию от 30 минут): без Shorts, нарезок и трансляций (длина 0); одно видео на канал
+    const minSec = Math.max(60, (Number(minLength) || 30) * 60);
     const out = [], channels = new Set();
     for (const v of parseSearch(await res.text())) {
-      if (!v.id || v.length < 60 || channels.has(v.channelId || v.channel)) continue;
+      if (!v.id || v.length < minSec || channels.has(v.channelId || v.channel)) continue;
       channels.add(v.channelId || v.channel);
       out.push({ ...v, thumb: thumb(v.id), sport: s.id });
     }
@@ -230,4 +233,4 @@ class SportWatcher {
   }
 }
 
-module.exports = { GROUPS, SPORTS, SPORT_LANGS, MIN_VIEWS, normSport, sportById, sportFromText, parseSportCmd, SportWatcher, SP };
+module.exports = { GROUPS, SPORTS, SPORT_LANGS, MIN_VIEWS, MIN_LENGTH, normSport, sportById, sportFromText, parseSportCmd, SportWatcher, SP };

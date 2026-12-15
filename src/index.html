@@ -713,10 +713,11 @@
           <div class="pay-grid">
             <label>Язык видео<select id="sportLang"><option value="ru">Русский</option><option value="uk">Українська</option><option value="en">English</option></select></label>
             <label>Напоминать, если просмотров от<select id="sportMinViews"></select></label>
+            <label>Видео не короче<select id="sportMinLength"></select></label>
           </div>
           <label class="check"><input type="checkbox" id="sportNotify"> Напоминать о новых видео по выбранным видам спорта</label>
           <div class="row"><button type="button" id="btnSportNow">Дайджест сейчас</button></div>
-          <small id="sportResult">Голосом: «что нового в спорте», «что по футболу», «спортивный дайджест». Проверка новых видео — раз в час, не больше трёх напоминаний в день по одному виду спорта.</small>
+          <small id="sportResult">Голосом: «что нового в спорте», «что по футболу», «спортивный дайджест». Только длинные видео (по умолчанию от 30 минут) — без нарезок и коротких роликов. Проверка новых видео — раз в час, не больше трёх напоминаний в день по одному виду спорта.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Предложения</b><span>Популярные видео за неделю — по просьбе или кнопкой</span></div>
@@ -1656,6 +1657,8 @@ async function sportFill(c) {
   $('sportLang').value = c.lang;
   $('sportMinViews').innerHTML = sportMeta.minViews.map((n) => `<option value="${n}">${n.toLocaleString('ru-RU')}</option>`).join('');
   $('sportMinViews').value = String(c.minViews);
+  $('sportMinLength').innerHTML = (sportMeta.minLength || [30]).map((n) => `<option value="${n}">${n} минут</option>`).join('');
+  $('sportMinLength').value = String(c.minLength || 30);
   $('sportNotify').checked = c.notify;
 }
 function sportSummary() {
@@ -1700,9 +1703,9 @@ $('sportSearch').addEventListener('input', sportRenderList);
 $('sportPop').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); sportPop(false); $('sportSelBtn').focus(); } });
 document.addEventListener('mousedown', (e) => { if (!$('sportPop').hidden && !$('sportSel').contains(e.target)) sportPop(false); });
 async function sportSave() {
-  await window.api.sportSave({ sports: sportSel, lang: $('sportLang').value, minViews: Number($('sportMinViews').value), notify: $('sportNotify').checked });
+  await window.api.sportSave({ sports: sportSel, lang: $('sportLang').value, minViews: Number($('sportMinViews').value), minLength: Number($('sportMinLength').value), notify: $('sportNotify').checked });
 }
-for (const id of ['sportLang', 'sportMinViews', 'sportNotify']) $(id).addEventListener('change', sportSave);
+for (const id of ['sportLang', 'sportMinViews', 'sportMinLength', 'sportNotify']) $(id).addEventListener('change', sportSave);
 $('btnSportNow').onclick = async () => {
   const b = $('btnSportNow');
   b.disabled = true; $('sportResult').textContent = 'Ищу свежие видео…';

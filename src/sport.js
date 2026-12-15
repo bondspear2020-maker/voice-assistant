@@ -13,6 +13,21 @@ const FIRST_POLL_MS = 3 * 60 * 1000;
 const KEEP_SEEN = 400;
 const DAILY_PER_SPORT = 3; // не больше трёх напоминаний в день по одному виду спорта
 const DIGEST_PER_SPORT = 8;
+// Бережно к YouTube: при множестве видов спорта частые запросы подряд он обрывает («fetch failed»).
+const CONCURRENCY = 2; // не больше двух запросов одновременно
+const GAP_MS = 400; // пауза между запросами одного потока
+const RETRY_MS = 2500; // повтор после обрыва
+const CACHE_MS = 30 * 60 * 1000; // результаты поиска помним полчаса
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Выполнить задачи пулом по n штук
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); }
+  }));
+  return out;
+}
 
 // Виды спорта: [id, группа, эмодзи, название ru, uk, en, корень для голоса (регэксп), свой запрос {ru, uk, en}]
 // Запрос по умолчанию: «<название> обзор» / «<назва> огляд» / «<name> highlights».
@@ -139,6 +154,8 @@ class SportWatcher {
     this.now = now;
     this.timer = null;
     this.first = null;
+    this.gap = GAP_MS; this.retryMs = RETRY_MS;
+    this.cache = new Map();
     this.state = this._load();
   }
 
@@ -147,7 +164,23 @@ class SportWatcher {
   }
   _save() { try { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2)); } catch (_) {} }
 
-  async search(sportId, lang, period = 'day', minLength = this.getConfig().minLength) {
+  // С кэшем на полчаса и одним повтором при обрыве связи
+  async search(sportId, lang, period = 'day', minLength = this.getConfig().minLength, { fresh = false } = {}) {
+    const key = [sportId, lang, period, minLength].join('|');
+    const hit = this.cache.get(key);
+    if (!fresh && hit && this.now() - hit.at < CACHE_MS) return hit.list;
+    let list;
+    try { list = await this._search(sportId, lang, period, minLength); } catch (e) {
+      if (!e.net) throw e;
+      await sleep(this.retryMs);
+      list = await this._search(sportId, lang, period, minLength);
+    }
+    this.cache.set(key, { at: this.now(), list });
+    if (this.gap) await sleep(this.gap);
+    return list;
+  }
+
+  async _search(sportId, lang, period, minLength) {
     const s = sportById(sportId);
     if (!s) throw new Error('Неизвестный вид спорта: ' + sportId);
     const L = LANG[lang] || LANG.ru;
@@ -156,9 +189,11 @@ class SportWatcher {
     try {
       res = await this.fetch(url, { headers: { 'user-agent': UA, 'accept-language': `${L.hl},en;q=0.6`, cookie: 'SOCS=CAI; CONSENT=YES+1' }, signal: AbortSignal.timeout(20000) });
     } catch (e) {
-      throw new Error('Нет связи с YouTube: ' + (e.cause && e.cause.code ? e.cause.code : e.message));
+      const err = new Error('Нет связи с YouTube: ' + (e.cause && e.cause.code ? e.cause.code : e.message));
+      err.net = true;
+      throw err;
     }
-    if (!res.ok) throw new Error(`YouTube ответил ${res.status}`);
+    if (!res.ok) { const err = new Error(`YouTube ответил ${res.status}`); err.net = res.status === 429 || res.status >= 500; throw err; }
     // только длинные видео (по умолчанию от 30 минут): без Shorts, нарезок и трансляций (длина 0); одно видео на канал
     const minSec = Math.max(60, (Number(minLength) || 30) * 60);
     const out = [], channels = new Set();
@@ -170,15 +205,15 @@ class SportWatcher {
     return out.sort((a, b) => b.views - a.views);
   }
 
-  // Дайджест: по каждому выбранному виду спорта — самое популярное за сегодня (если мало — за неделю)
+  // Дайджест: по каждому выбранному виду спорта — самое популярное за сегодня (если мало — за неделю).
+  // Запросы — пулом по два, с паузами и повтором; не загрузившиеся виды спорта — одной строкой в failed.
   async digest(only) {
     const cfg = this.getConfig();
     const ids = only ? [only] : cfg.sports;
     if (!ids.length) throw new Error('Виды спорта не выбраны: Модули → YouTube → «Спорт».');
-    const sections = [];
-    for (const id of ids) {
+    const results = await pool(ids, CONCURRENCY, async (id) => {
       const s = sportById(id);
-      let items = [], note = '';
+      let items = [], note = '', error = '';
       try {
         items = await this.search(id, cfg.lang, 'day');
         if (items.length < 3) {
@@ -187,10 +222,12 @@ class SportWatcher {
           items = items.concat(week.filter((v) => !have.has(v.id)));
           if (items.length) note = 'За сегодня мало видео — добавлены популярные за неделю.';
         }
-      } catch (e) { note = e.message; }
-      sections.push({ id, title: `${s.emoji} ${s.label}`, items: items.slice(0, DIGEST_PER_SPORT), note: items.length ? note : note || 'Свежих видео не нашлось.' });
-    }
-    return { sections, lang: cfg.lang };
+      } catch (e) { error = e.message; }
+      return { id, title: `${s.emoji} ${s.label}`, items: items.slice(0, DIGEST_PER_SPORT), note, error };
+    });
+    const failed = results.filter((r) => r.error && !r.items.length);
+    const sections = results.filter((r) => !(r.error && !r.items.length)).map(({ error, ...r }) => ({ ...r, note: r.items.length ? r.note : r.note || 'Свежих длинных видео не нашлось.' }));
+    return { sections, failed: failed.map((r) => r.title), failedWhy: failed.length ? failed[0].error : '', lang: cfg.lang };
   }
 
   start() {
@@ -210,9 +247,10 @@ class SportWatcher {
     if (!cfg.notify || !cfg.sports.length) return [];
     const day = new Date(this.now()).toISOString().slice(0, 10);
     const found = [];
-    for (const id of cfg.sports) {
-      let list;
-      try { list = await this.search(id, cfg.lang, 'day'); } catch (_) { continue; }
+    const lists = await pool(cfg.sports, CONCURRENCY, (id) => this.search(id, cfg.lang, 'day', cfg.minLength, { fresh: true }).catch(() => null));
+    for (const [k, id] of cfg.sports.entries()) {
+      const list = lists[k];
+      if (!list) continue;
       const seen = new Set(this.state.seen[id] || []);
       const primed = this.state.primed[id];
       const sent = this.state.sent[id] && this.state.sent[id].day === day ? this.state.sent[id] : { day, n: 0 };

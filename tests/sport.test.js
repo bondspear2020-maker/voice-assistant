@@ -41,6 +41,7 @@ const page = (videos) => '<html><script>var ytInitialData = ' + JSON.stringify({
   let cfg = sport.normSport({ sports: ['football', 'boxing'], minViews: 5000 });
   const got = [];
   const w = new sport.SportWatcher(file, { fetchImpl, getConfig: () => cfg, notify: (x) => got.push(x) });
+  w.gap = 0; w.retryMs = 0;
   pages.day = [{ id: 'a', views: '12 тыс.' }, { id: 'b', views: '50 тыс.', ch: 'Bch' }, { id: 's', views: '900 тыс.', len: '0:40' }, { id: 'l', views: '1 млн', len: '' }, { id: 'c', views: '3 тыс.', ch: 'Bch' }, { id: 'k', views: '2 млн', len: '12:30', ch: 'Нарезки' }, { id: 'h', views: '7 тыс.', len: '1:30:00', ch: 'H' }];
   const list = await w.search('football', 'ru', 'day');
   assert.deepStrictEqual(list.map((v) => v.id), ['b', 'a', 'h'], 'только от 30 минут: без Shorts, нарезок и трансляций; канал b — один раз');
@@ -49,6 +50,7 @@ const page = (videos) => '<html><script>var ytInitialData = ' + JSON.stringify({
   assert.ok(decodeURIComponent(urls[0]).includes('футбол обзор матча'));
 
   // дайджест: мало за сегодня — добавляем неделю
+  w.cache.clear();
   pages.day = [{ id: 'd1', views: '20 тыс.' }];
   pages.week = [{ id: 'w1', views: '2 млн' }, { id: 'w2', views: '1 млн' }, { id: 'd1', views: '20 тыс.' }];
   const dg = await w.digest();
@@ -84,5 +86,31 @@ const page = (videos) => '<html><script>var ytInitialData = ' + JSON.stringify({
   assert.ok(r.sport && /8 видео/.test(r.reply)); assert.strictEqual(asked, 'football');
   assert.ok((await h.handle('что нового в спорте', { only: 'reminder' })).sport, 'и при выключенном обработчике');
   assert.strictEqual(await new IntentHandler({ sportOff: () => true, sportDigest: async () => 'x' }).handle('что по футболу', { only: 'reminder' }), null, 'без модуля YouTube — мимо');
+
+  // бережно к YouTube: не больше двух запросов сразу, повтор после обрыва, кэш, ошибки — одной строкой
+  {
+    let active = 0, peak = 0, calls = 0, failOnce = new Set(['tennis']);
+    const slow = async (url) => {
+      calls++; active++; peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      const q = decodeURIComponent(url);
+      if (/Теннис обзор|теннис/i.test(q) && failOnce.delete('tennis')) throw new TypeError('fetch failed');
+      if (/Дартс/.test(q)) throw new TypeError('fetch failed');
+      return { ok: true, text: async () => page([{ id: 'v' + calls, views: '10 тыс.', ch: 'C' + calls }, { id: 'u' + calls, views: '9 тыс.', ch: 'D' + calls }, { id: 't' + calls, views: '8 тыс.', ch: 'E' + calls }]) };
+    };
+    const many = sport.normSport({ sports: ['football', 'tennis', 'darts', 'hockey', 'biathlon', 'golf'] });
+    const w2 = new sport.SportWatcher(path.join(path.dirname(file), 's2.json'), { fetchImpl: slow, getConfig: () => many });
+    w2.gap = 0; w2.retryMs = 0;
+    const d = await w2.digest();
+    assert.ok(peak <= 2, 'не больше двух запросов одновременно: ' + peak);
+    assert.ok(d.sections.find((x) => x.id === 'tennis').items.length, 'теннис — со второй попытки');
+    assert.deepStrictEqual(d.failed, ['🎯 Дартс']);
+    assert.ok(/fetch failed/.test(d.failedWhy));
+    assert.ok(!d.sections.some((x) => x.id === 'darts'), 'упавший — не отдельной секцией');
+    const before = calls;
+    await w2.digest();
+    assert.strictEqual(calls - before, 2, 'повторный дайджест — из кэша (кроме упавшего дартса: 2 попытки)');
+  }
   console.log('sport: ок');
 })().catch((e) => { console.error(e); process.exit(1); });

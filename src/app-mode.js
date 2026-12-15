@@ -839,6 +839,7 @@ async function sportNow(only) {
   const r = await sportW().digest(only || null);
   send('agent:event', { type: 'sport', ...r });
   const n = r.sections.reduce((a, s) => a + s.items.length, 0);
+  if (!n && r.failed.length) return 'YouTube сейчас не отвечает — попробуйте чуть позже.';
   if (!n) return 'Свежих спортивных видео не нашлось.';
   const names = r.sections.filter((s) => s.items.length).map((s) => s.title.replace(/^\S+\s/, '').toLowerCase());
   return `Свежее по ${names.length === 1 ? 'виду спорта «' + names[0] + '»' : 'спорту'}: ${n} видео — на экране.`;

@@ -1754,6 +1754,10 @@ function renderSportEvent(ev) {
     if (sec.note) box.appendChild(mk('div', 'wnote', sec.note));
     el.appendChild(box);
   }
+  // не загрузились — одной строкой, а не под каждым видом спорта
+  if (ev.failed && ev.failed.length) {
+    el.appendChild(mk('div', 'wnote', `Не загрузилось (${ev.failed.length}): ${ev.failed.join(', ')}. YouTube временно не ответил — повторите «Дайджест сейчас» чуть позже.`));
+  }
 }
 
 // ---------- Контакты ----------

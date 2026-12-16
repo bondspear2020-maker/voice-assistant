@@ -121,6 +121,11 @@
   #avatarImg { cursor:pointer; }
   #avatarLabel { font-size:12px; color:var(--muted); min-height:1em; }
   #avatarBar.center #avatarLabel { position:absolute; opacity:0; }
+  /* Полноразмерный чат: шапка с кнопками и полоса аватара схлопываются — видны только сообщения и поле ввода. Выход — Esc или кнопка в углу */
+  #app.full > header, #app.full > #avatarBar, #app.full > #status:empty { display:none !important; }
+  #btnFullExit { display:none; position:absolute; top:40px; right:18px; z-index:3; padding:2px 8px; font-size:12px; opacity:.45; background:var(--panel); }
+  #btnFullExit:hover { opacity:1; }
+  #app.full > #btnFullExit { display:block; position:absolute !important; z-index:3 !important; }
   #status { min-height:22px; padding:2px 14px; font-size:12px; color:var(--muted); }
   #status.rec { color:var(--rec); }
   form#chat { display:flex; gap:8px; padding:10px 14px; border-top:1px solid var(--line); }
@@ -451,6 +456,7 @@
   <header>
     <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="modBadges"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
+      <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
@@ -458,6 +464,7 @@
   <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span><canvas id="tree" aria-hidden="true"></canvas></div>
   <div id="log"><div class="hint" id="hint">Напишите или скажите (удерживайте Ctrl+Alt) задачу, например:<br>«открой проводник» или «открой загрузки».</div></div>
   <canvas id="tinsel" aria-hidden="true"></canvas>
+  <button type="button" id="btnFullExit" title="Выйти из полноразмерного режима (Esc)">✕ Esc</button>
   <div id="status"></div>
   <form id="chat">
     <button type="button" id="btnMic" title="Голосовой ввод (Ctrl+Alt)">🎤</button>
@@ -1962,6 +1969,19 @@ $('tinselOn').checked = TinselFx.on;
 $('tinselOn').addEventListener('change', () => {
   TinselFx.set($('tinselOn').checked);
   try { localStorage.setItem('va.tinsel', $('tinselOn').checked ? '1' : '0'); } catch (_) {}
+});
+// Полноразмерный чат: кнопка ⛶ в шапке; Esc или «✕ Esc» в углу — обратно
+function setChatFull(on) {
+  $('app').classList.toggle('full', on);
+  $('btnFull').setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (window.TinselFx) TinselFx.relayout();
+  if (on) $('input').focus();
+}
+$('btnFull').addEventListener('click', () => setChatFull(true));
+$('btnFullExit').addEventListener('click', () => setChatFull(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !$('app').classList.contains('full') || $('settings').classList.contains('open')) return;
+  setChatFull(false);
 });
 $('treeOn').checked = decorPref('va.tree');
 $('avatarBar').classList.toggle('tree', $('treeOn').checked);

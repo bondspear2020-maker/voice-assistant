@@ -59,6 +59,22 @@ const RU_GENRE = {
 
 const DEFAULTS = { movies: true, tv: true, category: 'popular', genres: [], yearFrom: null, yearTo: null, count: 10, skipShown: true };
 
+// ---------- Дорамы: те же данные IMDb, отбор по стране производства ----------
+const DORAMA_COUNTRIES = [
+  ['KR', 'Корея'], ['CN', 'Китай'], ['JP', 'Япония'], ['TW', 'Тайвань'], ['TH', 'Таиланд'], ['HK', 'Гонконг'], ['PH', 'Филиппины'], ['VN', 'Вьетнам']
+].map(([id, label]) => ({ id, label }));
+const DORAMA_DEFAULTS = { movies: false, tv: true, category: 'popular', genres: [], yearFrom: null, yearTo: null, count: 10, skipShown: true, countries: ['KR', 'CN', 'JP', 'TW', 'TH'] };
+// У дорам на IMDb меньше голосов, чем у западных сериалов, — пороги ниже
+const DORAMA_VOTES = { popular: { movie: 1000, tv: 800 }, top: { movie: 8000, tv: 4000 }, new: { movie: 50, tv: 50 } };
+function normDorama(f = {}, now = new Date()) {
+  const o = normFilters({ ...DORAMA_DEFAULTS, ...f }, now);
+  const ok = new Set(DORAMA_COUNTRIES.map((c) => c.id));
+  const cs = [...new Set((Array.isArray(f.countries) ? f.countries : DORAMA_DEFAULTS.countries).map((c) => String(c).toUpperCase()).filter((c) => ok.has(c)))];
+  o.countries = cs.length ? cs : DORAMA_DEFAULTS.countries.slice();
+  if (!o.movies && !o.tv) o.tv = true;
+  return o;
+}
+
 function normFilters(f = {}, now = new Date()) {
   const maxYear = now.getFullYear() + 1;
   const year = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 1900 && n <= maxYear ? n : null; };
@@ -78,6 +94,7 @@ function normFilters(f = {}, now = new Date()) {
 
 function filtersText(f) {
   const parts = [CATEGORIES[f.category].toLowerCase()];
+  if (Array.isArray(f.countries) && f.countries.length && f.countries.length < DORAMA_COUNTRIES.length) parts.push(f.countries.map((c) => (DORAMA_COUNTRIES.find((x) => x.id === c) || { label: c }).label).join(', '));
   if (f.genres.length) parts.push(f.genres.map((g) => GENRE[g].label.toLowerCase()).join(', '));
   if (f.yearFrom || f.yearTo) parts.push(f.yearFrom && f.yearTo ? (f.yearFrom === f.yearTo ? `${f.yearFrom}` : `${f.yearFrom}–${f.yearTo}`) : f.yearFrom ? `с ${f.yearFrom}` : `до ${f.yearTo}`);
   const t = parts.join(' · ');
@@ -140,8 +157,10 @@ function toItem(t, ru) {
 }
 
 class WatchFinder {
-  constructor(file, { fetchImpl, now, lang = 'ru-RU', country = 'RU' } = {}) {
+  // votes — свои пороги голосов (дорамы), names — подписи разделов, countries — искать только среди этих стран (поиск по названию)
+  constructor(file, { fetchImpl, now, lang = 'ru-RU', country = 'RU', votes = null, names = null, countries = null, normalize = null } = {}) {
     this.file = file;
+    this.votes = votes; this.names = names || TYPE_NAME; this.countries = countries; this.normalize = normalize || normFilters;
     this.fetch = fetchImpl || ((...a) => fetch(...a));
     this.now = now || (() => new Date());
     this.lang = lang; this.country = country;
@@ -155,6 +174,7 @@ class WatchFinder {
     return {
       // записи из версии 1.46.0 (TMDB, числовые id) отбрасываем
       watching: Array.isArray(d.watching) ? d.watching.filter((w) => w && isImdbId(w.id) && TYPE_NAME[w.type]) : [],
+      watched: Array.isArray(d.watched) ? d.watched.filter((w) => w && isImdbId(w.id) && TYPE_NAME[w.type]) : [],
       shown: { movie: ids(d.shown && d.shown.movie), tv: ids(d.shown && d.shown.tv) }
     };
   }
@@ -223,7 +243,10 @@ class WatchFinder {
   async _searchImdb(q) {
     const d = await this._imdb(Q_SEARCH, {
       first: 15, sort: { sortBy: 'POPULARITY', sortOrder: 'ASC' },
-      constraints: { titleTextConstraint: { searchTerm: q }, titleTypeConstraint: { anyTitleTypeIds: [...TITLE_TYPES.movie, ...TITLE_TYPES.tv, 'tvMovie'] } }
+      constraints: {
+        titleTextConstraint: { searchTerm: q }, titleTypeConstraint: { anyTitleTypeIds: [...TITLE_TYPES.movie, ...TITLE_TYPES.tv, 'tvMovie'] },
+        ...(this.countries ? { originCountryConstraint: { anyPrimaryCountries: this.countries } } : {})
+      }
     });
     return this._withRu(((d.advancedTitleSearch && d.advancedTitleSearch.edges) || []).map((e) => e && e.node && e.node.title));
   }
@@ -285,6 +308,32 @@ class WatchFinder {
     return it;
   }
 
+  // ---------- Просмотрено ----------
+  watchedList() { return this.data.watched.map((w) => ({ ...w, url: pageUrl(w.id) })); }
+  // «Я досмотрел …»: из «Смотрю» в «Просмотрено»; если в «Смотрю» нет — ищем по названию (async)
+  async finish(ref) {
+    let it = this.remove(ref);
+    if (!it) {
+      const s = String(ref || '').trim();
+      const found = s ? await this.search(s) : [];
+      if (!found.length) return null;
+      const q = norm(s);
+      const best = found.find((f) => norm(f.title) === q || norm(f.original) === q) || found[0];
+      it = { id: best.id, type: best.type, title: best.title, year: best.year, poster: smallPoster(best.poster) };
+    }
+    this.data.watched = [{ id: it.id, type: it.type, title: it.title, year: it.year || null, poster: it.poster || '', done: Date.now() }, ...this.data.watched.filter((w) => w.id !== it.id)];
+    this._save();
+    return it;
+  }
+  unwatch(ref) {
+    const s = String(ref || '').trim().replace(/^(movie|tv):/, '');
+    const i = this.data.watched.findIndex((w) => w.id === s || norm(w.title) === norm(s));
+    if (i < 0) return null;
+    const [it] = this.data.watched.splice(i, 1);
+    this._save();
+    return it;
+  }
+
   // ---------- Показанное ----------
   shownCount() { return this.data.shown.movie.length + this.data.shown.tv.length; }
   resetShown() { this.data.shown = { movie: [], tv: [] }; this._save(); }
@@ -306,22 +355,24 @@ class WatchFinder {
     }
     if (from && from > to) return { empty: 'Новинки не попадают в выбранные годы.' };
     const genres = [...new Set(f.genres.flatMap((g) => GENRE[g].imdb))];
-    const votes = { popular: { movie: 5000, tv: 3000 }, top: { movie: 50000, tv: 20000 }, new: { movie: 300, tv: 200 } }[f.category][type];
+    const votes = (this.votes || { popular: { movie: 5000, tv: 3000 }, top: { movie: 50000, tv: 20000 }, new: { movie: 300, tv: 200 } })[f.category][type];
     const c = {
       titleTypeConstraint: { anyTitleTypeIds: TITLE_TYPES[type] },
       releaseDateConstraint: { releaseDateRange: from ? { start: from, end: to } : { end: to } },
       userRatingsConstraint: { ratingsCountRange: { min: votes } }
     };
     const exclude = type === 'tv' ? TV_SKIP.filter((g) => !genres.includes(g)) : [];
+    // дорамы: только эти страны производства (IMDb: originCountryConstraint.anyPrimaryCountries)
+    if (Array.isArray(f.countries) && f.countries.length) c.originCountryConstraint = { anyPrimaryCountries: f.countries };
     if (genres.length || exclude.length) c.genreConstraint = { ...(genres.length ? { anyGenreIds: genres } : {}), ...(exclude.length ? { excludeGenreIds: exclude } : {}) };
     return { constraints: c, sort: f.category === 'top' ? { sortBy: 'USER_RATING', sortOrder: 'DESC' } : { sortBy: 'POPULARITY', sortOrder: 'ASC' } };
   }
 
   async _section(type, f) {
-    const sec = { type, title: TYPE_NAME[type], items: [], note: '' };
+    const sec = { type, title: this.names[type], items: [], note: '' };
     const pr = this._constraints(type, f);
     if (pr.empty) { sec.note = pr.empty; return sec; }
-    const exclude = new Set(this.data.watching.map((w) => w.id));
+    const exclude = new Set([...this.data.watching, ...this.data.watched].map((w) => w.id)); // смотрю и просмотрено — не предлагаем
     const shown = new Set(f.skipShown ? this.data.shown[type] : []);
     const picked = [];
     let after = null, skippedShown = 0, seen = 0;
@@ -350,9 +401,9 @@ class WatchFinder {
 
   // filters — из настроек (можно переопределить голосом). Возвращает всё для карточки в чате.
   async suggest(filters) {
-    const f = normFilters(filters, this.now());
+    const f = this.normalize(filters, this.now());
     const types = [f.movies && 'movie', f.tv && 'tv'].filter(Boolean);
-    if (!types.length) throw new Error('В «Что посмотреть?» выключены и фильмы, и сериалы — включите хотя бы одно.');
+    if (!types.length) throw new Error('В подборке выключены и фильмы, и сериалы — включите хотя бы одно.');
     const sections = [];
     for (const t of types) sections.push(await this._section(t, f));
     for (const s of sections) if (s.items.length) this._remember(s.type, s.items);
@@ -361,4 +412,4 @@ class WatchFinder {
   }
 }
 
-module.exports = { WatchFinder, GENRES, CATEGORIES, COUNTS, DEFAULTS, normFilters, filtersText, toItem, smallPoster };
+module.exports = { WatchFinder, GENRES, CATEGORIES, COUNTS, DEFAULTS, DORAMA_COUNTRIES, DORAMA_DEFAULTS, DORAMA_VOTES, normDorama, normFilters, filtersText, toItem, smallPoster };

@@ -500,6 +500,7 @@
       <button type="button" role="tab" id="tab-cliq" data-tab="cliq" hidden aria-controls="pane-cliq" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg><span class="tl">Zoho Cliq</span></button>
       <button type="button" role="tab" id="tab-eleven" data-tab="eleven" hidden aria-controls="pane-eleven" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="tl">ElevenLabs</span></button>
       <button type="button" role="tab" id="tab-pay" data-tab="pay" hidden aria-controls="pane-pay" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg><span class="tl">Оплаты</span></button>
+      <button type="button" role="tab" id="tab-dorama" data-tab="dorama" hidden aria-controls="pane-dorama" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.6 2.2 1.6 4.4 0 6.5C10.4 7.4 10.4 5.2 12 3z"/><path d="M12 9.5c2.6-.9 4.7-.2 5.9 1.9-2.4.9-4.4.3-5.9-1.9zM12 9.5c-2.6-.9-4.7-.2-5.9 1.9 2.4.9 4.4.3 5.9-1.9z"/><path d="M12 9.5V21M8 21h8"/></svg><span class="tl">Дорамы</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -855,6 +856,46 @@
         <div class="group">
           <div class="ghead"><b>Модуль</b><span>Оплаты подключены как модуль из шаблона</span></div>
           <div class="row" style="margin-top:0"><button type="button" id="btnPayModOff">Отключить модуль</button></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-dorama" role="tabpanel" aria-labelledby="tab-dorama" hidden>
+        <div class="group">
+          <div class="ghead"><b>Что искать</b><span>Подборка появляется в чате обложками — сверху «Смотрю», ниже дорамы</span></div>
+          <label>Страны</label>
+          <div id="drCountries" class="chips" role="group" aria-label="Страны"></div>
+          <label class="check"><input type="checkbox" id="drTv"> Дорамы (сериалы)</label>
+          <label class="check"><input type="checkbox" id="drMovies"> Фильмы</label>
+          <label for="drCategory">Категория</label>
+          <select id="drCategory"></select>
+          <label>Жанры <span class="muted">— можно несколько; ничего не выбрано — любые</span></label>
+          <div id="drGenres" class="chips" role="group" aria-label="Жанры"></div>
+          <label for="drYearFrom">Год выхода</label>
+          <div class="tgrow wyears"><span>от</span><input id="drYearFrom" type="number" min="1900" step="1" placeholder="любой" inputmode="numeric"><span>до</span><input id="drYearTo" type="number" min="1900" step="1" placeholder="любой" inputmode="numeric"></div>
+          <label for="drCount">Сколько показывать</label>
+          <select id="drCount"></select>
+          <label class="check"><input type="checkbox" id="drSkipShown"> Не повторять то, что уже показывал</label>
+          <div class="row" style="margin-top:0;align-items:center"><small id="drShown" style="flex:1"></small><button type="button" id="btnDrShownReset">Сбросить показанное</button></div>
+          <div class="row" style="align-items:center"><button type="button" id="btnDoramaNow">Показать подборку в чате</button><small id="drResult" style="flex:1"></small></div>
+          <small>Голосом: «посоветуй дораму», «романтические корейские дорамы», «китайские дорамы новинки», «лучшие японские дорамы». Настройки сохраняются сразу.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Смотрю</b><span>Показываются в подборке сверху и не предлагаются повторно. ✓ — досмотрел(а)</span></div>
+          <div class="tgrow">
+            <input id="drSearch" placeholder="Название дорамы" autocomplete="off">
+            <button type="button" id="btnDrSearch">Найти</button>
+          </div>
+          <small id="drSearchResult"></small>
+          <div id="drFound" class="wlist"></div>
+          <div id="drWatching" class="wlist"></div>
+          <small>Голосом: «я смотрю дораму Королева слёз», «я досмотрел дораму …», «какие дорамы я смотрю».</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Просмотрено</b><span>Больше не попадают в подборки</span></div>
+          <div id="drWatched" class="wlist"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Дорамы подключены как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnDoramaModOff">Отключить модуль</button></div>
         </div>
       </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
@@ -1240,6 +1281,7 @@ async function openSettings(tab) {
   modSetOn(s.modules);
   if (s.invoice) payFill(s.invoice);
   sportFill(s.sport).catch(() => {});
+  fillDorama().catch(() => {});
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
     if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
   $('wpTestResult').textContent = '';
@@ -1577,12 +1619,12 @@ window.api.onWatchChanged(() => {
   // в чате: отметить «+» у того, что добавили в «Что смотрю»
   window.api.watchList().then((by) => {
     const have = new Set([...by.movie, ...by.tv].map((w) => w.type + ':' + w.id));
-    for (const b of document.querySelectorAll('.wadd')) { const on = have.has(b.dataset.key); b.classList.toggle('done', on); b.textContent = on ? '✓' : '+'; b.title = on ? 'В «Что смотрю»' : 'Добавить в «Что смотрю»'; }
+    for (const b of document.querySelectorAll('.wadd:not([data-kind="dorama"])')) { const on = have.has(b.dataset.key); b.classList.toggle('done', on); b.textContent = on ? '✓' : '+'; b.title = on ? 'В «Что смотрю»' : 'Добавить в «Что смотрю»'; }
   });
 });
 
 // Карточка подборки в чате: «Что смотрю», затем ряды фильмов и сериалов. Обложка — ссылка на страницу фильма в IMDb.
-function watchCard(it, canAdd) {
+function watchCard(it, canAdd, addFn = (x) => window.api.watchAdd(x), kind = 'watch') {
   const card = mk('div', 'wcard');
   const cover = mk('button', 'wcover'); cover.type = 'button';
   const meta = [it.year, it.genres].filter(Boolean).join(' · ');
@@ -1599,21 +1641,21 @@ function watchCard(it, canAdd) {
   card.append(cover, mk('div', 'wt', it.title));
   if (meta) card.appendChild(mk('div', 'wm', meta));
   if (canAdd) {
-    const add = mk('button', 'wadd', '+'); add.type = 'button'; add.dataset.key = it.type + ':' + it.id; add.title = 'Добавить в «Что смотрю»';
+    const add = mk('button', 'wadd', '+'); add.type = 'button'; add.dataset.key = it.type + ':' + it.id; add.dataset.kind = kind; add.title = 'Добавить в «Что смотрю»';
     add.onclick = async (e) => {
       e.stopPropagation();
       if (add.classList.contains('done')) return;
-      const r = await window.api.watchAdd(it);
+      const r = await addFn(it);
       if (r.ok) { add.classList.add('done'); add.textContent = '✓'; add.title = 'В «Что смотрю»'; }
     };
     card.appendChild(add);
   }
   return card;
 }
-function watchRow(items, canAdd) {
+function watchRow(items, canAdd, addFn, kind) {
   const box = mk('div', 'wrowbox');
   const row = mk('div', 'wrow');
-  for (const it of items) row.appendChild(watchCard(it, canAdd));
+  for (const it of items) row.appendChild(watchCard(it, canAdd, addFn, kind));
   const prev = mk('button', 'wnav prev', '‹'), next = mk('button', 'wnav next', '›');
   prev.type = next.type = 'button'; prev.title = 'Назад'; next.title = 'Дальше';
   prev.setAttribute('aria-label', 'Прокрутить назад'); next.setAttribute('aria-label', 'Прокрутить дальше');
@@ -1626,19 +1668,21 @@ function watchRow(items, canAdd) {
   return box;
 }
 function renderWatchEvent(ev) {
+  const dor = ev.kind === 'dorama';
+  const addFn = dor ? (x) => window.api.doramaAdd(x) : (x) => window.api.watchAdd(x);
   const el = add('watchcard', '');
-  const head = mk('div', 'wc-head'); head.append(mk('b', null, '🎬 Что посмотреть'), mk('small', 'muted', ev.filters || ''));
+  const head = mk('div', 'wc-head'); head.append(mk('b', null, dor ? '🌸 Дорамы' : '🎬 Что посмотреть'), mk('small', 'muted', ev.filters || ''));
   el.appendChild(head);
   // Что смотрю
   const now = mk('div', 'wsec now');
   const nm = ev.watching.movie.length, nt = ev.watching.tv.length;
   now.appendChild(mk('h4', null, 'Что смотрю'));
-  if (!nm && !nt) now.appendChild(mk('div', 'wnote', 'Пока пусто — скажите «я смотрю …» или нажмите «+» на обложке.'));
-  for (const [t, title] of [['movie', 'Фильмы'], ['tv', 'Сериалы']]) {
+  if (!nm && !nt) now.appendChild(mk('div', 'wnote', dor ? 'Пока пусто — скажите «я смотрю дораму …» или нажмите «+» на обложке.' : 'Пока пусто — скажите «я смотрю …» или нажмите «+» на обложке.'));
+  for (const [t, title] of [['movie', 'Фильмы'], ['tv', dor ? 'Дорамы' : 'Сериалы']]) {
     if (!ev.watching[t].length) continue;
     if (nm && nt) now.appendChild(mk('div', 'wsub', title));
     else now.querySelector('h4').appendChild(mk('span', null, title.toLowerCase()));
-    now.appendChild(watchRow(ev.watching[t], false));
+    now.appendChild(watchRow(ev.watching[t], false, addFn, ev.kind));
   }
   el.appendChild(now);
   // Что посмотреть
@@ -1646,11 +1690,110 @@ function renderWatchEvent(ev) {
     const box = mk('div', 'wsec');
     const h = mk('h4', null, sec.title); if (sec.items.length) h.appendChild(mk('span', null, String(sec.items.length)));
     box.appendChild(h);
-    if (sec.items.length) box.appendChild(watchRow(sec.items, true));
+    if (sec.items.length) box.appendChild(watchRow(sec.items, true, addFn, dor ? 'dorama' : 'watch'));
     if (sec.note) box.appendChild(mk('div', 'wnote', sec.note));
     el.appendChild(box);
   }
 }
+
+// ---------- Дорамы ----------
+let DR_META = null;
+async function fillDorama() {
+  if (!DR_META) DR_META = await window.api.doramaMeta();
+  const f = await window.api.doramaGet();
+  const chips = (box, list, sel) => {
+    box.innerHTML = '';
+    for (const x of list) { const lab = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = x.id; cb.checked = sel.includes(x.id); cb.onchange = doramaSave; lab.append(cb, x.label); box.appendChild(lab); }
+  };
+  chips($('drCountries'), DR_META.countries, f.countries);
+  chips($('drGenres'), DR_META.genres, f.genres);
+  $('drTv').checked = f.tv; $('drMovies').checked = f.movies;
+  $('drCategory').innerHTML = Object.entries(DR_META.categories).map(([id, l]) => `<option value="${id}">${l}</option>`).join('');
+  $('drCategory').value = f.category;
+  $('drCount').innerHTML = DR_META.counts.map((n) => `<option value="${n}">${n}</option>`).join('');
+  $('drCount').value = String(f.count);
+  const maxYear = new Date().getFullYear() + 1;
+  for (const id of ['drYearFrom', 'drYearTo']) $(id).max = maxYear;
+  $('drYearFrom').value = f.yearFrom || ''; $('drYearTo').value = f.yearTo || '';
+  $('drSkipShown').checked = f.skipShown;
+  $('drResult').textContent = ''; $('drSearchResult').textContent = ''; $('drFound').innerHTML = ''; $('drSearch').value = '';
+  renderDoramaLists(); renderDoramaInfo();
+}
+const readDorama = () => ({
+  countries: [...$('drCountries').querySelectorAll('input:checked')].map((x) => x.value),
+  tv: $('drTv').checked, movies: $('drMovies').checked, category: $('drCategory').value,
+  genres: [...$('drGenres').querySelectorAll('input:checked')].map((x) => x.value),
+  yearFrom: $('drYearFrom').value, yearTo: $('drYearTo').value, count: Number($('drCount').value), skipShown: $('drSkipShown').checked
+});
+async function doramaSave() { await window.api.doramaSave(readDorama()); }
+for (const id of ['drTv', 'drMovies', 'drCategory', 'drCount', 'drSkipShown', 'drYearFrom', 'drYearTo']) $(id).addEventListener('change', doramaSave);
+for (const [a, b] of [['drTv', 'drMovies'], ['drMovies', 'drTv']]) $(a).addEventListener('change', () => { if (!$(a).checked && !$(b).checked) { $(b).checked = true; doramaSave(); } });
+function doramaRow(it, buttons) {
+  const row = mk('div', 'witem');
+  const name = mk('span', 'wname', it.title); if (it.year) name.appendChild(mk('em', null, String(it.year)));
+  name.title = it.title;
+  row.append(wThumb(it.poster), name, ...buttons);
+  return row;
+}
+async function renderDoramaLists() {
+  const by = await window.api.doramaList();
+  const all = [...by.tv, ...by.movie];
+  const box = $('drWatching'); box.innerHTML = '';
+  if (!all.length) box.appendChild(mk('div', 'muted', 'Список пуст. Найдите дораму выше или скажите «я смотрю дораму …».'));
+  for (const it of all) {
+    const ok = mk('button', null, '✓'); ok.type = 'button'; ok.title = 'Досмотрел(а) — в «Просмотрено»';
+    ok.onclick = () => window.api.doramaFinish(it.type + ':' + it.id);
+    const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Убрать из «Смотрю»';
+    del.onclick = () => window.api.doramaRemove(it.type + ':' + it.id);
+    box.appendChild(doramaRow(it, [ok, del]));
+  }
+  const done = await window.api.doramaWatched();
+  const wb = $('drWatched'); wb.innerHTML = '';
+  if (!done.length) wb.appendChild(mk('div', 'muted', 'Пока пусто. ✓ в «Смотрю» или «я досмотрел дораму …» переносят сюда.'));
+  for (const it of done) {
+    const back = mk('button', 'x', '✕'); back.type = 'button'; back.title = 'Убрать из «Просмотрено» — снова может попадаться в подборках';
+    back.onclick = () => window.api.doramaUnwatch(it.id);
+    wb.appendChild(doramaRow(it, [back]));
+  }
+}
+async function renderDoramaInfo() {
+  const { shown } = await window.api.doramaInfo();
+  $('drShown').textContent = shown ? `Уже показано: ${shown}.` : 'Пока ничего не показывал.';
+  $('btnDrShownReset').disabled = !shown;
+}
+$('btnDrSearch').onclick = async () => {
+  const q = $('drSearch').value.trim();
+  if (!q) { $('drSearch').focus(); return; }
+  $('btnDrSearch').disabled = true; $('drSearchResult').textContent = 'Ищу…'; $('drFound').innerHTML = '';
+  const r = await window.api.doramaSearch(q);
+  $('btnDrSearch').disabled = false;
+  if (!r.ok) { $('drSearchResult').textContent = '✗ ' + r.text; return; }
+  $('drSearchResult').textContent = r.items.length ? 'Выберите, что добавить:' : 'Ничего не нашёл. Попробуйте другое написание или оригинальное название.';
+  for (const it of r.items) {
+    const add = mk('button', null, '+ Смотрю'); add.type = 'button';
+    add.onclick = async () => { add.disabled = true; const a = await window.api.doramaAdd(it); add.textContent = a.ok ? '✓ В списке' : '✗ ' + a.text; };
+    const row = doramaRow(it, [add]);
+    row.querySelector('.wname').title = [it.title + (it.original ? ` (${it.original})` : ''), it.overview].filter(Boolean).join('\n\n');
+    $('drFound').appendChild(row);
+  }
+};
+$('drSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnDrSearch').click(); } });
+$('btnDrShownReset').onclick = async () => { await window.api.doramaResetShown(); renderDoramaInfo(); };
+$('btnDoramaNow').onclick = async () => {
+  const b = $('btnDoramaNow'); b.disabled = true; $('drResult').textContent = 'Подбираю…';
+  await doramaSave();
+  const r = await window.api.doramaNow(readDorama());
+  b.disabled = false;
+  $('drResult').textContent = r.ok ? '✓ Подборка в чате: ' + r.counts.map((c) => `${c.title.toLowerCase()} — ${c.n}`).join(', ') + '.' : '✗ ' + r.text;
+  renderDoramaInfo();
+};
+window.api.onDoramaChanged(() => {
+  if ($('settings').classList.contains('open')) { renderDoramaLists(); renderDoramaInfo(); }
+  window.api.doramaList().then((by) => {
+    const have = new Set([...by.movie, ...by.tv].map((w) => w.type + ':' + w.id));
+    for (const b of document.querySelectorAll('.wadd[data-kind="dorama"]')) { const on = have.has(b.dataset.key); b.classList.toggle('done', on); b.textContent = on ? '✓' : '+'; }
+  });
+});
 
 // ---------- Спорт на YouTube ----------
 let sportMeta = null;
@@ -2578,6 +2721,7 @@ const TWITCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const CLIQ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg>';
 const ELEVEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg>';
+const DORAMA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.6 2.2 1.6 4.4 0 6.5C10.4 7.4 10.4 5.2 12 3z"/><path d="M12 9.5c2.6-.9 4.7-.2 5.9 1.9-2.4.9-4.4.3-5.9-1.9zM12 9.5c-2.6-.9-4.7-.2-5.9 1.9 2.4.9 4.4.3 5.9-1.9z"/><path d="M12 9.5V21M8 21h8"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
@@ -2596,7 +2740,9 @@ const MOD_TPL = [
   { id: 'eleven', name: 'ElevenLabs', tab: 'eleven', icon: ELEVEN_ICON,
     text: 'Озвучивание ответов голосом ElevenLabs: выбор голоса, громкость, модель. Нужен ключ ElevenLabs в «Аккаунтах».' },
   { id: 'payments', name: 'Оплаты', tab: 'pay', icon: PAY_ICON,
-    text: 'Инвойсы по вашему шаблону Google Документа: даты, сумма, номер — и PDF уходит клиенту письмом. Голосом или из окна.' }
+    text: 'Инвойсы по вашему шаблону Google Документа: даты, сумма, номер — и PDF уходит клиенту письмом. Голосом или из окна.' },
+  { id: 'dorama', name: 'Дорамы', tab: 'dorama', icon: DORAMA_ICON,
+    text: 'Подборки корейских, китайских, японских, тайских дорам по жанрам и годам, списки «Смотрю» и «Просмотрено». Как IMDb, только по дорамам.' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2669,6 +2815,7 @@ $('btnTwModOff').onclick = () => modDisconnect('twitch');
 $('btnCliqModOff').onclick = () => modDisconnect('cliq');
 $('btnElevenModOff').onclick = () => modDisconnect('eleven');
 $('btnPayModOff').onclick = () => modDisconnect('payments');
+$('btnDoramaModOff').onclick = () => modDisconnect('dorama');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;

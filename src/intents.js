@@ -7,6 +7,7 @@
 const DICT = require('./intents.json');
 const { parseInvoice } = require('./invoice-intent');
 const { parseSportCmd } = require('./sport');
+const { parseDorama } = require('./dorama-intent');
 const RI = require('./reminder-intent');
 
 // ---------- Слова ----------
@@ -337,6 +338,34 @@ class IntentHandler {
 
   f(m, w) { return this.deps.gender && this.deps.gender() === 'female' ? w : m; }
 
+  async doramaCmd(dr) {
+    const d = this.deps.dorama;
+    const R = (reply, extra = {}) => ({ reply, done: true, dorama: true, ...extra });
+    try {
+      if (dr.action === 'add') {
+        const r = await d.addByQuery(dr.query);
+        return R(r.existed ? `«${r.item.title}» уже в списке «Смотрю».` : `${this.f('Добавил', 'Добавила')} в «Смотрю»: «${r.item.title}»${r.item.year ? ' (' + r.item.year + ')' : ''}.`);
+      }
+      if (dr.action === 'finish') {
+        const r = await d.finish(dr.query);
+        return r ? R(`«${r.title}» — в «Просмотрено». Больше не буду ${this.f('её', 'её')} предлагать.`) : R(`Не ${this.f('нашёл', 'нашла')} «${dr.query}».`, { error: true });
+      }
+      if (dr.action === 'list') {
+        const l = d.list();
+        return R(l.length ? 'Сейчас смотрите: ' + l.map((x) => `«${x.title}»`).join(', ') + '.' : 'Список «Смотрю» пуст. Скажите «я смотрю дораму …».');
+      }
+      if (dr.action === 'watched') {
+        const l = d.watched();
+        return R(l.length ? `Просмотрено ${l.length}: ` + l.slice(0, 10).map((x) => `«${x.title}»`).join(', ') + (l.length > 10 ? ' и другие.' : '.') : 'В «Просмотрено» пока пусто.');
+      }
+      const r = await d.suggest(dr.filters || {});
+      const n = r.sections.reduce((a, s) => a + s.items.length, 0);
+      return R(n ? 'Подборка дорам — на экране.' : (r.sections.find((s) => s.note) || { note: 'Ничего не нашлось.' }).note);
+    } catch (e) {
+      return R(e.message, { error: true });
+    }
+  }
+
   // Инвойс: сумма из фразы (если не разобрали — спрашиваем локальную модель), остальное подставит модуль «Оплаты».
   // deps.invoiceOff() — модуль не подключён; deps.invoicePreview({ amount }) — что уйдёт; deps.invoiceApprove(p) — окно «Отправить?»;
   // deps.sendInvoice({ amount }) — заполнить шаблон, получить PDF и отправить.
@@ -377,6 +406,9 @@ class IntentHandler {
     if (sp) {
       try { return { reply: await this.deps.sportDigest(sp.sport), done: true, sport: true }; } catch (e) { return { reply: e.message, done: true, error: true, sport: true }; }
     }
+    // «Посоветуй дораму», «я смотрю дораму …» — модуль «Дорамы», без Claude
+    const dr = this.deps.dorama && !(this.deps.doramaOff && this.deps.doramaOff()) ? parseDorama(text) : null;
+    if (dr) return this.doramaCmd(dr);
     if (only === 'reminder') return null;
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);

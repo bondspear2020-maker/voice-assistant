@@ -27,6 +27,7 @@ const { Reminders } = require('./reminders');
 const { DailyReminders, normDaily, normItem, normTime, migrateMeals, MAX_ITEMS: DAILY_MAX } = require('./daily');
 const { YouTubeWatcher } = require('./youtube');
 const sportLib = require('./sport');
+const doramaIntent = require('./dorama-intent');
 const { TwitchWatcher } = require('./twitch-watch');
 const { Suggester, DAILY_LIMIT_DEFAULT: SUG_LIMIT, LANG: SUG_LANG, normLangs, parseBlocklist } = require('./suggest');
 const browsers = require('./browsers');
@@ -272,7 +273,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'payments'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'payments', 'dorama'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -794,6 +795,30 @@ const watchApi = {
   addByQuery: async (q, type) => { const r = await watchF().addByQuery(q, type); send('watch:changed'); return r; },
   remove: (ref) => { const r = watchF().remove(ref); if (r) send('watch:changed'); return r; },
   list: () => watchF().list()
+};
+
+// ---------- Дорамы (модуль): тот же поиск IMDb, только сериалы и фильмы Кореи, Китая, Японии, Тайваня, Таиланда… ----------
+let doramaObj = null;
+const doramaF = () => doramaObj || (doramaObj = new watchLib.WatchFinder(path.join(app.getPath('userData'), 'dorama.json'), {
+  votes: watchLib.DORAMA_VOTES, names: { movie: 'Фильмы', tv: 'Дорамы' },
+  countries: watchLib.DORAMA_COUNTRIES.map((c) => c.id), normalize: watchLib.normDorama
+}));
+const doramaConfig = () => watchLib.normDorama(loadSettings().dorama || {});
+const doramaOn = () => modulesOn().includes('dorama');
+async function doramaNow(overrides = {}) {
+  if (!doramaOn()) throw new Error('Модуль «Дорамы» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Дорамы → «Подключить».');
+  const r = await doramaF().suggest({ ...doramaConfig(), ...overrides });
+  send('agent:event', { type: 'watch', kind: 'dorama', ...r });
+  send('dorama:changed');
+  return r;
+}
+const doramaApi = {
+  suggest: doramaNow,
+  addByQuery: async (q) => { const r = await doramaF().addByQuery(q); send('dorama:changed'); return r; },
+  remove: (ref) => { const r = doramaF().remove(ref); if (r) send('dorama:changed'); return r; },
+  finish: async (ref) => { const r = await doramaF().finish(ref); if (r) send('dorama:changed'); return r; },
+  list: () => doramaF().list(),
+  watched: () => doramaF().watchedList()
 };
 
 let youtube = null;
@@ -1565,6 +1590,8 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   get approve() { return loadSettings().localConfirm !== false ? approveEmail : null; },
   // «Отправь инвойс на тысячу» — модуль «Оплаты»
   invoiceOff: () => !modulesOn().includes('payments'),
+  doramaOff: () => !doramaOn(),
+  dorama: doramaApi,
   sportOff: () => !sportOn(),
   sportDigest: (only) => sportNow(only),
   invoicePreview,
@@ -1631,7 +1658,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1715,7 +1742,7 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
   // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
-  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text));
+  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text));
   const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
@@ -1732,6 +1759,8 @@ async function runRequest(text, source, heard) {
       if (r.action) send('reminders:changed');
     } else if (r && r.invoice) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'инвойс' });
+    } else if (r && r.dorama) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'дорамы' });
     } else if (r && r.sport) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'спорт' });
     } else if (r && r.tg) {
@@ -1746,7 +1775,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);
@@ -2247,6 +2276,25 @@ function registerIpc() {
   ipcMain.handle('watch:remove', (_e, ref) => { const r = watchF().remove(ref); send('watch:changed'); return !!r; });
   ipcMain.handle('watch:info', () => ({ shown: watchF().shownCount() }));
   ipcMain.handle('watch:resetShown', () => { watchF().resetShown(); return true; });
+  // Дорамы
+  ipcMain.handle('dorama:meta', () => ({ genres: watchLib.GENRES.map(({ id, label }) => ({ id, label })), categories: watchLib.CATEGORIES, counts: watchLib.COUNTS, countries: watchLib.DORAMA_COUNTRIES }));
+  ipcMain.handle('dorama:get', () => doramaConfig());
+  ipcMain.handle('dorama:save', (_e, f = {}) => { const s = loadSettings(); s.dorama = watchLib.normDorama(f); saveSettings(s); return s.dorama; });
+  ipcMain.handle('dorama:now', async (_e, filters) => {
+    try {
+      const r = await doramaNow(filters && typeof filters === 'object' ? watchLib.normDorama(filters) : {});
+      return { ok: true, counts: r.sections.map((x) => ({ title: x.title, n: x.items.length })) };
+    } catch (e) { return { ok: false, text: e.message }; }
+  });
+  ipcMain.handle('dorama:list', () => doramaF().watchingByType());
+  ipcMain.handle('dorama:watched', () => doramaF().watchedList());
+  ipcMain.handle('dorama:search', async (_e, q) => { try { return { ok: true, items: await doramaF().search(q) }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('dorama:add', (_e, it) => { try { const r = doramaF().add(it || {}); send('dorama:changed'); return { ok: true, ...r }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('dorama:remove', (_e, ref) => { const r = doramaF().remove(ref); send('dorama:changed'); return !!r; });
+  ipcMain.handle('dorama:finish', async (_e, ref) => { const r = await doramaF().finish(ref); send('dorama:changed'); return !!r; });
+  ipcMain.handle('dorama:unwatch', (_e, ref) => { const r = doramaF().unwatch(ref); send('dorama:changed'); return !!r; });
+  ipcMain.handle('dorama:info', () => ({ shown: doramaF().shownCount() }));
+  ipcMain.handle('dorama:resetShown', () => { doramaF().resetShown(); return true; });
   // Фон чата по погоде: сцена из текущей погоды (кэш 15 минут) или выбранная вручную
   ipcMain.handle('fx:get', async () => {
     const s = loadSettings();

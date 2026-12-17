@@ -945,10 +945,48 @@ const tools = [
     input_schema: { type: 'object', properties: { sport: { type: 'string', enum: require('./sport').SPORTS.map((x) => x.id) } } },
     run: async (i = {}, ctx = {}) => ctx.sportDigest(i.sport)
   },
+  {
+    name: 'dorama',
+    safeWhenUntrusted: true,
+    taints: true,
+    description:
+      'Дорамы (модуль «Дорамы»): азиатские сериалы и фильмы — Корея, Китай, Япония, Тайвань, Таиланд и др., данные IMDb. ' +
+      'action: suggest — подборка обложками в чате («посоветуй дораму», «романтические корейские дорамы»); параметры — только если пользователь их назвал: ' +
+      'countries (KR, CN, JP, TW, TH, HK, PH, VN), genres, category (popular/top/new), movies (true — фильмы вместо сериалов). Названия не перечисляй — ответь одной фразой. ' +
+      'action: add_watching — «я смотрю дораму …» (query); finish — «я досмотрел дораму …» (query): в «Просмотрено», больше не предлагается; ' +
+      'remove_watching — убрать из «Смотрю»; list_watching — что смотрю; list_watched — что уже посмотрел.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['suggest', 'add_watching', 'finish', 'remove_watching', 'list_watching', 'list_watched'] },
+        query: { type: 'string' },
+        countries: { type: 'array', items: { type: 'string', enum: watchLib.DORAMA_COUNTRIES.map((c) => c.id) } },
+        genres: { type: 'array', items: { type: 'string', enum: watchLib.GENRES.map((g) => g.id) } },
+        category: { type: 'string', enum: ['popular', 'top', 'new'] },
+        movies: { type: 'boolean' }
+      }
+    },
+    run: async (i = {}, ctx = {}) => {
+      const d = ctx.dorama;
+      if (!d) throw new Error('Дорамы сейчас недоступны');
+      if (i.action === 'add_watching') { const r = await d.addByQuery(i.query); return r.existed ? `«${r.item.title}» уже в «Смотрю».` : `Добавлено в «Смотрю»: «${r.item.title}».`; }
+      if (i.action === 'finish') { const r = await d.finish(i.query); if (!r) throw new Error(`Не нашёл «${i.query}».`); return `«${r.title}» — в «Просмотрено».`; }
+      if (i.action === 'remove_watching') { const r = d.remove(i.query); if (!r) throw new Error(`«${i.query}» нет в «Смотрю».`); return `Убрано из «Смотрю»: «${r.title}».`; }
+      if (i.action === 'list_watching') { const l = d.list(); return l.length ? 'Смотрю: ' + l.map((x) => `«${x.title}»`).join(', ') : 'Список «Смотрю» пуст.'; }
+      if (i.action === 'list_watched') { const l = d.watched(); return l.length ? 'Просмотрено: ' + l.map((x) => `«${x.title}»`).join(', ') : 'В «Просмотрено» пусто.'; }
+      const o = {};
+      if (Array.isArray(i.countries) && i.countries.length) o.countries = i.countries;
+      if (Array.isArray(i.genres) && i.genres.length) o.genres = i.genres;
+      if (i.category) o.category = i.category;
+      if (i.movies) { o.movies = true; o.tv = false; }
+      const r = await d.suggest(o);
+      return 'Подборка дорам в чате: ' + r.sections.map((s) => `${s.title.toLowerCase()} — ${s.items.length}`).join(', ') + '.';
+    }
+  },
 ];
 
 // Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).
-const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты'], ['sport_digest', 'youtube', 'YouTube']];
+const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты'], ['sport_digest', 'youtube', 'YouTube'], ['dorama', 'dorama', 'Дорамы']];
 for (const t of tools) {
   const m = MODULE_OF.find(([p]) => t.name.startsWith(p));
   if (!m) continue;

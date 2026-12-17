@@ -79,6 +79,13 @@ const esc = (h) => h.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
   const all = c.SKILLS.map((s) => ({ name: s.name, level: 3, docs: [{ file: 'x', name: 'x' }] }));
   const a2 = c.analyze({ ...me, years: 6, skills: all, languages: [{ name: 'English', level: 'C1', docs: [] }] }, data);
   assert.strictEqual(a2.levels.find((l) => l.id === 'middle').verdict, 'yes');
+  // ваш случай: навыки 100%, английский A1. B2 просят в 40% — не мешает; в 60% — «почти» с понятной причиной
+  const V = (eng) => ({ stack: 'php', level: 'junior', skills: ['PHP'], english: eng, years: 1 });
+  const mine1 = { stacks: ['php'], target: 'junior', years: 8, skills: [{ name: 'PHP', level: 3 }], languages: [{ name: 'Английский', level: 'A1' }] };
+  const j1 = c.analyze(mine1, { vacancies: [V('B2'), V('B2'), V(null), V(null), V(null)] }).levels.find((l) => l.id === 'junior');
+  assert.deepStrictEqual([j1.match, j1.verdict, j1.reasons.length, j1.few], [100, 'yes', 0, true]);
+  const j2 = c.analyze(mine1, { vacancies: [V('B2'), V('B2'), V('B1'), V(null), V(null)] }).levels.find((l) => l.id === 'junior');
+  assert.strictEqual(j2.verdict, 'almost'); assert.ok(/английский: в 60% вакансий нужен выше A1/.test(j2.reasons[0]), j2.reasons[0]);
   assert.ok(/<html/.test(c.pageHtml(a, 'Дмитрий')) && c.pageHtml(a).includes('Udemy PHP'));
 
   // голосом

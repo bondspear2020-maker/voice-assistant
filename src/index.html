@@ -334,6 +334,8 @@
   .crcard .crbar i { display:block; height:100%; border-radius:4px; background:#2f9e6e; }
   .crcard .v-almost .crbar i { background:#d9a21b; } .crcard .v-no .crbar i { background:#c0504d; } .crcard .v-nodata .crbar i { background:transparent; }
   .crcard .crsub { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-top:-4px; }
+  .crcard .crwhy { grid-column:1 / -1; font-size:12px; color:#e0b44a; margin-top:-4px; }
+  .crcard .v-no .crwhy { color:#e07b78; }
   .crcard .crsk { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:4px; }
   .crcard .crsk span { font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
   .crcard .crsk span.has { color:var(--text, #e6e6e6); border-color:#5b6170; }
@@ -1995,9 +1997,10 @@ function renderCareerEvent(ev) {
   for (const l of ev.levels) {
     const r = mk('div', `crlv v-${l.verdict}${l.id === ev.target ? ' target' : ''}`);
     const bar = mk('div', 'crbar'); const i = document.createElement('i'); i.style.width = (l.match || 0) + '%'; bar.appendChild(i);
-    r.append(mk('b', null, l.label), bar, mk('span', null, l.match == null ? 'нет данных' : `${l.match}% · ${say[l.verdict]}`));
-    const req = [l.estimated ? 'своих вакансий нет — по всем' : l.count + ' вакансий', l.english ? `английский ${l.english} (${l.englishShare}%)${l.engOk ? '' : ' — у вас ниже'}` : '', `опыт ~${l.years} г.${l.yearsOk ? '' : ' — у вас меньше'}`].filter(Boolean).join(' · ');
+    r.append(mk('b', null, l.label), bar, mk('span', null, l.match == null ? 'нет данных' : `навыки ${l.match}% · ${say[l.verdict]}`));
+    const req = [l.estimated ? 'своих вакансий нет — считано по всем' : l.count + ' вакансий' + (l.few ? ' — мало, оценка примерная' : ''), l.english ? `чаще всего просят английский ${l.english} (${l.englishShare}%)` : '', `опыт ~${l.years} г.`].filter(Boolean).join(' · ');
     r.appendChild(mk('div', 'crsub', req));
+    if (l.reasons && l.reasons.length) r.appendChild(mk('div', 'crwhy', (l.verdict === 'no' ? 'Пока рано: ' : 'Почти, мешает: ') + l.reasons.join('; ')));
     if (l.top.length) {
       const sk = mk('div', 'crsk');
       for (const x of l.top) sk.appendChild(mk('span', x.my || '', `${x.name} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}`));
@@ -2012,7 +2015,7 @@ function renderCareerEvent(ev) {
     const t = ev.levels.find((l) => l.id === ev.target);
     im.appendChild(mk('h4', null, `Что подтянуть до ${t.label}`));
     const ul = document.createElement('ul');
-    for (const x of ev.improve) ul.appendChild(mk('li', null, x.kind === 'learn' ? `${x.name} — нужен в ${x.pct}% вакансий` : x.kind === 'english' ? `${x.name} — требуют в ${x.pct}% вакансий` : `${x.name} — есть, но без документа (нужен в ${x.pct}%)`));
+    for (const x of ev.improve) ul.appendChild(mk('li', null, x.kind === 'learn' ? `${x.name} — нужен в ${x.pct}% вакансий` : x.kind === 'english' ? `${x.name} — уровень выше вашего просят в ${x.pct}% вакансий` : `${x.name} — есть, но без документа (нужен в ${x.pct}%)`));
     im.appendChild(ul);
     el.appendChild(im);
   }

@@ -242,14 +242,23 @@ function analyze(profile, market) {
     const total = top.reduce((a, x) => a + x.pct, 0) || 1;
     const got = top.reduce((a, x) => a + (x.my ? x.pct : 0), 0);
     const match = n ? Math.round((got / total) * 100) : null;
-    const engOk = !english || cefrN(englishLevel(p)) >= cefrN(english[0]);
+    // английский мешает, только если уровень выше вашего требуют в половине вакансий и больше
+    const myEng = englishLevel(p);
+    const engAbove = n ? Math.round((vs.filter((v) => v.english && cefrN(v.english) > cefrN(myEng)).length / n) * 100) : 0;
+    const engOk = engAbove < 50;
     const yearsOk = p.years >= Math.max(0, years - 0.5);
     const verdict = !n ? 'nodata' : match >= 70 && engOk && yearsOk ? 'yes' : match >= 50 && (engOk || yearsOk) ? 'almost' : 'no';
+    // почему не «можно рассчитывать» — понятным текстом
+    const reasons = [];
+    if (n && match < 70) reasons.push(`навыков ${match}% — нужно от 70%`);
+    if (n && !engOk) reasons.push(`английский: в ${engAbove}% вакансий нужен выше ${myEng}`);
+    if (n && !yearsOk) reasons.push(`опыт: обычно ~${years} г., у вас ${p.years}`);
+    const few = !estimated && n > 0 && n < 10;
     const missing = top.filter((x) => !has(x.name)).slice(0, 6);
     const unconfirmed = top.filter((x) => { const s = has(x.name); return s && !s.docs.length; }).slice(0, 6);
     return {
       id: L.id, label: L.label, count: own.length, estimated, top, english: english ? english[0] : null, englishShare: english ? Math.round((english[1] / n) * 100) : 0,
-      years, match, engOk, yearsOk, verdict, missing, unconfirmed,
+      years, match, engOk, engAbove, yearsOk, verdict, reasons, few, missing, unconfirmed,
       sources: SOURCES.map((s) => ({ id: s.id, label: s.label, n: vs.filter((v) => v.source === s.id).length })).filter((s) => s.n)
     };
   });
@@ -262,7 +271,7 @@ function analyze(profile, market) {
     target: p.target, levels,
     improve: target ? [
       ...target.missing.map((x) => ({ kind: 'learn', name: x.name, pct: x.pct })),
-      ...(target.engOk || !target.english ? [] : [{ kind: 'english', name: `Английский ${target.english}`, pct: target.englishShare }]),
+      ...(target.engOk || !target.english ? [] : [{ kind: 'english', name: `Английский ${target.english}`, pct: target.engAbove }]),
       ...target.unconfirmed.slice(0, 3).map((x) => ({ kind: 'confirm', name: x.name, pct: x.pct }))
     ] : []
   };
@@ -296,7 +305,7 @@ ul{margin:6px 0;padding-left:20px}@media print{body{margin:0}}</style></head><bo
 ${a.me.skills.some((s) => s.confirmed) ? `<h2>Документы</h2><ul>${a.me.skills.filter((s) => s.confirmed).map((s) => `<li><b>${esc(s.name)}</b>: ${s.docs.map(esc).join(', ')}</li>`).join('')}${a.me.languages.filter((l) => l.docs.length).map((l) => `<li><b>${esc(l.name)} ${esc(l.level)}</b>: ${l.docs.map((d) => esc(d.title || d.name)).join(', ')}</li>`).join('')}</ul>` : ''}
 ${a.me.languages.length ? `<h2>Языки</h2><div class="chips">${a.me.languages.map((l) => `<span class="chip${l.docs.length ? ' ok' : ''}">${esc(l.name)} ${esc(l.level)}${l.docs.length ? ' ✓' : ''}</span>`).join('')}</div>` : ''}
 <h2>Соответствие рынку</h2><div class="muted">По ${a.total} вакансиям украинских сайтов на ${date}</div>
-${a.levels.map((l) => `<div class="lv v-${l.verdict}"><b>${l.label}</b><span class="bar"><i style="width:${l.match || 0}%"></i></span>${l.match == null ? 'нет данных' : l.match + '% · ' + verdict[l.verdict]}<div class="sk">${l.top.map((x) => `<span class="${x.my || ''}">${esc(x.name)} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}</span>`).join('')}</div></div>`).join('')}
+${a.levels.map((l) => `<div class="lv v-${l.verdict}"><b>${l.label}</b><span class="bar"><i style="width:${l.match || 0}%"></i></span>${l.match == null ? 'нет данных' : 'навыки ' + l.match + '% · ' + verdict[l.verdict]}${l.reasons.length ? `<div class="muted" style="margin-left:80px;font-size:13px">${l.reasons.map(esc).join(' · ')}</div>` : ''}<div class="sk">${l.top.map((x) => `<span class="${x.my || ''}">${esc(x.name)} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}</span>`).join('')}</div></div>`).join('')}
 <div class="muted" style="font-size:13px;margin-top:8px">% у навыка — доля вакансий, где его требуют. Зелёный ✓ — подтверждено документом, обведён — есть, серый — нет.</div>
 </body></html>`;
 }

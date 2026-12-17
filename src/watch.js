@@ -362,6 +362,8 @@ class WatchFinder {
       userRatingsConstraint: { ratingsCountRange: { min: votes } }
     };
     const exclude = type === 'tv' ? TV_SKIP.filter((g) => !genres.includes(g)) : [];
+    // дорамы: без аниме и мультфильмов (японская анимация на IMDb — тоже «сериалы из Японии»), если жанр не выбран явно
+    if (Array.isArray(f.countries) && f.countries.length && !genres.includes('Animation')) exclude.push('Animation');
     // дорамы: только эти страны производства (IMDb: originCountryConstraint.anyPrimaryCountries)
     if (Array.isArray(f.countries) && f.countries.length) c.originCountryConstraint = { anyPrimaryCountries: f.countries };
     if (genres.length || exclude.length) c.genreConstraint = { ...(genres.length ? { anyGenreIds: genres } : {}), ...(exclude.length ? { excludeGenreIds: exclude } : {}) };
@@ -373,6 +375,7 @@ class WatchFinder {
     const pr = this._constraints(type, f);
     if (pr.empty) { sec.note = pr.empty; return sec; }
     const exclude = new Set([...this.data.watching, ...this.data.watched].map((w) => w.id)); // смотрю и просмотрено — не предлагаем
+    const noAnime = Array.isArray(f.countries) && f.countries.length && !f.genres.includes('animation');
     const shown = new Set(f.skipShown ? this.data.shown[type] : []);
     const picked = [];
     let after = null, skippedShown = 0, seen = 0;
@@ -384,6 +387,8 @@ class WatchFinder {
       if (!f.skipShown && n === 0 && page.length > f.count) page = page.filter(() => Math.random() < Math.max(0.35, (f.count * 1.6) / page.length));
       for (const t of page) {
         seen++;
+        // вторая проверка: аниме в дорамы не попадает, даже если IMDb не учёл исключение жанра
+        if (noAnime && ((t.titleGenres && t.titleGenres.genres) || []).some((g) => g && g.genre && g.genre.text === 'Animation')) continue;
         if (!t.primaryImage || !t.primaryImage.url || exclude.has(t.id) || picked.some((x) => x.id === t.id)) continue;
         if (shown.has(t.id)) { skippedShown++; continue; }
         picked.push(t);

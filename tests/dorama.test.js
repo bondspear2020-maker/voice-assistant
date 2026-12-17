@@ -14,7 +14,8 @@ const fetchImpl = async (url, opts) => {
   if (url.includes('wbsearchentities')) return ok({ search: [] });
   const b = JSON.parse(opts.body); bodies.push(b.variables);
   if (b.variables.constraints && b.variables.constraints.titleTextConstraint) return ok({ data: { advancedTitleSearch: { edges: [{ node: { title: T('tt9000001', 1) } }], pageInfo: { hasNextPage: false } } } });
-  return ok({ data: { advancedTitleSearch: { edges: [1, 2, 3, 4, 5].map((n) => ({ node: { title: T('tt900000' + n, n) } })), pageInfo: { hasNextPage: false } } } });
+  const anime = T('tt9000099', 99); anime.titleGenres = { genres: [{ genre: { text: 'Animation' } }, { genre: { text: 'Action' } }] };
+  return ok({ data: { advancedTitleSearch: { edges: [anime, ...[1, 2, 3, 4, 5].map((n) => T('tt900000' + n, n))].map((title) => ({ node: { title } })), pageInfo: { hasNextPage: false } } } });
 };
 (async () => {
   // фильтры по умолчанию: сериалы, пять стран
@@ -33,6 +34,15 @@ const fetchImpl = async (url, opts) => {
   assert.strictEqual(v.constraints.userRatingsConstraint.ratingsCountRange.min, 800, 'пороги голосов для дорам ниже');
   assert.deepStrictEqual(v.constraints.titleTypeConstraint.anyTitleTypeIds, ['tvSeries', 'tvMiniSeries']);
   assert.strictEqual(r.sections.length, 1); assert.strictEqual(r.sections[0].title, 'Дорамы'); assert.strictEqual(r.sections[0].items.length, 5);
+  // без аниме: и в запросе, и в выдаче
+  assert.ok(v.constraints.genreConstraint.excludeGenreIds.includes('Animation'), 'аниме исключено в запросе');
+  assert.ok(!r.sections[0].items.some((x) => x.id === 'tt9000099'), 'аниме не попало в подборку');
+  // выбрали «Мультфильм» явно — аниме можно
+  w.resetShown();
+  const ra = await w.suggest({ genres: ['animation'], count: 10 });
+  assert.ok(!(bodies.at(-1).constraints.genreConstraint.excludeGenreIds || []).includes('Animation'));
+  assert.ok(ra.sections[0].items.some((x) => x.id === 'tt9000099'));
+  w.resetShown();
   // поиск по названию — только азиатские страны
   await w.search('Queen of Tears');
   assert.deepStrictEqual(bodies.at(-1).constraints.originCountryConstraint.anyPrimaryCountries, W.DORAMA_COUNTRIES.map((c) => c.id));

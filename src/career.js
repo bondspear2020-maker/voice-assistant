@@ -223,20 +223,24 @@ function analyze(profile, market) {
   const mine = new Map(p.skills.map((s) => [s.name.toLowerCase(), s]));
   const has = (name) => mine.get(name.toLowerCase());
   const levels = LEVELS.map((L) => {
-    const vs = vac.filter((v) => v.level === L.id);
+    const own = vac.filter((v) => v.level === L.id);
+    // вакансий этого уровня нет — считаем по всем вакансиям стека, чтобы процент был у каждого уровня
+    const estimated = !own.length && vac.length > 0;
+    const vs = estimated ? vac : own;
     const n = vs.length;
     const freq = {};
     for (const v of vs) for (const s of v.skills) freq[s] = (freq[s] || 0) + 1;
-    const top = Object.entries(freq).map(([name, c]) => ({ name, pct: Math.round((c / n) * 100) })).filter((x) => x.pct >= 10).sort((a, b) => b.pct - a.pct).slice(0, 15);
+    const top = Object.entries(freq).map(([name, c]) => ({ name, pct: Math.round((c / n) * 100) })).filter((x) => x.pct >= 10).sort((a, b) => b.pct - a.pct).slice(0, 15)
+      .map((x) => { const s = has(x.name); return { ...x, my: !s ? null : s.docs.length ? 'confirmed' : 'has' }; });
     // английский: чаще всего встречающийся уровень
     const eng = {};
     for (const v of vs) if (v.english) eng[v.english] = (eng[v.english] || 0) + 1;
     const english = Object.entries(eng).sort((a, b) => b[1] - a[1])[0];
     const yrs = vs.map((v) => v.years).filter((y) => y != null).sort((a, b) => a - b);
-    const years = yrs.length ? yrs[Math.floor(yrs.length / 2)] : L.years;
-    // совпадение: доля «веса» популярных навыков, которые у вас есть; подтверждённые документом — полностью, без документа — на 80%
+    const years = !estimated && yrs.length ? yrs[Math.floor(yrs.length / 2)] : L.years;
+    // совпадение: доля «веса» популярных навыков, которые у вас есть (с документом или без)
     const total = top.reduce((a, x) => a + x.pct, 0) || 1;
-    const got = top.reduce((a, x) => { const s = has(x.name); return a + (s ? x.pct * (s.docs.length ? 1 : 0.8) : 0); }, 0);
+    const got = top.reduce((a, x) => a + (x.my ? x.pct : 0), 0);
     const match = n ? Math.round((got / total) * 100) : null;
     const engOk = !english || cefrN(englishLevel(p)) >= cefrN(english[0]);
     const yearsOk = p.years >= Math.max(0, years - 0.5);
@@ -244,7 +248,7 @@ function analyze(profile, market) {
     const missing = top.filter((x) => !has(x.name)).slice(0, 6);
     const unconfirmed = top.filter((x) => { const s = has(x.name); return s && !s.docs.length; }).slice(0, 6);
     return {
-      id: L.id, label: L.label, count: n, top, english: english ? english[0] : null, englishShare: english ? Math.round((english[1] / n) * 100) : 0,
+      id: L.id, label: L.label, count: own.length, estimated, top, english: english ? english[0] : null, englishShare: english ? Math.round((english[1] / n) * 100) : 0,
       years, match, engOk, yearsOk, verdict, missing, unconfirmed,
       sources: SOURCES.map((s) => ({ id: s.id, label: s.label, n: vs.filter((v) => v.source === s.id).length })).filter((s) => s.n)
     };
@@ -285,13 +289,15 @@ h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px;border-bot
 .muted{color:#6b7280}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1px solid #d6dae0;border-radius:999px;padding:3px 10px;font-size:13px}
 .chip.ok{border-color:#2f9e6e;background:#eefaf4}.lv{margin:10px 0}.lv b{display:inline-block;width:80px}.bar{display:inline-block;width:220px;height:8px;background:#eceef1;border-radius:4px;vertical-align:middle;margin:0 10px}
 .bar i{display:block;height:100%;border-radius:4px;background:#2f9e6e}.v-almost .bar i{background:#d9a21b}.v-no .bar i{background:#c0504d}
+.sk{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0 80px}.sk span{font-size:12px;border:1px solid #e3e6ea;border-radius:999px;padding:1px 8px;color:#9aa1ab}.sk .has{color:#1c1f24;border-color:#9aa1ab}.sk .confirmed{color:#1d7a52;border-color:#2f9e6e;background:#eefaf4}
 ul{margin:6px 0;padding-left:20px}@media print{body{margin:0}}</style></head><body>
 <h1>${name ? esc(name) : 'Обо мне'}</h1><div class="muted">Backend: ${esc(a.stacks.join(', '))} · опыт ${a.me.years} ${a.me.years === 1 ? 'год' : a.me.years > 1 && a.me.years < 5 ? 'года' : 'лет'} · английский ${esc(a.me.english)}</div>
-<h2>Навыки</h2><div class="chips">${a.me.skills.map((s) => `<span class="chip${s.confirmed ? ' ok' : ''}">${esc(s.name)} · ${lvl(s.level)}${s.confirmed ? ' ✓' : ''}</span>`).join('') || '<span class="muted">не указаны</span>'}</div>
+<h2>Навыки</h2><div class="chips">${a.me.skills.map((s) => `<span class="chip${s.confirmed ? ' ok' : ''}">${esc(s.name)} · ${lvl(s.level)} · ${s.confirmed ? 'подтверждено ✓' : 'есть'}</span>`).join('') || '<span class="muted">не указаны</span>'}</div>
 ${a.me.skills.some((s) => s.confirmed) ? `<h2>Документы</h2><ul>${a.me.skills.filter((s) => s.confirmed).map((s) => `<li><b>${esc(s.name)}</b>: ${s.docs.map(esc).join(', ')}</li>`).join('')}${a.me.languages.filter((l) => l.docs.length).map((l) => `<li><b>${esc(l.name)} ${esc(l.level)}</b>: ${l.docs.map((d) => esc(d.title || d.name)).join(', ')}</li>`).join('')}</ul>` : ''}
 ${a.me.languages.length ? `<h2>Языки</h2><div class="chips">${a.me.languages.map((l) => `<span class="chip${l.docs.length ? ' ok' : ''}">${esc(l.name)} ${esc(l.level)}${l.docs.length ? ' ✓' : ''}</span>`).join('')}</div>` : ''}
 <h2>Соответствие рынку</h2><div class="muted">По ${a.total} вакансиям украинских сайтов на ${date}</div>
-${a.levels.map((l) => `<div class="lv v-${l.verdict}"><b>${l.label}</b><span class="bar"><i style="width:${l.match || 0}%"></i></span>${l.match == null ? 'нет данных' : l.match + '% · ' + verdict[l.verdict]}</div>`).join('')}
+${a.levels.map((l) => `<div class="lv v-${l.verdict}"><b>${l.label}</b><span class="bar"><i style="width:${l.match || 0}%"></i></span>${l.match == null ? 'нет данных' : l.match + '% · ' + verdict[l.verdict]}<div class="sk">${l.top.map((x) => `<span class="${x.my || ''}">${esc(x.name)} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}</span>`).join('')}</div></div>`).join('')}
+<div class="muted" style="font-size:13px;margin-top:8px">% у навыка — доля вакансий, где его требуют. Зелёный ✓ — подтверждено документом, обведён — есть, серый — нет.</div>
 </body></html>`;
 }
 

@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld('api', {
   careerRefresh: () => ipcRenderer.invoke('career:refresh'),
   careerShow: () => ipcRenderer.invoke('career:show'),
   careerPickDoc: () => ipcRenderer.invoke('career:pickDoc'),
+  careerThumb: (f) => ipcRenderer.invoke('career:thumb', f),
   careerOpenDoc: (f) => ipcRenderer.invoke('career:openDoc', f),
   careerPage: () => ipcRenderer.invoke('career:page'),
   onCareerProgress: (cb) => ipcRenderer.on('career:progress', (_e, t) => cb(t)),

@@ -68,7 +68,13 @@ const esc = (h) => h.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
   assert.ok(mid.match > 0 && mid.match <= 100);
   assert.ok(a.improve.length && a.improve[0].kind === 'learn');
   assert.strictEqual(a.me.english, 'B1'); assert.strictEqual(a.me.confirmed, 1);
-  assert.strictEqual(a.levels.find((l) => l.id === 'trainee').verdict, 'nodata');
+  const tr = a.levels.find((l) => l.id === 'trainee');
+  assert.ok(tr.estimated && tr.count === 0 && tr.match != null, 'у уровня без вакансий процент считается по всем');
+  assert.ok(a.levels.every((l) => typeof l.match === 'number'), 'проценты у всех четырёх уровней');
+  assert.strictEqual(mid.top.find((x) => x.name === 'PHP').my, 'confirmed');
+  assert.strictEqual(mid.top.find((x) => x.name === 'Laravel').my, 'has');
+  assert.strictEqual(mid.top.find((x) => x.name === 'Docker').my, null);
+  assert.strictEqual(c.analyze(me, { vacancies: [] }).levels[0].verdict, 'nodata', 'совсем без вакансий — нет данных');
   // всё есть и с документами — «можно рассчитывать»
   const all = c.SKILLS.map((s) => ({ name: s.name, level: 3, docs: [{ file: 'x', name: 'x' }] }));
   const a2 = c.analyze({ ...me, years: 6, skills: all, languages: [{ name: 'English', level: 'C1', docs: [] }] }, data);

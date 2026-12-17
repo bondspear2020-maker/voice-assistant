@@ -300,9 +300,30 @@
   .scover img { width:100%; height:100%; object-fit:cover; display:block; }
   .sdur { position:absolute; right:5px; bottom:5px; padding:0 5px; border-radius:4px; background:rgba(12,13,16,.85); font-size:11px; color:#e8eaf0; }
   /* Карьера */
-  .crdocs { display:flex; flex-wrap:wrap; gap:4px; }
-  .crdoc { font-size:11.5px; padding:1px 8px; border:1px solid #2f9e6e; border-radius:999px; color:#7fd8ac; cursor:pointer; background:none; }
-  .crdoc .x { margin-left:4px; opacity:.7; }
+  .cradd { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px dashed var(--line); border-radius:10px; margin-bottom:10px; }
+  .crcombo { position:relative; flex:1.6; min-width:0; }
+  .crcombo input { width:100%; }
+  .crdrop { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:30; max-height:240px; overflow-y:auto; background:var(--bg); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.45); padding:4px; }
+  .crdrop div { padding:6px 10px; border-radius:6px; font-size:13px; cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
+  .crdrop div:hover, .crdrop div.on { background:#262a33; }
+  .crdrop div em { font-style:normal; color:var(--muted); font-size:12px; }
+  .crdocrow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .crthumbs { display:flex; flex-wrap:wrap; gap:8px; }
+  .crthumbs:empty { display:none; }
+  .crthumb { position:relative; width:72px; display:flex; flex-direction:column; gap:3px; cursor:pointer; background:none; border:0; padding:0; color:inherit; text-align:left; }
+  .crthumb .img { width:72px; height:96px; border-radius:6px; border:1px solid var(--line); background:#f4f5f7 center top / cover no-repeat; display:flex; align-items:center; justify-content:center; color:#c0504d; font-weight:700; font-size:13px; }
+  .crthumb .t { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .crthumb .x { position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; background:var(--bg); border:1px solid var(--line); font-size:11px; line-height:18px; text-align:center; color:var(--muted); }
+  .crthumb:hover .img { border-color:var(--accent); }
+  .crlist { display:flex; flex-direction:column; gap:8px; }
+  .crit { border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .crit .top { display:flex; align-items:center; gap:8px; font-size:13px; }
+  .crit .top b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .crit .top select { width:auto; }
+  .crit .top button { padding:4px 9px; flex:none; }
+  .crbadge { font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); flex:none; }
+  .crbadge.ok { border-color:#2f9e6e; color:#7fd8ac; }
+  .crview img { max-width:min(80vw, 640px); max-height:70vh; border-radius:8px; background:#fff; }
   .crcard .crme { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; }
   .crcard .crchip { font-size:12px; padding:2px 9px; border:1px solid var(--line); border-radius:999px; }
   .crcard .crchip.ok { border-color:#2f9e6e; color:#9fe6c2; }
@@ -313,6 +334,11 @@
   .crcard .crbar i { display:block; height:100%; border-radius:4px; background:#2f9e6e; }
   .crcard .v-almost .crbar i { background:#d9a21b; } .crcard .v-no .crbar i { background:#c0504d; } .crcard .v-nodata .crbar i { background:transparent; }
   .crcard .crsub { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-top:-4px; }
+  .crcard .crsk { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:4px; }
+  .crcard .crsk span { font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .crcard .crsk span.has { color:var(--text, #e6e6e6); border-color:#5b6170; }
+  .crcard .crsk span.confirmed { color:#9fe6c2; border-color:#2f9e6e; }
+  .crcard .crlegend { font-size:11.5px; color:var(--muted); margin-top:6px; }
   .crcard ul { margin:4px 0; padding-left:18px; font-size:13px; }
   /* Модуль «Оплаты» */
   #settings .pay-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
@@ -925,24 +951,28 @@
           </div>
         </div>
         <div class="group">
-          <div class="ghead"><b>Навыки</b><span>Уровень и документы-подтверждения: сертификаты Udemy, Coursera, дипломы</span></div>
-          <div class="tgrow">
-            <input id="crSkillName" list="crSkillList" placeholder="Навык: Laravel, Docker, PostgreSQL…" autocomplete="off">
-            <select id="crSkillLevel"></select>
-            <button type="button" id="btnCrSkillAdd">Добавить</button>
+          <div class="ghead"><b>Навыки</b><span>Без документа навык отмечается «есть», с документом — «подтверждено ✓»</span></div>
+          <div class="cradd" id="crSkillAdd">
+            <div class="tgrow">
+              <div class="crcombo"><input id="crSkillName" placeholder="Навык: выберите или впишите" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="crSkillDrop"><div class="crdrop" id="crSkillDrop" role="listbox" hidden></div></div>
+              <select id="crSkillLevel" aria-label="Уровень навыка"></select>
+            </div>
+            <div class="crdocrow"><div class="crthumbs" id="crSkillPend"></div><button type="button" id="btnCrSkillDoc">📎 Прикрепить документ</button></div>
+            <div class="row" style="margin:0"><button type="button" class="primary" id="btnCrSkillAdd">Сохранить навык</button></div>
           </div>
-          <datalist id="crSkillList"></datalist>
-          <div id="crSkills" class="wlist"></div>
-          <small>📎 — прикрепить документ. Навык с документом считается подтверждённым (✓).</small>
+          <div id="crSkills" class="crlist"></div>
         </div>
         <div class="group">
-          <div class="ghead"><b>Языки</b><span>Уровень по шкале A1–C2 и документ (сертификат, тест)</span></div>
-          <div class="tgrow">
-            <input id="crLangName" placeholder="Язык: Английский, Немецкий…" autocomplete="off">
-            <select id="crLangLevel"></select>
-            <button type="button" id="btnCrLangAdd">Добавить</button>
+          <div class="ghead"><b>Языки</b><span>Уровень A1–C2 и документ: сертификат или результат теста</span></div>
+          <div class="cradd" id="crLangAdd">
+            <div class="tgrow">
+              <div class="crcombo"><input id="crLangName" placeholder="Язык: Английский, Немецкий…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="crLangDrop"><div class="crdrop" id="crLangDrop" role="listbox" hidden></div></div>
+              <select id="crLangLevel" aria-label="Уровень языка"></select>
+            </div>
+            <div class="crdocrow"><div class="crthumbs" id="crLangPend"></div><button type="button" id="btnCrLangDoc">📎 Прикрепить документ</button></div>
+            <div class="row" style="margin:0"><button type="button" class="primary" id="btnCrLangAdd">Сохранить язык</button></div>
           </div>
-          <div id="crLangs" class="wlist"></div>
+          <div id="crLangs" class="crlist"></div>
         </div>
         <div class="group">
           <div class="ghead"><b>Рынок</b><span>Вакансии backend с украинских сайтов</span></div>
@@ -1775,6 +1805,8 @@ function askText(title, value = '', hint = '') {
 }
 // ---------- Карьера ----------
 let CR_META = null, crProfile = null;
+const crPend = { skill: [], lang: [] };
+const CR_LANGS = ['Английский', 'Украинский', 'Русский', 'Немецкий', 'Польский', 'Французский', 'Испанский', 'Итальянский', 'Чешский'];
 async function fillCareer() {
   if (!CR_META) CR_META = await window.api.careerMeta();
   crProfile = await window.api.careerGet();
@@ -1795,69 +1827,144 @@ async function fillCareer() {
   $('crSkillLevel').value = '2';
   $('crLangLevel').innerHTML = CR_META.cefr.map((l) => `<option>${l}</option>`).join('');
   $('crLangLevel').value = 'B1';
-  $('crSkillList').innerHTML = CR_META.skills.map((n) => `<option value="${n}">`).join('');
-  renderCareerLists(); careerStatus();
+  renderCareerLists(); renderCrPend(); careerStatus();
 }
 async function careerSave() { crProfile = await window.api.careerSave(crProfile); }
 $('crYears').addEventListener('change', () => { crProfile.years = Number($('crYears').value) || 0; careerSave(); });
 $('crTarget').addEventListener('change', () => { crProfile.target = $('crTarget').value; careerSave(); });
-// Строка навыка или языка: название · уровень · документы (📎) · ✕
-function careerRow(item, levels, onChange, onRemove) {
-  const row = mk('div', 'witem');
-  const name = mk('span', 'wname', item.name + (item.docs.length ? ' ✓' : ''));
+
+// Выпадающий список с прокруткой (вместо datalist, который в Electron уезжал за край окна)
+function crCombo(input, drop, getItems, getTaken) {
+  let hi = -1;
+  const close = () => { drop.hidden = true; input.setAttribute('aria-expanded', 'false'); hi = -1; };
+  const open = () => {
+    const q = input.value.trim().toLowerCase();
+    const taken = new Set(getTaken().map((x) => x.toLowerCase()));
+    const items = getItems().filter((n) => !q || n.toLowerCase().includes(q));
+    drop.innerHTML = '';
+    for (const n of items) {
+      const d = mk('div', null, n); d.setAttribute('role', 'option');
+      if (taken.has(n.toLowerCase())) d.appendChild(mk('em', null, 'уже есть'));
+      d.onmousedown = (e) => { e.preventDefault(); input.value = n; close(); };
+      drop.appendChild(d);
+    }
+    drop.hidden = !items.length; input.setAttribute('aria-expanded', String(!drop.hidden));
+  };
+  const mark = () => { [...drop.children].forEach((d, i) => d.classList.toggle('on', i === hi)); const el = drop.children[hi]; if (el) el.scrollIntoView({ block: 'nearest' }); };
+  input.addEventListener('focus', open);
+  input.addEventListener('click', open);
+  input.addEventListener('input', () => { hi = -1; open(); });
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (drop.hidden) open();
+      const n = drop.children.length; if (!n) return;
+      hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; mark();
+    } else if (e.key === 'Enter' && !drop.hidden && hi >= 0) { e.preventDefault(); e.stopPropagation(); input.value = drop.children[hi].firstChild.textContent; close(); }
+    else if (e.key === 'Escape' && !drop.hidden) { e.stopPropagation(); close(); }
+  });
+}
+crCombo($('crSkillName'), $('crSkillDrop'), () => CR_META ? CR_META.skills : [], () => crProfile ? crProfile.skills.map((x) => x.name) : []);
+crCombo($('crLangName'), $('crLangDrop'), () => CR_LANGS, () => crProfile ? crProfile.languages.map((x) => x.name) : []);
+
+// Миниатюра документа: картинка — как есть, PDF — первая страница (рисует основной процесс)
+const crThumbCache = new Map();
+function crThumb(doc, { onRemove } = {}) {
+  const b = mk('button', 'crthumb'); b.type = 'button'; b.title = (doc.title || doc.name) + ' — открыть';
+  const img = mk('div', 'img', /\.pdf$/i.test(doc.name) ? 'PDF' : '');
+  const t = mk('span', 't', doc.title || doc.name);
+  b.append(img, t);
+  const put = (u) => { if (u) { img.textContent = ''; img.style.backgroundImage = `url("${u}")`; } };
+  if (crThumbCache.has(doc.file)) put(crThumbCache.get(doc.file));
+  else window.api.careerThumb(doc.file).then((u) => { crThumbCache.set(doc.file, u); put(u); }).catch(() => {});
+  b.onclick = () => crView(doc);
+  if (onRemove) {
+    const x = mk('span', 'x', '✕'); x.title = 'Открепить документ';
+    x.onclick = (e) => { e.stopPropagation(); onRemove(); };
+    b.appendChild(x);
+  }
+  return b;
+}
+// Просмотр документа крупно
+function crView(doc) {
+  const veil = mk('div', 'mod-veil');
+  const dlg = mk('div', 'mod-dlg crview'); dlg.style.maxWidth = 'none'; dlg.style.alignItems = 'center';
+  dlg.appendChild(mk('b', null, doc.title || doc.name));
+  const u = crThumbCache.get(doc.file);
+  if (u) { const im = document.createElement('img'); im.src = u; im.alt = doc.title || doc.name; dlg.appendChild(im); }
+  else dlg.appendChild(mk('div', 'muted', 'Миниатюры нет — откройте файл.'));
+  const row = mk('div', 'row'); row.style.margin = '0';
+  const op = mk('button', 'primary', 'Открыть файл'); op.type = 'button'; op.onclick = () => window.api.careerOpenDoc(doc.file);
+  const cl = mk('button', null, 'Закрыть'); cl.type = 'button'; cl.onclick = () => veil.remove();
+  row.append(op, cl); dlg.appendChild(row);
+  veil.appendChild(dlg);
+  veil.onclick = (e) => { if (e.target === veil) veil.remove(); };
+  document.body.appendChild(veil);
+}
+async function crPickDoc() {
+  const d = await window.api.careerPickDoc();
+  if (!d) return null;
+  const t = await askText('Как подписать документ?', d.title, 'Например: Udemy — Node.js, Express, MongoDB');
+  if (t !== null) d.title = t.trim() || d.title;
+  return d;
+}
+function renderCrPend() {
+  for (const [k, box] of [['skill', 'crSkillPend'], ['lang', 'crLangPend']]) {
+    const el = $(box); el.innerHTML = '';
+    crPend[k].forEach((d, i) => el.appendChild(crThumb(d, { onRemove: () => { crPend[k].splice(i, 1); renderCrPend(); } })));
+  }
+}
+$('btnCrSkillDoc').onclick = async () => { const d = await crPickDoc(); if (d) { crPend.skill.push(d); renderCrPend(); } };
+$('btnCrLangDoc').onclick = async () => { const d = await crPickDoc(); if (d) { crPend.lang.push(d); renderCrPend(); } };
+
+// Карточка навыка или языка: название · статус · уровень · документы с миниатюрами
+function careerItem(item, levels, onChange, onRemove) {
+  const box = mk('div', 'crit');
+  const top = mk('div', 'top');
+  const ok = item.docs.length > 0;
+  top.append(mk('b', null, item.name), mk('span', 'crbadge' + (ok ? ' ok' : ''), ok ? 'подтверждено ✓' : 'есть'));
   const sel = document.createElement('select');
   sel.innerHTML = levels.map((l) => `<option value="${l.id || l}">${l.label || l}</option>`).join('');
   sel.value = String(item.level);
-  sel.style.width = 'auto';
   sel.onchange = () => { item.level = isNaN(Number(sel.value)) ? sel.value : Number(sel.value); onChange(); };
-  const docs = mk('span', 'crdocs');
-  for (const [i, d] of item.docs.entries()) {
-    const b = mk('button', 'crdoc', '📄 ' + (d.title || d.name)); b.type = 'button'; b.title = 'Открыть документ';
-    b.onclick = () => window.api.careerOpenDoc(d.file);
-    const x = mk('span', 'x', '✕'); x.title = 'Открепить документ';
-    x.onclick = (e) => { e.stopPropagation(); item.docs.splice(i, 1); onChange(); };
-    b.appendChild(x); docs.appendChild(b);
+  const add = mk('button', null, '📎 Документ'); add.type = 'button'; add.title = 'Прикрепить документ-подтверждение';
+  add.onclick = async () => { const d = await crPickDoc(); if (d) { item.docs.push(d); onChange(); } };
+  const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Удалить'; del.onclick = onRemove;
+  top.append(sel, add, del);
+  box.appendChild(top);
+  if (ok) {
+    const th = mk('div', 'crthumbs');
+    item.docs.forEach((d, i) => th.appendChild(crThumb(d, { onRemove: () => { item.docs.splice(i, 1); onChange(); } })));
+    box.appendChild(th);
   }
-  const clip = mk('button', null, '📎'); clip.type = 'button'; clip.title = 'Прикрепить документ (сертификат, диплом)';
-  clip.onclick = async () => {
-    const d = await window.api.careerPickDoc();
-    if (!d) return;
-    const t = await askText('Как подписать документ?', d.title, 'Например: Udemy — Node.js, Express, MongoDB');
-    if (t !== null) d.title = t.trim() || d.title;
-    item.docs.push(d); onChange();
-  };
-  const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Удалить';
-  del.onclick = onRemove;
-  row.append(name, sel, docs, clip, del);
-  return row;
+  return box;
 }
 function renderCareerLists() {
   const save = () => { careerSave().then(renderCareerLists); };
   const sb = $('crSkills'); sb.innerHTML = '';
-  if (!crProfile.skills.length) sb.appendChild(mk('div', 'muted', 'Пока пусто. Добавьте навыки, которые знаете: PHP, Laravel, Node.js, MySQL, Docker…'));
-  for (const [i, s] of crProfile.skills.entries()) sb.appendChild(careerRow(s, CR_META.skillLevels, save, () => { crProfile.skills.splice(i, 1); save(); }));
+  if (!crProfile.skills.length) sb.appendChild(mk('div', 'muted', 'Пока пусто. Выберите навык выше, при желании прикрепите документ и нажмите «Сохранить навык».'));
+  for (const [i, s] of crProfile.skills.entries()) sb.appendChild(careerItem(s, CR_META.skillLevels, save, () => { crProfile.skills.splice(i, 1); save(); }));
   const lb = $('crLangs'); lb.innerHTML = '';
-  for (const [i, l] of crProfile.languages.entries()) lb.appendChild(careerRow(l, CR_META.cefr, save, () => { crProfile.languages.splice(i, 1); save(); }));
+  for (const [i, l] of crProfile.languages.entries()) lb.appendChild(careerItem(l, CR_META.cefr, save, () => { crProfile.languages.splice(i, 1); save(); }));
 }
-$('btnCrSkillAdd').onclick = () => {
-  const n = $('crSkillName').value.trim();
-  if (!n) { $('crSkillName').focus(); return; }
-  const known = CR_META.skills.find((x) => x.toLowerCase() === n.toLowerCase());
+function crAdd(kind) {
+  const isSkill = kind === 'skill';
+  const inp = $(isSkill ? 'crSkillName' : 'crLangName');
+  const n = inp.value.trim();
+  if (!n) { inp.focus(); return; }
+  const list = isSkill ? crProfile.skills : crProfile.languages;
+  const known = (isSkill ? CR_META.skills : CR_LANGS).find((x) => x.toLowerCase() === n.toLowerCase());
   const name = known || n;
-  const old = crProfile.skills.find((x) => x.name.toLowerCase() === name.toLowerCase());
-  if (old) old.level = Number($('crSkillLevel').value); else crProfile.skills.push({ name, level: Number($('crSkillLevel').value), docs: [] });
-  $('crSkillName').value = '';
+  const level = isSkill ? Number($('crSkillLevel').value) : $('crLangLevel').value;
+  const old = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (old) { old.level = level; old.docs.push(...crPend[kind]); } else list.push({ name, level, docs: [...crPend[kind]] });
+  inp.value = ''; crPend[kind] = []; renderCrPend();
   careerSave().then(renderCareerLists);
-};
-$('crSkillName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnCrSkillAdd').click(); } });
-$('btnCrLangAdd').onclick = () => {
-  const n = $('crLangName').value.trim();
-  if (!n) { $('crLangName').focus(); return; }
-  const old = crProfile.languages.find((x) => x.name.toLowerCase() === n.toLowerCase());
-  if (old) old.level = $('crLangLevel').value; else crProfile.languages.push({ name: n, level: $('crLangLevel').value, docs: [] });
-  $('crLangName').value = '';
-  careerSave().then(renderCareerLists);
-};
+}
+$('btnCrSkillAdd').onclick = () => crAdd('skill');
+$('btnCrLangAdd').onclick = () => crAdd('lang');
+$('crSkillName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && $('crSkillDrop').hidden) { e.preventDefault(); crAdd('skill'); } });
+$('crLangName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && $('crLangDrop').hidden) { e.preventDefault(); crAdd('lang'); } });
 async function careerStatus(progress) {
   if (progress) { $('crStatus').textContent = 'Собираю вакансии: ' + progress; return; }
   const st = await window.api.careerStatus();
@@ -1876,23 +1983,29 @@ function renderCareerEvent(ev) {
   el.appendChild(head);
   const me = mk('div', 'wsec');
   me.appendChild(mk('h4', null, 'Обо мне'));
-  me.appendChild(mk('div', 'wnote', `Опыт ${ev.me.years} · английский ${ev.me.english}${ev.me.englishConfirmed ? ' ✓' : ''} · подтверждено документами: ${ev.me.confirmed} из ${ev.me.skills.length}`));
+  me.appendChild(mk('div', 'wnote', `Опыт ${ev.me.years} · английский ${ev.me.english}${ev.me.englishConfirmed ? ' — подтверждено ✓' : ''} · подтверждено документами: ${ev.me.confirmed} из ${ev.me.skills.length}`));
   const chips = mk('div', 'crme');
-  for (const s of ev.me.skills) chips.appendChild(mk('span', 'crchip' + (s.confirmed ? ' ok' : ''), s.name + (s.confirmed ? ' ✓' : '')));
+  for (const s of ev.me.skills) chips.appendChild(mk('span', 'crchip' + (s.confirmed ? ' ok' : ''), `${s.name} · ${s.confirmed ? 'подтверждено ✓' : 'есть'}`));
   if (!ev.me.skills.length) chips.appendChild(mk('span', 'muted', 'Навыки не указаны — добавьте их в Модули → Карьера.'));
   me.appendChild(chips);
   el.appendChild(me);
   const lv = mk('div', 'wsec');
   lv.appendChild(mk('h4', null, 'На что рассчитывать'));
-  const say = { yes: 'можно рассчитывать', almost: 'почти', no: 'пока рано', nodata: 'нет вакансий' };
+  const say = { yes: 'можно рассчитывать', almost: 'почти', no: 'пока рано', nodata: 'нет данных' };
   for (const l of ev.levels) {
     const r = mk('div', `crlv v-${l.verdict}${l.id === ev.target ? ' target' : ''}`);
     const bar = mk('div', 'crbar'); const i = document.createElement('i'); i.style.width = (l.match || 0) + '%'; bar.appendChild(i);
-    r.append(mk('b', null, l.label), bar, mk('span', null, l.match == null ? '—' : `${l.match}% · ${say[l.verdict]}`));
-    const req = [l.count + ' вакансий', l.english ? `английский ${l.english} (${l.englishShare}%)${l.engOk ? '' : ' — у вас ниже'}` : '', `опыт ~${l.years} г.${l.yearsOk ? '' : ' — у вас меньше'}`, l.top.slice(0, 5).map((x) => `${x.name} ${x.pct}%`).join(', ')].filter(Boolean).join(' · ');
+    r.append(mk('b', null, l.label), bar, mk('span', null, l.match == null ? 'нет данных' : `${l.match}% · ${say[l.verdict]}`));
+    const req = [l.estimated ? 'своих вакансий нет — по всем' : l.count + ' вакансий', l.english ? `английский ${l.english} (${l.englishShare}%)${l.engOk ? '' : ' — у вас ниже'}` : '', `опыт ~${l.years} г.${l.yearsOk ? '' : ' — у вас меньше'}`].filter(Boolean).join(' · ');
     r.appendChild(mk('div', 'crsub', req));
+    if (l.top.length) {
+      const sk = mk('div', 'crsk');
+      for (const x of l.top) sk.appendChild(mk('span', x.my || '', `${x.name} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}`));
+      r.appendChild(sk);
+    }
     lv.appendChild(r);
   }
+  lv.appendChild(mk('div', 'crlegend', '% у навыка — в какой доле вакансий его требуют. Зелёный ✓ — подтверждено документом, светлый — есть, серый — нет.'));
   el.appendChild(lv);
   if (ev.improve.length) {
     const im = mk('div', 'wsec');
@@ -1906,7 +2019,6 @@ function renderCareerEvent(ev) {
   const errs = Object.keys(ev.errors || {});
   if (errs.length) el.appendChild(mk('div', 'wnote', 'Не ответили: ' + errs.join(', ') + ' — данные по остальным сайтам.'));
 }
-
 // ---------- Дорамы ----------
 let DR_META = null;
 async function fillDorama() {

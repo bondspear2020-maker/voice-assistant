@@ -842,6 +842,55 @@ async function careerRefresh() {
   return careerBusy;
 }
 // Дашборд карточкой в чат; если вакансии старше суток или другие стеки — сначала обновить
+// Миниатюра документа «Карьеры» (data:URL PNG) с кешем в career-docs/.thumbs.
+// Картинка — уменьшаем; PDF — системная миниатюра (Windows), иначе первая страница
+// через встроенный просмотрщик PDF в скрытом окне.
+const careerThumbJobs = new Map();
+function careerThumb(file) {
+  const base = path.basename(String(file || ''));
+  if (!careerThumbJobs.has(base)) careerThumbJobs.set(base, careerThumbMake(base).finally(() => careerThumbJobs.delete(base)));
+  return careerThumbJobs.get(base);
+}
+async function careerThumbMake(base) {
+  const f = path.join(careerDocsDir(), base);
+  if (!base || !fs.existsSync(f)) return null;
+  const dir = path.join(careerDocsDir(), '.thumbs');
+  const cache = path.join(dir, base + '.png');
+  const url = (buf) => 'data:image/png;base64,' + buf.toString('base64');
+  if (fs.existsSync(cache)) return url(fs.readFileSync(cache));
+  const ext = path.extname(base).toLowerCase();
+  let img = null;
+  if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+    img = nativeImage.createFromPath(f);
+  } else if (ext === '.pdf') {
+    if (process.platform === 'win32' && nativeImage.createThumbnailFromPath) {
+      try { img = await nativeImage.createThumbnailFromPath(f, { width: 480, height: 640 }); } catch { img = null; }
+    }
+    if (!img || img.isEmpty()) img = await careerPdfShot(f);
+  }
+  if (!img || img.isEmpty()) return null;
+  const sz = img.getSize();
+  if (sz.width > 480) img = img.resize({ width: 480 });
+  const png = img.toPNG();
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cache, png); } catch {}
+  return url(png);
+}
+async function careerPdfShot(f) {
+  let w = null;
+  try {
+    w = new BrowserWindow({ show: false, width: 620, height: 820, paintWhenInitiallyHidden: true, webPreferences: { plugins: true, sandbox: true, contextIsolation: true } });
+    const done = w.loadURL(require('url').pathToFileURL(f).href + '#toolbar=0&navpanes=0&scrollbar=0&view=FitH');
+    await Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]);
+    await new Promise((r) => setTimeout(r, 1800)); // даём просмотрщику нарисовать страницу
+    const shot = await w.webContents.capturePage();
+    if (shot.isEmpty()) return null;
+    // обрезаем серые поля просмотрщика по бокам
+    const { width, height } = shot.getSize();
+    const cw = Math.round(width * 0.9);
+    return shot.crop({ x: Math.round((width - cw) / 2), y: 0, width: cw, height: Math.min(height, Math.round(cw * 1.35)) });
+  } catch { return null; } finally { if (w && !w.isDestroyed()) w.destroy(); }
+}
+
 async function careerShow({ refresh = false } = {}) {
   if (!careerOn()) throw new Error('Модуль «Карьера» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Карьера → «Подключить».');
   const p = careerProfile();
@@ -2336,6 +2385,7 @@ function registerIpc() {
     fs.copyFileSync(src, path.join(careerDocsDir(), file));
     return { file, name, title: name.replace(/\.[^.]+$/, '') };
   });
+  ipcMain.handle('career:thumb', (_e, file) => careerThumb(file).catch(() => null));
   ipcMain.handle('career:openDoc', async (_e, file) => {
     const f = path.join(careerDocsDir(), path.basename(String(file || '')));
     if (!fs.existsSync(f)) return false;

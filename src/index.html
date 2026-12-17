@@ -299,6 +299,21 @@
   .scover:hover, .scover:focus-visible { transform:translateY(-2px); box-shadow:0 0 0 2px var(--accent), 0 6px 14px rgba(0,0,0,.45); outline:none; }
   .scover img { width:100%; height:100%; object-fit:cover; display:block; }
   .sdur { position:absolute; right:5px; bottom:5px; padding:0 5px; border-radius:4px; background:rgba(12,13,16,.85); font-size:11px; color:#e8eaf0; }
+  /* Карьера */
+  .crdocs { display:flex; flex-wrap:wrap; gap:4px; }
+  .crdoc { font-size:11.5px; padding:1px 8px; border:1px solid #2f9e6e; border-radius:999px; color:#7fd8ac; cursor:pointer; background:none; }
+  .crdoc .x { margin-left:4px; opacity:.7; }
+  .crcard .crme { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; }
+  .crcard .crchip { font-size:12px; padding:2px 9px; border:1px solid var(--line); border-radius:999px; }
+  .crcard .crchip.ok { border-color:#2f9e6e; color:#9fe6c2; }
+  .crcard .crlv { display:grid; grid-template-columns:72px 1fr auto; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .crcard .crlv:last-child { border-bottom:0; }
+  .crcard .crlv.target b { color:var(--accent); }
+  .crcard .crbar { height:8px; border-radius:4px; background:#262a33; overflow:hidden; }
+  .crcard .crbar i { display:block; height:100%; border-radius:4px; background:#2f9e6e; }
+  .crcard .v-almost .crbar i { background:#d9a21b; } .crcard .v-no .crbar i { background:#c0504d; } .crcard .v-nodata .crbar i { background:transparent; }
+  .crcard .crsub { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-top:-4px; }
+  .crcard ul { margin:4px 0; padding-left:18px; font-size:13px; }
   /* Модуль «Оплаты» */
   #settings .pay-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
   #settings .pay-grid label { display:flex; flex-direction:column; gap:4px; margin:0; }
@@ -501,6 +516,7 @@
       <button type="button" role="tab" id="tab-eleven" data-tab="eleven" hidden aria-controls="pane-eleven" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="tl">ElevenLabs</span></button>
       <button type="button" role="tab" id="tab-pay" data-tab="pay" hidden aria-controls="pane-pay" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg><span class="tl">Оплаты</span></button>
       <button type="button" role="tab" id="tab-dorama" data-tab="dorama" hidden aria-controls="pane-dorama" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.6 2.2 1.6 4.4 0 6.5C10.4 7.4 10.4 5.2 12 3z"/><path d="M12 9.5c2.6-.9 4.7-.2 5.9 1.9-2.4.9-4.4.3-5.9-1.9zM12 9.5c-2.6-.9-4.7-.2-5.9 1.9 2.4.9 4.4.3 5.9-1.9z"/><path d="M12 9.5V21M8 21h8"/></svg><span class="tl">Дорамы</span></button>
+      <button type="button" role="tab" id="tab-career" data-tab="career" hidden aria-controls="pane-career" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg><span class="tl">Карьера</span></button>
       <button type="button" role="tab" id="tab-tg" data-tab="tg" hidden aria-controls="pane-tg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/></svg><span class="tl">Telegram</span></button>
       <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-controls="pane-reminders" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="tl">Напоминания</span></button>
       <button type="button" role="tab" id="tab-suggest" data-tab="suggest" hidden aria-controls="pane-suggest" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/></svg><span class="tl">Предложения</span></button>
@@ -898,6 +914,48 @@
           <div class="row" style="margin-top:0"><button type="button" id="btnDoramaModOff">Отключить модуль</button></div>
         </div>
       </section>
+      <section class="pane" id="pane-career" role="tabpanel" aria-labelledby="tab-career" hidden>
+        <div class="group">
+          <div class="ghead"><b>Обо мне</b><span>Сначала настройка: на её основе модуль сравнивает вас с рынком</span></div>
+          <label>Стек — какие вакансии смотреть</label>
+          <div id="crStacks" class="chips" role="group" aria-label="Стек"></div>
+          <div class="pay-grid">
+            <label>Коммерческий опыт, лет<input type="number" id="crYears" min="0" max="40" step="0.5"></label>
+            <label>Цель<select id="crTarget"></select></label>
+          </div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Навыки</b><span>Уровень и документы-подтверждения: сертификаты Udemy, Coursera, дипломы</span></div>
+          <div class="tgrow">
+            <input id="crSkillName" list="crSkillList" placeholder="Навык: Laravel, Docker, PostgreSQL…" autocomplete="off">
+            <select id="crSkillLevel"></select>
+            <button type="button" id="btnCrSkillAdd">Добавить</button>
+          </div>
+          <datalist id="crSkillList"></datalist>
+          <div id="crSkills" class="wlist"></div>
+          <small>📎 — прикрепить документ. Навык с документом считается подтверждённым (✓).</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Языки</b><span>Уровень по шкале A1–C2 и документ (сертификат, тест)</span></div>
+          <div class="tgrow">
+            <input id="crLangName" placeholder="Язык: Английский, Немецкий…" autocomplete="off">
+            <select id="crLangLevel"></select>
+            <button type="button" id="btnCrLangAdd">Добавить</button>
+          </div>
+          <div id="crLangs" class="wlist"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Рынок</b><span>Вакансии backend с украинских сайтов</span></div>
+          <div id="crSources" class="chips" role="group" aria-label="Источники"></div>
+          <div class="row" style="align-items:center"><button type="button" class="primary" id="btnCareerShow">Показать карьеру</button><button type="button" id="btnCareerRefresh">Обновить вакансии</button><button type="button" id="btnCareerPage">Страница для показа</button></div>
+          <small id="crStatus"></small>
+          <small>Голосом: «покажи карьеру», «что мне подтянуть», «обнови вакансии». Вакансии обновляются сами, если старше суток. «Страница для показа» открывается в браузере — оттуда её можно сохранить в PDF.</small>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Карьера подключена как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnCareerModOff">Отключить модуль</button></div>
+        </div>
+      </section>
       <section class="pane" id="pane-tg" role="tabpanel" aria-labelledby="tab-tg" hidden>
         <div class="group">
           <div class="ghead"><b>Аккаунт Telegram</b><span>Вход от вашего имени — как в Telegram Desktop, чтобы видеть ваши чаты и отвечать в них</span></div>
@@ -1282,6 +1340,7 @@ async function openSettings(tab) {
   if (s.invoice) payFill(s.invoice);
   sportFill(s.sport).catch(() => {});
   fillDorama().catch(() => {});
+  fillCareer().catch(() => {});
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
     if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
   $('wpTestResult').textContent = '';
@@ -1694,6 +1753,158 @@ function renderWatchEvent(ev) {
     if (sec.note) box.appendChild(mk('div', 'wnote', sec.note));
     el.appendChild(box);
   }
+}
+
+// Окно с полем ввода (prompt() в Electron не работает). Возвращает текст или null.
+function askText(title, value = '', hint = '') {
+  return new Promise((resolve) => {
+    const veil = document.createElement('div');
+    veil.className = 'mod-veil';
+    veil.innerHTML = `<div class="mod-dlg" role="dialog" aria-modal="true"><b style="font-size:15px"></b><input type="text" autocomplete="off"><div class="muted" style="font-size:12px"></div><div class="row" style="margin:0"><button type="button" class="primary">Готово</button><button type="button">Отмена</button></div></div>`;
+    veil.querySelector('b').textContent = title;
+    veil.querySelector('.muted').textContent = hint;
+    const inp = veil.querySelector('input'); inp.value = value;
+    const [ok, cancel] = veil.querySelectorAll('button');
+    const done = (v) => { veil.remove(); resolve(v); };
+    ok.onclick = () => done(inp.value);
+    cancel.onclick = () => done(null);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(inp.value); if (e.key === 'Escape') { e.stopPropagation(); done(null); } });
+    document.body.appendChild(veil);
+    inp.focus(); inp.select();
+  });
+}
+// ---------- Карьера ----------
+let CR_META = null, crProfile = null;
+async function fillCareer() {
+  if (!CR_META) CR_META = await window.api.careerMeta();
+  crProfile = await window.api.careerGet();
+  const chips = (box, list, sel, key) => {
+    box.innerHTML = '';
+    for (const x of list) {
+      const lab = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = x.id; cb.checked = sel.includes(x.id);
+      cb.onchange = () => { crProfile[key] = [...box.querySelectorAll('input:checked')].map((i) => i.value); if (!crProfile[key].length) { cb.checked = true; crProfile[key] = [cb.value]; } careerSave(); };
+      lab.append(cb, x.label); box.appendChild(lab);
+    }
+  };
+  chips($('crStacks'), CR_META.stacks, crProfile.stacks, 'stacks');
+  chips($('crSources'), CR_META.sources, crProfile.sources, 'sources');
+  $('crTarget').innerHTML = CR_META.levels.map((l) => `<option value="${l.id}">${l.label}</option>`).join('');
+  $('crTarget').value = crProfile.target;
+  $('crYears').value = crProfile.years;
+  $('crSkillLevel').innerHTML = CR_META.skillLevels.map((l) => `<option value="${l.id}">${l.label}</option>`).join('');
+  $('crSkillLevel').value = '2';
+  $('crLangLevel').innerHTML = CR_META.cefr.map((l) => `<option>${l}</option>`).join('');
+  $('crLangLevel').value = 'B1';
+  $('crSkillList').innerHTML = CR_META.skills.map((n) => `<option value="${n}">`).join('');
+  renderCareerLists(); careerStatus();
+}
+async function careerSave() { crProfile = await window.api.careerSave(crProfile); }
+$('crYears').addEventListener('change', () => { crProfile.years = Number($('crYears').value) || 0; careerSave(); });
+$('crTarget').addEventListener('change', () => { crProfile.target = $('crTarget').value; careerSave(); });
+// Строка навыка или языка: название · уровень · документы (📎) · ✕
+function careerRow(item, levels, onChange, onRemove) {
+  const row = mk('div', 'witem');
+  const name = mk('span', 'wname', item.name + (item.docs.length ? ' ✓' : ''));
+  const sel = document.createElement('select');
+  sel.innerHTML = levels.map((l) => `<option value="${l.id || l}">${l.label || l}</option>`).join('');
+  sel.value = String(item.level);
+  sel.style.width = 'auto';
+  sel.onchange = () => { item.level = isNaN(Number(sel.value)) ? sel.value : Number(sel.value); onChange(); };
+  const docs = mk('span', 'crdocs');
+  for (const [i, d] of item.docs.entries()) {
+    const b = mk('button', 'crdoc', '📄 ' + (d.title || d.name)); b.type = 'button'; b.title = 'Открыть документ';
+    b.onclick = () => window.api.careerOpenDoc(d.file);
+    const x = mk('span', 'x', '✕'); x.title = 'Открепить документ';
+    x.onclick = (e) => { e.stopPropagation(); item.docs.splice(i, 1); onChange(); };
+    b.appendChild(x); docs.appendChild(b);
+  }
+  const clip = mk('button', null, '📎'); clip.type = 'button'; clip.title = 'Прикрепить документ (сертификат, диплом)';
+  clip.onclick = async () => {
+    const d = await window.api.careerPickDoc();
+    if (!d) return;
+    const t = await askText('Как подписать документ?', d.title, 'Например: Udemy — Node.js, Express, MongoDB');
+    if (t !== null) d.title = t.trim() || d.title;
+    item.docs.push(d); onChange();
+  };
+  const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Удалить';
+  del.onclick = onRemove;
+  row.append(name, sel, docs, clip, del);
+  return row;
+}
+function renderCareerLists() {
+  const save = () => { careerSave().then(renderCareerLists); };
+  const sb = $('crSkills'); sb.innerHTML = '';
+  if (!crProfile.skills.length) sb.appendChild(mk('div', 'muted', 'Пока пусто. Добавьте навыки, которые знаете: PHP, Laravel, Node.js, MySQL, Docker…'));
+  for (const [i, s] of crProfile.skills.entries()) sb.appendChild(careerRow(s, CR_META.skillLevels, save, () => { crProfile.skills.splice(i, 1); save(); }));
+  const lb = $('crLangs'); lb.innerHTML = '';
+  for (const [i, l] of crProfile.languages.entries()) lb.appendChild(careerRow(l, CR_META.cefr, save, () => { crProfile.languages.splice(i, 1); save(); }));
+}
+$('btnCrSkillAdd').onclick = () => {
+  const n = $('crSkillName').value.trim();
+  if (!n) { $('crSkillName').focus(); return; }
+  const known = CR_META.skills.find((x) => x.toLowerCase() === n.toLowerCase());
+  const name = known || n;
+  const old = crProfile.skills.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (old) old.level = Number($('crSkillLevel').value); else crProfile.skills.push({ name, level: Number($('crSkillLevel').value), docs: [] });
+  $('crSkillName').value = '';
+  careerSave().then(renderCareerLists);
+};
+$('crSkillName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnCrSkillAdd').click(); } });
+$('btnCrLangAdd').onclick = () => {
+  const n = $('crLangName').value.trim();
+  if (!n) { $('crLangName').focus(); return; }
+  const old = crProfile.languages.find((x) => x.name.toLowerCase() === n.toLowerCase());
+  if (old) old.level = $('crLangLevel').value; else crProfile.languages.push({ name: n, level: $('crLangLevel').value, docs: [] });
+  $('crLangName').value = '';
+  careerSave().then(renderCareerLists);
+};
+async function careerStatus(progress) {
+  if (progress) { $('crStatus').textContent = 'Собираю вакансии: ' + progress; return; }
+  const st = await window.api.careerStatus();
+  const errs = Object.entries(st.errors || {}).map(([k, v]) => `${k}: ${v}`);
+  $('crStatus').textContent = st.busy ? 'Собираю вакансии…' : st.at ? `Вакансий: ${st.total}, обновлено ${new Date(st.at).toLocaleString('ru-RU')}.` + (errs.length ? ' Не ответили: ' + errs.join('; ') : '') : 'Вакансии ещё не собирались — нажмите «Показать карьеру» или «Обновить вакансии».';
+}
+window.api.onCareerProgress((t) => { if (t) careerStatus(t); else careerStatus(); });
+$('btnCareerRefresh').onclick = async () => { const b = $('btnCareerRefresh'); b.disabled = true; const r = await window.api.careerRefresh(); b.disabled = false; if (!r.ok) $('crStatus').textContent = '✗ ' + r.text; else careerStatus(); };
+$('btnCareerShow').onclick = async () => { const b = $('btnCareerShow'); b.disabled = true; const r = await window.api.careerShow(); b.disabled = false; if (!r.ok) $('crStatus').textContent = '✗ ' + r.text; else { careerStatus(); $('settings').classList.remove('open'); } };
+$('btnCareerPage').onclick = () => window.api.careerPage();
+// Дашборд в чате
+function renderCareerEvent(ev) {
+  const el = add('watchcard crcard', '');
+  const head = mk('div', 'wc-head');
+  head.append(mk('b', null, '💼 Карьера'), mk('small', 'muted', `${ev.stacks.join(', ')} · ${ev.total} вакансий · ${ev.at ? new Date(ev.at).toLocaleDateString('ru-RU') : '—'}`));
+  el.appendChild(head);
+  const me = mk('div', 'wsec');
+  me.appendChild(mk('h4', null, 'Обо мне'));
+  me.appendChild(mk('div', 'wnote', `Опыт ${ev.me.years} · английский ${ev.me.english}${ev.me.englishConfirmed ? ' ✓' : ''} · подтверждено документами: ${ev.me.confirmed} из ${ev.me.skills.length}`));
+  const chips = mk('div', 'crme');
+  for (const s of ev.me.skills) chips.appendChild(mk('span', 'crchip' + (s.confirmed ? ' ok' : ''), s.name + (s.confirmed ? ' ✓' : '')));
+  if (!ev.me.skills.length) chips.appendChild(mk('span', 'muted', 'Навыки не указаны — добавьте их в Модули → Карьера.'));
+  me.appendChild(chips);
+  el.appendChild(me);
+  const lv = mk('div', 'wsec');
+  lv.appendChild(mk('h4', null, 'На что рассчитывать'));
+  const say = { yes: 'можно рассчитывать', almost: 'почти', no: 'пока рано', nodata: 'нет вакансий' };
+  for (const l of ev.levels) {
+    const r = mk('div', `crlv v-${l.verdict}${l.id === ev.target ? ' target' : ''}`);
+    const bar = mk('div', 'crbar'); const i = document.createElement('i'); i.style.width = (l.match || 0) + '%'; bar.appendChild(i);
+    r.append(mk('b', null, l.label), bar, mk('span', null, l.match == null ? '—' : `${l.match}% · ${say[l.verdict]}`));
+    const req = [l.count + ' вакансий', l.english ? `английский ${l.english} (${l.englishShare}%)${l.engOk ? '' : ' — у вас ниже'}` : '', `опыт ~${l.years} г.${l.yearsOk ? '' : ' — у вас меньше'}`, l.top.slice(0, 5).map((x) => `${x.name} ${x.pct}%`).join(', ')].filter(Boolean).join(' · ');
+    r.appendChild(mk('div', 'crsub', req));
+    lv.appendChild(r);
+  }
+  el.appendChild(lv);
+  if (ev.improve.length) {
+    const im = mk('div', 'wsec');
+    const t = ev.levels.find((l) => l.id === ev.target);
+    im.appendChild(mk('h4', null, `Что подтянуть до ${t.label}`));
+    const ul = document.createElement('ul');
+    for (const x of ev.improve) ul.appendChild(mk('li', null, x.kind === 'learn' ? `${x.name} — нужен в ${x.pct}% вакансий` : x.kind === 'english' ? `${x.name} — требуют в ${x.pct}% вакансий` : `${x.name} — есть, но без документа (нужен в ${x.pct}%)`));
+    im.appendChild(ul);
+    el.appendChild(im);
+  }
+  const errs = Object.keys(ev.errors || {});
+  if (errs.length) el.appendChild(mk('div', 'wnote', 'Не ответили: ' + errs.join(', ') + ' — данные по остальным сайтам.'));
 }
 
 // ---------- Дорамы ----------
@@ -2722,6 +2933,7 @@ const CLIQ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ELEVEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg>';
 const DORAMA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.6 2.2 1.6 4.4 0 6.5C10.4 7.4 10.4 5.2 12 3z"/><path d="M12 9.5c2.6-.9 4.7-.2 5.9 1.9-2.4.9-4.4.3-5.9-1.9zM12 9.5c-2.6-.9-4.7-.2-5.9 1.9 2.4.9 4.4.3 5.9-1.9z"/><path d="M12 9.5V21M8 21h8"/></svg>';
+const CAREER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>';
 const MOD_TPL = [
   { id: 'gmail', name: 'Gmail', tab: 'mail', icon: GMAIL_ICON,
     text: 'Новые письма голосом, пересказ и ответы, отправка писем и отложенная отправка.' },
@@ -2742,7 +2954,9 @@ const MOD_TPL = [
   { id: 'payments', name: 'Оплаты', tab: 'pay', icon: PAY_ICON,
     text: 'Инвойсы по вашему шаблону Google Документа: даты, сумма, номер — и PDF уходит клиенту письмом. Голосом или из окна.' },
   { id: 'dorama', name: 'Дорамы', tab: 'dorama', icon: DORAMA_ICON,
-    text: 'Подборки корейских, китайских, японских, тайских дорам по жанрам и годам, списки «Смотрю» и «Просмотрено». Как IMDb, только по дорамам.' }
+    text: 'Подборки корейских, китайских, японских, тайских дорам по жанрам и годам, списки «Смотрю» и «Просмотрено». Как IMDb, только по дорамам.' },
+  { id: 'career', name: 'Карьера', tab: 'career', icon: CAREER_ICON,
+    text: 'Рынок backend-вакансий (DOU, Djinni, Work.ua, robota.ua) против ваших навыков и документов: на что можете рассчитывать и что подтянуть.' }
 ];
 let modOn = [];
 let modCur = 'home';
@@ -2816,6 +3030,7 @@ $('btnCliqModOff').onclick = () => modDisconnect('cliq');
 $('btnElevenModOff').onclick = () => modDisconnect('eleven');
 $('btnPayModOff').onclick = () => modDisconnect('payments');
 $('btnDoramaModOff').onclick = () => modDisconnect('dorama');
+$('btnCareerModOff').onclick = () => modDisconnect('career');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
   if (!confirm(`Отключить модуль ${t.name}? Он перестанет работать, пока его снова не подключат в «Шаблонах». Вход и настройки сохранятся.`)) return;
@@ -3455,6 +3670,8 @@ window.api.onEvent((ev) => {
     a.onclick = (e) => { e.preventDefault(); window.api.openUrl(ev.url); };
     if (pre && ev.text.includes(ev.title)) el.append('🎬 ' + pre, a, ev.text.slice(ev.text.indexOf(ev.title) + ev.title.length));
     else el.append('🎬 ' + ev.text + ' ', a);
+  } else if (ev.type === 'career') {
+    renderCareerEvent(ev);
   } else if (ev.type === 'sport') {
     renderSportEvent(ev);
   } else if (ev.type === 'watch') {

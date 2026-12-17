@@ -28,6 +28,7 @@ const { DailyReminders, normDaily, normItem, normTime, migrateMeals, MAX_ITEMS: 
 const { YouTubeWatcher } = require('./youtube');
 const sportLib = require('./sport');
 const doramaIntent = require('./dorama-intent');
+const careerLib = require('./career');
 const { TwitchWatcher } = require('./twitch-watch');
 const { Suggester, DAILY_LIMIT_DEFAULT: SUG_LIMIT, LANG: SUG_LANG, normLangs, parseBlocklist } = require('./suggest');
 const browsers = require('./browsers');
@@ -273,7 +274,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'payments', 'dorama'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'payments', 'dorama', 'career'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -820,6 +821,44 @@ const doramaApi = {
   list: () => doramaF().list(),
   watched: () => doramaF().watchedList()
 };
+
+// ---------- Карьера (модуль): рынок вакансий против моих навыков и документов ----------
+let careerObj = null;
+const careerM = () => careerObj || (careerObj = new careerLib.CareerMarket(path.join(app.getPath('userData'), 'career-market.json')));
+const careerProfile = () => careerLib.normProfile(loadSettings().career || {});
+const careerOn = () => modulesOn().includes('career');
+const careerDocsDir = () => { const d = path.join(app.getPath('userData'), 'career-docs'); try { fs.mkdirSync(d, { recursive: true }); } catch (_) {} return d; };
+const CAREER_STALE_MS = 24 * 60 * 60 * 1000;
+let careerBusy = null;
+async function careerRefresh() {
+  if (careerBusy) return careerBusy;
+  careerBusy = (async () => {
+    try {
+      const r = await careerM().refresh(careerProfile(), (t) => send('career:progress', t));
+      send('career:progress', '');
+      return r;
+    } finally { careerBusy = null; }
+  })();
+  return careerBusy;
+}
+// Дашборд карточкой в чат; если вакансии старше суток или другие стеки — сначала обновить
+async function careerShow({ refresh = false } = {}) {
+  if (!careerOn()) throw new Error('Модуль «Карьера» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Карьера → «Подключить».');
+  const p = careerProfile();
+  const m = careerM().data;
+  const sameStacks = Array.isArray(m.stacks) && p.stacks.every((s) => m.stacks.includes(s)) && p.sources.every((s) => (m.sources || []).includes(s));
+  if (refresh || !m.at || Date.now() - m.at > CAREER_STALE_MS || !sameStacks) {
+    send('agent:event', { type: 'info', text: 'Собираю свежие вакансии с DOU, Djinni, Work.ua и robota.ua — это займёт пару минут…' });
+    await careerRefresh();
+  }
+  const a = careerLib.analyze(p, careerM().data);
+  send('agent:event', { type: 'career', ...a });
+  const t = a.levels.find((l) => l.id === a.target);
+  if (!a.total) return 'Вакансий не нашлось — проверьте связь и источники в модуле «Карьера».';
+  const say = { yes: 'можно рассчитывать', almost: 'почти', no: 'пока рано', nodata: 'нет данных' };
+  return `Карьера: ${a.total} вакансий. ${t.label} — ${t.match == null ? 'нет данных' : t.match + '%, ' + say[t.verdict]}.` + (a.improve.length ? ' Подтянуть: ' + a.improve.slice(0, 3).map((x) => x.name).join(', ') + '.' : '');
+}
+const careerApi = { show: (o) => careerShow(o), refresh: async () => { const r = await careerShow({ refresh: true }); return r; } };
 
 let youtube = null;
 // YouTube — модуль: без него за каналами не следим
@@ -1592,6 +1631,8 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   invoiceOff: () => !modulesOn().includes('payments'),
   doramaOff: () => !doramaOn(),
   dorama: doramaApi,
+  careerOff: () => !careerOn(),
+  career: careerApi,
   sportOff: () => !sportOn(),
   sportDigest: (only) => sportNow(only),
   invoicePreview,
@@ -1658,7 +1699,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1742,7 +1783,7 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
   // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
-  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text));
+  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text));
   const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
@@ -1759,6 +1800,8 @@ async function runRequest(text, source, heard) {
       if (r.action) send('reminders:changed');
     } else if (r && r.invoice) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'инвойс' });
+    } else if (r && r.career) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'карьера' });
     } else if (r && r.dorama) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'дорамы' });
     } else if (r && r.sport) {
@@ -1775,7 +1818,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);
@@ -2276,6 +2319,34 @@ function registerIpc() {
   ipcMain.handle('watch:remove', (_e, ref) => { const r = watchF().remove(ref); send('watch:changed'); return !!r; });
   ipcMain.handle('watch:info', () => ({ shown: watchF().shownCount() }));
   ipcMain.handle('watch:resetShown', () => { watchF().resetShown(); return true; });
+  // Карьера
+  ipcMain.handle('career:meta', () => ({ levels: careerLib.LEVELS, stacks: careerLib.STACKS.map(({ id, label }) => ({ id, label })), sources: careerLib.SOURCES, cefr: careerLib.CEFR, skillLevels: careerLib.SKILL_LEVELS, skills: careerLib.SKILLS.map((s) => s.name) }));
+  ipcMain.handle('career:get', () => careerProfile());
+  ipcMain.handle('career:save', (_e, p = {}) => { const s = loadSettings(); s.career = careerLib.normProfile(p); saveSettings(s); return s.career; });
+  ipcMain.handle('career:status', () => { const m = careerM().data; return { at: m.at || 0, total: (m.vacancies || []).length, errors: m.errors || {}, busy: !!careerBusy }; });
+  ipcMain.handle('career:refresh', async () => { try { const r = await careerRefresh(); return { ok: true, total: r.vacancies.length, errors: r.errors }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('career:show', async () => { try { return { ok: true, text: await careerShow() }; } catch (e) { return { ok: false, text: e.message }; } });
+  // Документ-подтверждение: выбрать файл, копия — в папку программы
+  ipcMain.handle('career:pickDoc', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Документ-подтверждение', properties: ['openFile'], filters: [{ name: 'Документы и изображения', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx'] }] });
+    if (r.canceled || !r.filePaths.length) return null;
+    const src = r.filePaths[0];
+    const name = path.basename(src);
+    const file = `${Date.now().toString(36)}-${name.replace(/[^\w.\-]+/g, '_')}`;
+    fs.copyFileSync(src, path.join(careerDocsDir(), file));
+    return { file, name, title: name.replace(/\.[^.]+$/, '') };
+  });
+  ipcMain.handle('career:openDoc', async (_e, file) => {
+    const f = path.join(careerDocsDir(), path.basename(String(file || '')));
+    if (!fs.existsSync(f)) return false;
+    return (await shell.openPath(f)) === '';
+  });
+  ipcMain.handle('career:page', async () => {
+    const a = careerLib.analyze(careerProfile(), careerM().data);
+    const f = path.join(app.getPath('userData'), 'career-page.html');
+    fs.writeFileSync(f, careerLib.pageHtml(a, loadSettings().careerName || ''));
+    return (await shell.openPath(f)) === '';
+  });
   // Дорамы
   ipcMain.handle('dorama:meta', () => ({ genres: watchLib.GENRES.map(({ id, label }) => ({ id, label })), categories: watchLib.CATEGORIES, counts: watchLib.COUNTS, countries: watchLib.DORAMA_COUNTRIES }));
   ipcMain.handle('dorama:get', () => doramaConfig());

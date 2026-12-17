@@ -8,6 +8,7 @@ const DICT = require('./intents.json');
 const { parseInvoice } = require('./invoice-intent');
 const { parseSportCmd } = require('./sport');
 const { parseDorama } = require('./dorama-intent');
+const { parseCareer } = require('./career');
 const RI = require('./reminder-intent');
 
 // ---------- Слова ----------
@@ -409,6 +410,11 @@ class IntentHandler {
     // «Посоветуй дораму», «я смотрю дораму …» — модуль «Дорамы», без Claude
     const dr = this.deps.dorama && !(this.deps.doramaOff && this.deps.doramaOff()) ? parseDorama(text) : null;
     if (dr) return this.doramaCmd(dr);
+    // «Покажи карьеру», «что мне подтянуть», «обнови вакансии» — модуль «Карьера»
+    const cr = this.deps.career && !(this.deps.careerOff && this.deps.careerOff()) ? parseCareer(text) : null;
+    if (cr) {
+      try { return { reply: await (cr.action === 'refresh' ? this.deps.career.refresh() : this.deps.career.show()), done: true, career: true }; } catch (e) { return { reply: e.message, done: true, error: true, career: true }; }
+    }
     if (only === 'reminder') return null;
     const a = this.deps.runTool ? parseApp(text) : null;
     if (a) return this.runApp(a);

@@ -983,10 +983,17 @@ const tools = [
       return 'Подборка дорам в чате: ' + r.sections.map((s) => `${s.title.toLowerCase()} — ${s.items.length}`).join(', ') + '.';
     }
   },
+  {
+    name: 'career',
+    description: 'Модуль «Карьера»: дашборд «рынок вакансий против моих навыков» карточкой в окне — сколько вакансий backend по уровням Trainee/Junior/Middle/Senior (DOU, Djinni, Work.ua, robota.ua), ' +
+      'какие навыки требуют, на что пользователь может рассчитывать и что подтянуть. action: show — показать («покажи карьеру», «что мне подтянуть»), refresh — сначала заново собрать вакансии. Ответь одной фразой — цифры на экране.',
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['show', 'refresh'] } } },
+    run: async (i = {}, ctx = {}) => (i.action === 'refresh' ? ctx.career.refresh() : ctx.career.show())
+  },
 ];
 
 // Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).
-const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты'], ['sport_digest', 'youtube', 'YouTube'], ['dorama', 'dorama', 'Дорамы']];
+const MODULE_OF = [['yt_', 'youtube', 'YouTube'], ['get_weather', 'weather', 'Open-Meteo'], ['what_to_watch', 'imdb', 'IMDb'], ['tw_', 'twitch', 'Twitch'], ['create_invoice', 'payments', 'Оплаты'], ['sport_digest', 'youtube', 'YouTube'], ['dorama', 'dorama', 'Дорамы'], ['career', 'career', 'Карьера']];
 for (const t of tools) {
   const m = MODULE_OF.find(([p]) => t.name.startsWith(p));
   if (!m) continue;

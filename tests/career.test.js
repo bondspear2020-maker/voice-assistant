@@ -68,6 +68,16 @@ const esc = (h) => h.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
   assert.ok(mid.match > 0 && mid.match <= 100);
   assert.ok(a.improve.length && a.improve[0].kind === 'learn');
   assert.strictEqual(a.me.english, 'B1'); assert.strictEqual(a.me.confirmed, 1);
+  // коммерческий опыт по навыку
+  const meC = { ...me, skills: [{ name: 'PHP', level: 3, commercial: true }, { name: 'Laravel', level: 2 }] };
+  assert.strictEqual(c.normProfile(meC).skills[0].commercial, true);
+  assert.strictEqual(c.normProfile(meC).skills[1].commercial, false);
+  const aC = c.analyze(meC, data); const midC = aC.levels.find((l) => l.id === 'middle');
+  assert.strictEqual(midC.top.find((x) => x.name === 'PHP').com, true);
+  assert.ok(midC.noCommercial.some((x) => x.name === 'Laravel') && !midC.noCommercial.some((x) => x.name === 'PHP'));
+  assert.ok(aC.improve.some((x) => x.kind === 'commercial' && x.name === 'Laravel'));
+  assert.strictEqual(aC.me.commercial, 1);
+  assert.ok(c.pageHtml(aC).includes('коммерческий опыт 💼'));
   const tr = a.levels.find((l) => l.id === 'trainee');
   assert.ok(tr.estimated && tr.count === 0 && tr.match != null, 'у уровня без вакансий процент считается по всем');
   assert.ok(a.levels.every((l) => typeof l.match === 'number'), 'проценты у всех четырёх уровней');

@@ -318,11 +318,18 @@
   .crlist { display:flex; flex-direction:column; gap:8px; }
   .crit { border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
   .crit .top { display:flex; align-items:center; gap:8px; font-size:13px; }
-  .crit .top b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .crit .top select { width:auto; }
-  .crit .top button { padding:4px 9px; flex:none; }
+  .crit .top b { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+  .crit .top .x { margin-left:auto; }
+  .crit .top button, .crit .ctl button { padding:4px 9px; flex:none; }
+  .crit .ctl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .crit .ctl select { width:auto; }
+  .crit .ctl label.crcom { margin-right:auto; }
   .crbadge { font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); flex:none; }
   .crbadge.ok { border-color:#2f9e6e; color:#7fd8ac; }
+  .crbadge.com { border-color:#4a7fd0; color:#9cc0f5; }
+  .crcom { display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; }
+  .crcom input { width:auto; margin:0; }
+
   .crview img { max-width:min(80vw, 640px); max-height:70vh; border-radius:8px; background:#fff; }
   .crcard .crme { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; }
   .crcard .crchip { font-size:12px; padding:2px 9px; border:1px solid var(--line); border-radius:999px; }
@@ -953,12 +960,13 @@
           </div>
         </div>
         <div class="group">
-          <div class="ghead"><b>Навыки</b><span>Без документа навык отмечается «есть», с документом — «подтверждено ✓»</span></div>
+          <div class="ghead"><b>Навыки</b><span>Без документа навык отмечается «есть», с документом — «подтверждено ✓», с коммерческим опытом — 💼</span></div>
           <div class="cradd" id="crSkillAdd">
             <div class="tgrow">
               <div class="crcombo"><input id="crSkillName" placeholder="Навык: выберите или впишите" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="crSkillDrop"><div class="crdrop" id="crSkillDrop" role="listbox" hidden></div></div>
               <select id="crSkillLevel" aria-label="Уровень навыка"></select>
             </div>
+            <label class="crcom"><input type="checkbox" id="crSkillCom"> Есть коммерческий опыт с этим навыком (использовал на работе, в реальных проектах)</label>
             <div class="crdocrow"><div class="crthumbs" id="crSkillPend"></div><button type="button" id="btnCrSkillDoc">📎 Прикрепить документ</button></div>
             <div class="row" style="margin:0"><button type="button" class="primary" id="btnCrSkillAdd">Сохранить навык</button></div>
           </div>
@@ -1920,11 +1928,20 @@ $('btnCrSkillDoc').onclick = async () => { const d = await crPickDoc(); if (d) {
 $('btnCrLangDoc').onclick = async () => { const d = await crPickDoc(); if (d) { crPend.lang.push(d); renderCrPend(); } };
 
 // Карточка навыка или языка: название · статус · уровень · документы с миниатюрами
-function careerItem(item, levels, onChange, onRemove) {
+function careerItem(item, levels, onChange, onRemove, isSkill) {
   const box = mk('div', 'crit');
   const top = mk('div', 'top');
   const ok = item.docs.length > 0;
-  top.append(mk('b', null, item.name), mk('span', 'crbadge' + (ok ? ' ok' : ''), ok ? 'подтверждено ✓' : 'есть'));
+  top.append(mk('b', null, item.name));
+  if (isSkill && item.commercial) top.appendChild(mk('span', 'crbadge com', '💼 коммерческий'));
+  top.appendChild(mk('span', 'crbadge' + (ok ? ' ok' : ''), ok ? 'подтверждено ✓' : 'есть'));
+  const ctl = mk('div', 'ctl');
+  if (isSkill) {
+    const lab = mk('label', 'crcom'); lab.title = 'Использовали навык на работе, в реальных проектах';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!item.commercial;
+    cb.onchange = () => { item.commercial = cb.checked; onChange(); };
+    lab.append(cb, 'Коммерческий опыт'); ctl.appendChild(lab);
+  }
   const sel = document.createElement('select');
   sel.innerHTML = levels.map((l) => `<option value="${l.id || l}">${l.label || l}</option>`).join('');
   sel.value = String(item.level);
@@ -1932,8 +1949,9 @@ function careerItem(item, levels, onChange, onRemove) {
   const add = mk('button', null, '📎 Документ'); add.type = 'button'; add.title = 'Прикрепить документ-подтверждение';
   add.onclick = async () => { const d = await crPickDoc(); if (d) { item.docs.push(d); onChange(); } };
   const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Удалить'; del.onclick = onRemove;
-  top.append(sel, add, del);
-  box.appendChild(top);
+  top.appendChild(del);
+  ctl.append(sel, add);
+  box.append(top, ctl);
   if (ok) {
     const th = mk('div', 'crthumbs');
     item.docs.forEach((d, i) => th.appendChild(crThumb(d, { onRemove: () => { item.docs.splice(i, 1); onChange(); } })));
@@ -1945,7 +1963,7 @@ function renderCareerLists() {
   const save = () => { careerSave().then(renderCareerLists); };
   const sb = $('crSkills'); sb.innerHTML = '';
   if (!crProfile.skills.length) sb.appendChild(mk('div', 'muted', 'Пока пусто. Выберите навык выше, при желании прикрепите документ и нажмите «Сохранить навык».'));
-  for (const [i, s] of crProfile.skills.entries()) sb.appendChild(careerItem(s, CR_META.skillLevels, save, () => { crProfile.skills.splice(i, 1); save(); }));
+  for (const [i, s] of crProfile.skills.entries()) sb.appendChild(careerItem(s, CR_META.skillLevels, save, () => { crProfile.skills.splice(i, 1); save(); }, true));
   const lb = $('crLangs'); lb.innerHTML = '';
   for (const [i, l] of crProfile.languages.entries()) lb.appendChild(careerItem(l, CR_META.cefr, save, () => { crProfile.languages.splice(i, 1); save(); }));
 }
@@ -1959,7 +1977,9 @@ function crAdd(kind) {
   const name = known || n;
   const level = isSkill ? Number($('crSkillLevel').value) : $('crLangLevel').value;
   const old = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
-  if (old) { old.level = level; old.docs.push(...crPend[kind]); } else list.push({ name, level, docs: [...crPend[kind]] });
+  const com = isSkill && $('crSkillCom').checked;
+  if (old) { old.level = level; old.docs.push(...crPend[kind]); if (isSkill) old.commercial = com; } else list.push(isSkill ? { name, level, commercial: com, docs: [...crPend[kind]] } : { name, level, docs: [...crPend[kind]] });
+  if (isSkill) $('crSkillCom').checked = false;
   inp.value = ''; crPend[kind] = []; renderCrPend();
   careerSave().then(renderCareerLists);
 }
@@ -1985,9 +2005,9 @@ function renderCareerEvent(ev) {
   el.appendChild(head);
   const me = mk('div', 'wsec');
   me.appendChild(mk('h4', null, 'Обо мне'));
-  me.appendChild(mk('div', 'wnote', `Опыт ${ev.me.years} · английский ${ev.me.english}${ev.me.englishConfirmed ? ' — подтверждено ✓' : ''} · подтверждено документами: ${ev.me.confirmed} из ${ev.me.skills.length}`));
+  me.appendChild(mk('div', 'wnote', `Опыт ${ev.me.years} · английский ${ev.me.english}${ev.me.englishConfirmed ? ' — подтверждено ✓' : ''} · с коммерческим опытом: ${ev.me.commercial || 0} из ${ev.me.skills.length} · подтверждено документами: ${ev.me.confirmed} из ${ev.me.skills.length}`));
   const chips = mk('div', 'crme');
-  for (const s of ev.me.skills) chips.appendChild(mk('span', 'crchip' + (s.confirmed ? ' ok' : ''), `${s.name} · ${s.confirmed ? 'подтверждено ✓' : 'есть'}`));
+  for (const s of ev.me.skills) chips.appendChild(mk('span', 'crchip' + (s.confirmed ? ' ok' : ''), `${s.name}${s.commercial ? ' · 💼' : ''} · ${s.confirmed ? 'подтверждено ✓' : 'есть'}`));
   if (!ev.me.skills.length) chips.appendChild(mk('span', 'muted', 'Навыки не указаны — добавьте их в Модули → Карьера.'));
   me.appendChild(chips);
   el.appendChild(me);
@@ -2003,19 +2023,19 @@ function renderCareerEvent(ev) {
     if (l.reasons && l.reasons.length) r.appendChild(mk('div', 'crwhy', (l.verdict === 'no' ? 'Пока рано: ' : 'Почти, мешает: ') + l.reasons.join('; ')));
     if (l.top.length) {
       const sk = mk('div', 'crsk');
-      for (const x of l.top) sk.appendChild(mk('span', x.my || '', `${x.name} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}`));
+      for (const x of l.top) sk.appendChild(mk('span', x.my || '', `${x.name} ${x.pct}%${x.com ? ' 💼' : ''}${x.my === 'confirmed' ? ' ✓' : ''}`));
       r.appendChild(sk);
     }
     lv.appendChild(r);
   }
-  lv.appendChild(mk('div', 'crlegend', '% у навыка — в какой доле вакансий его требуют. Зелёный ✓ — подтверждено документом, светлый — есть, серый — нет.'));
+  lv.appendChild(mk('div', 'crlegend', '% у навыка — в какой доле вакансий его требуют. Зелёный ✓ — подтверждено документом, 💼 — коммерческий опыт, светлый — есть, серый — нет.'));
   el.appendChild(lv);
   if (ev.improve.length) {
     const im = mk('div', 'wsec');
     const t = ev.levels.find((l) => l.id === ev.target);
     im.appendChild(mk('h4', null, `Что подтянуть до ${t.label}`));
     const ul = document.createElement('ul');
-    for (const x of ev.improve) ul.appendChild(mk('li', null, x.kind === 'learn' ? `${x.name} — нужен в ${x.pct}% вакансий` : x.kind === 'english' ? `${x.name} — уровень выше вашего просят в ${x.pct}% вакансий` : `${x.name} — есть, но без документа (нужен в ${x.pct}%)`));
+    for (const x of ev.improve) ul.appendChild(mk('li', null, x.kind === 'learn' ? `${x.name} — нужен в ${x.pct}% вакансий` : x.kind === 'english' ? `${x.name} — уровень выше вашего просят в ${x.pct}% вакансий` : x.kind === 'commercial' ? `${x.name} — знаете, но без коммерческого опыта (нужен в ${x.pct}%)` : `${x.name} — есть, но без документа (нужен в ${x.pct}%)`));
     im.appendChild(ul);
     el.appendChild(im);
   }

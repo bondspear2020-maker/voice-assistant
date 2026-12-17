@@ -57,6 +57,7 @@ function normProfile(p = {}) {
     years: Math.max(0, Math.min(40, Number(p.years) || 0)),
     skills: (Array.isArray(p.skills) ? p.skills : []).filter((s) => s && String(s.name || '').trim()).map((s) => ({
       name: String(s.name).trim().slice(0, 60), level: [1, 2, 3].includes(Number(s.level)) ? Number(s.level) : 2,
+      commercial: !!s.commercial,
       docs: (Array.isArray(s.docs) ? s.docs : []).map(doc).filter(Boolean)
     })),
     languages: (Array.isArray(p.languages) ? p.languages : DEFAULT_PROFILE.languages).filter((l) => l && String(l.name || '').trim()).map((l) => ({
@@ -231,7 +232,7 @@ function analyze(profile, market) {
     const freq = {};
     for (const v of vs) for (const s of v.skills) freq[s] = (freq[s] || 0) + 1;
     const top = Object.entries(freq).map(([name, c]) => ({ name, pct: Math.round((c / n) * 100) })).filter((x) => x.pct >= 10).sort((a, b) => b.pct - a.pct).slice(0, 15)
-      .map((x) => { const s = has(x.name); return { ...x, my: !s ? null : s.docs.length ? 'confirmed' : 'has' }; });
+      .map((x) => { const s = has(x.name); return { ...x, my: !s ? null : s.docs.length ? 'confirmed' : 'has', com: !!(s && s.commercial) }; });
     // английский: чаще всего встречающийся уровень
     const eng = {};
     for (const v of vs) if (v.english) eng[v.english] = (eng[v.english] || 0) + 1;
@@ -256,9 +257,10 @@ function analyze(profile, market) {
     const few = !estimated && n > 0 && n < 10;
     const missing = top.filter((x) => !has(x.name)).slice(0, 6);
     const unconfirmed = top.filter((x) => { const s = has(x.name); return s && !s.docs.length; }).slice(0, 6);
+    const noCommercial = top.filter((x) => x.my && !x.com).slice(0, 6);
     return {
       id: L.id, label: L.label, count: own.length, estimated, top, english: english ? english[0] : null, englishShare: english ? Math.round((english[1] / n) * 100) : 0,
-      years, match, engOk, engAbove, yearsOk, verdict, reasons, few, missing, unconfirmed,
+      years, match, engOk, engAbove, yearsOk, verdict, reasons, few, missing, unconfirmed, noCommercial,
       sources: SOURCES.map((s) => ({ id: s.id, label: s.label, n: vs.filter((v) => v.source === s.id).length })).filter((s) => s.n)
     };
   });
@@ -267,11 +269,12 @@ function analyze(profile, market) {
   const confirmed = p.skills.filter((s) => s.docs.length).length;
   return {
     at: market && market.at || 0, stacks: p.stacks.map((s) => STACKS.find((x) => x.id === s).label), total: vac.length, errors: market && market.errors || {},
-    me: { years: p.years, english: englishLevel(p), englishConfirmed: !!(p.languages.find((x) => isEnglish(x.name)) || { docs: [] }).docs.length, skills: p.skills.map((s) => ({ name: s.name, level: s.level, confirmed: s.docs.length > 0, docs: s.docs.map((d) => d.title || d.name) })), languages: p.languages, confirmed },
+    me: { years: p.years, english: englishLevel(p), englishConfirmed: !!(p.languages.find((x) => isEnglish(x.name)) || { docs: [] }).docs.length, commercial: p.skills.filter((s) => s.commercial).length, skills: p.skills.map((s) => ({ name: s.name, level: s.level, commercial: s.commercial, confirmed: s.docs.length > 0, docs: s.docs.map((d) => d.title || d.name) })), languages: p.languages, confirmed },
     target: p.target, levels,
     improve: target ? [
       ...target.missing.map((x) => ({ kind: 'learn', name: x.name, pct: x.pct })),
       ...(target.engOk || !target.english ? [] : [{ kind: 'english', name: `Английский ${target.english}`, pct: target.engAbove }]),
+      ...target.noCommercial.slice(0, 3).map((x) => ({ kind: 'commercial', name: x.name, pct: x.pct })),
       ...target.unconfirmed.slice(0, 3).map((x) => ({ kind: 'confirm', name: x.name, pct: x.pct }))
     ] : []
   };
@@ -301,12 +304,12 @@ h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px;border-bot
 .sk{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0 80px}.sk span{font-size:12px;border:1px solid #e3e6ea;border-radius:999px;padding:1px 8px;color:#9aa1ab}.sk .has{color:#1c1f24;border-color:#9aa1ab}.sk .confirmed{color:#1d7a52;border-color:#2f9e6e;background:#eefaf4}
 ul{margin:6px 0;padding-left:20px}@media print{body{margin:0}}</style></head><body>
 <h1>${name ? esc(name) : 'Обо мне'}</h1><div class="muted">Backend: ${esc(a.stacks.join(', '))} · опыт ${a.me.years} ${a.me.years === 1 ? 'год' : a.me.years > 1 && a.me.years < 5 ? 'года' : 'лет'} · английский ${esc(a.me.english)}</div>
-<h2>Навыки</h2><div class="chips">${a.me.skills.map((s) => `<span class="chip${s.confirmed ? ' ok' : ''}">${esc(s.name)} · ${lvl(s.level)} · ${s.confirmed ? 'подтверждено ✓' : 'есть'}</span>`).join('') || '<span class="muted">не указаны</span>'}</div>
+<h2>Навыки</h2><div class="chips">${a.me.skills.map((s) => `<span class="chip${s.confirmed ? ' ok' : ''}">${esc(s.name)} · ${lvl(s.level)}${s.commercial ? ' · коммерческий опыт 💼' : ''} · ${s.confirmed ? 'подтверждено ✓' : 'есть'}</span>`).join('') || '<span class="muted">не указаны</span>'}</div>
 ${a.me.skills.some((s) => s.confirmed) ? `<h2>Документы</h2><ul>${a.me.skills.filter((s) => s.confirmed).map((s) => `<li><b>${esc(s.name)}</b>: ${s.docs.map(esc).join(', ')}</li>`).join('')}${a.me.languages.filter((l) => l.docs.length).map((l) => `<li><b>${esc(l.name)} ${esc(l.level)}</b>: ${l.docs.map((d) => esc(d.title || d.name)).join(', ')}</li>`).join('')}</ul>` : ''}
 ${a.me.languages.length ? `<h2>Языки</h2><div class="chips">${a.me.languages.map((l) => `<span class="chip${l.docs.length ? ' ok' : ''}">${esc(l.name)} ${esc(l.level)}${l.docs.length ? ' ✓' : ''}</span>`).join('')}</div>` : ''}
 <h2>Соответствие рынку</h2><div class="muted">По ${a.total} вакансиям украинских сайтов на ${date}</div>
-${a.levels.map((l) => `<div class="lv v-${l.verdict}"><b>${l.label}</b><span class="bar"><i style="width:${l.match || 0}%"></i></span>${l.match == null ? 'нет данных' : 'навыки ' + l.match + '% · ' + verdict[l.verdict]}${l.reasons.length ? `<div class="muted" style="margin-left:80px;font-size:13px">${l.reasons.map(esc).join(' · ')}</div>` : ''}<div class="sk">${l.top.map((x) => `<span class="${x.my || ''}">${esc(x.name)} ${x.pct}%${x.my === 'confirmed' ? ' ✓' : ''}</span>`).join('')}</div></div>`).join('')}
-<div class="muted" style="font-size:13px;margin-top:8px">% у навыка — доля вакансий, где его требуют. Зелёный ✓ — подтверждено документом, обведён — есть, серый — нет.</div>
+${a.levels.map((l) => `<div class="lv v-${l.verdict}"><b>${l.label}</b><span class="bar"><i style="width:${l.match || 0}%"></i></span>${l.match == null ? 'нет данных' : 'навыки ' + l.match + '% · ' + verdict[l.verdict]}${l.reasons.length ? `<div class="muted" style="margin-left:80px;font-size:13px">${l.reasons.map(esc).join(' · ')}</div>` : ''}<div class="sk">${l.top.map((x) => `<span class="${x.my || ''}">${esc(x.name)} ${x.pct}%${x.com ? ' 💼' : ''}${x.my === 'confirmed' ? ' ✓' : ''}</span>`).join('')}</div></div>`).join('')}
+<div class="muted" style="font-size:13px;margin-top:8px">% у навыка — доля вакансий, где его требуют. Зелёный ✓ — подтверждено документом, 💼 — коммерческий опыт, обведён — есть, серый — нет.</div>
 </body></html>`;
 }
 

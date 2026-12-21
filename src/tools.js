@@ -545,6 +545,34 @@ const tools = [
     }
   },
   {
+    name: 'schedule_plan',
+    description: 'Расписание дня (Напоминания → Расписание): список «время — дело» на выбранные дни; в каждое время помощник напоминает голосом. ' +
+      '«Составь расписание на завтра: в 9 собеседование, в 11 регистрация…» — action create: title, items [{time ЧЧ:ММ, end? ЧЧ:ММ, text}], from (ГГГГ-ММ-ДД, по умолчанию сегодня), to (ГГГГ-ММ-ДД; не указывать — один день; пустая строка — без конца), days (дни недели 1=пн…7=вс, необязательно), before (за сколько минут напоминать: 0, 5, 10, 15, 30). ' +
+      'Чтобы изменить существующее — create с его id и всеми пунктами. list — все расписания (с id); show — план на день (day: 0 сегодня, 1 завтра) карточкой в чате; remove — удалить (id или title). Даты считай от сегодняшней.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'list', 'show', 'remove'] },
+        id: { type: 'string' }, title: { type: 'string' },
+        items: { type: 'array', items: { type: 'object', properties: { time: { type: 'string' }, end: { type: 'string' }, text: { type: 'string' } }, required: ['time', 'text'] } },
+        from: { type: 'string' }, to: { type: 'string' }, days: { type: 'array', items: { type: 'integer' } }, before: { type: 'integer' }, day: { type: 'integer' }
+      },
+      required: ['action']
+    },
+    run: async (i = {}, ctx = {}) => {
+      try {
+        if (i.action === 'show') return await ctx.schedule.show(i.day || 0);
+        if (i.action === 'remove') return ctx.schedule.remove(i.id || i.title);
+        if (i.action === 'list') {
+          const l = ctx.schedule.list();
+          return l.length ? l.map((p) => `${p.id} · «${p.title}» · ${p.whenText} · ${p.items.length} п.${p.on ? '' : ' (выключено)'}`).join('\n') : 'Расписаний нет.';
+        }
+        const p = ctx.schedule.create({ id: i.id, title: i.title, items: i.items, from: i.from, to: i.to === undefined ? undefined : i.to, days: i.days, before: i.before });
+        return `Расписание «${p.title}» сохранено: ${p.whenText}, пунктов: ${p.items.length}${p.before ? `, напоминание за ${p.before} мин` : ''}.`;
+      } catch (e) { return 'Ошибка: ' + e.message; }
+    }
+  },
+  {
     name: 'scheduled_reminder',
     description:
       'Запланированные напоминания («запланируй напоминание …» — всегда сюда) — ЕЖЕДНЕВНЫЕ, со своим названием и временем (список в настройках «Напоминания» → «Запланированные напоминания»). ' +

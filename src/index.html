@@ -341,6 +341,50 @@
   .crcard .crbar i { display:block; height:100%; border-radius:4px; background:#2f9e6e; }
   .crcard .v-almost .crbar i { background:#d9a21b; } .crcard .v-no .crbar i { background:#c0504d; } .crcard .v-nodata .crbar i { background:transparent; }
   .crcard .crsub { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-top:-4px; }
+  /* Расписание (Напоминания) */
+  .schtoday { display:flex; flex-direction:column; gap:2px; font-size:13px; }
+  .schtoday:empty { display:none; }
+  .schtoday .h { font-size:12px; color:var(--muted); margin-bottom:2px; }
+  .schrow { display:grid; grid-template-columns:96px 1fr auto; gap:10px; padding:3px 0; }
+  .schrow .t { font-variant-numeric:tabular-nums; color:var(--muted); }
+  .schrow.past { opacity:.45; }
+  .schrow.next .t, .schrow.next .x { color:var(--accent); font-weight:600; }
+  .schrow .p { color:var(--muted); font-size:12px; }
+  .schlist { display:flex; flex-direction:column; gap:8px; }
+  .schlist:empty { display:none; }
+  .schcard { border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:grid; grid-template-columns:1fr auto; gap:6px 14px; }
+  .schcard.off { opacity:.55; }
+  .schcard .top { display:flex; align-items:center; gap:8px; }
+  .schcard .top b { font-size:14px; }
+  .schcard .meta { font-size:12px; color:var(--muted); }
+  .schcard .acts { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .schcard .acts button { padding:4px 10px; }
+  .schcard .acts label { margin:0 auto 0 0; }
+  .schcard .calcol { grid-row:1 / span 2; grid-column:2; }
+  .cal { display:inline-grid; grid-template-columns:repeat(7, 20px); gap:2px; font-size:10.5px; text-align:center; align-content:start; }
+  .cal .mh { grid-column:1 / -1; font-size:11px; color:var(--muted); text-align:left; margin-bottom:1px; }
+  .cal .wd { color:var(--muted); font-size:9.5px; }
+  .cal span { height:18px; line-height:18px; border-radius:4px; color:#6f778a; }
+  .cal span.on { background:var(--accent); color:#1a1410; font-weight:700; }
+  .cal span.today { outline:1px solid var(--text); }
+  .cals { display:flex; gap:14px; flex-wrap:wrap; }
+  .schfmt { font-size:11.5px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; overflow:auto; margin:6px 0; }
+  .scheditor { max-width:760px !important; width:100%; }
+  .scheditor label { display:flex; flex-direction:column; gap:4px; }
+  .scheditor input:not([type=checkbox]), .scheditor select { width:100%; }
+  #settings input[type=time] { color-scheme:dark; }
+  .scheditor .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .scheditor .wdays { display:flex; gap:4px; flex-wrap:wrap; }
+  .scheditor .wdays label { display:flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:999px; padding:2px 10px; cursor:pointer; margin:0; font-size:12.5px; }
+  .scheditor .wdays label:has(input:checked) { border-color:var(--accent); color:var(--accent); }
+  .scheditor .wdays input { width:auto; margin:0; }
+  .scheditor .items { display:flex; flex-direction:column; gap:6px; }
+  .scheditor .it { display:grid; grid-template-columns:110px 14px 110px 1fr auto; gap:6px; align-items:center; }
+  .scheditor .it input[type=time] { width:100%; }
+  .scheditor .it .dash { color:var(--muted); text-align:center; }
+  .scheditor .it button { padding:4px 9px; }
+  .scheditor .foot { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; }
+  .schcardchat .schrow { padding:4px 14px; }
   /* Собеседование (модуль «Карьера») */
   #ivPanel { position:absolute; inset:0; z-index:12; background:var(--bg); display:none; flex-direction:column; }
   #ivPanel.open { display:flex; }
@@ -1137,6 +1181,33 @@
       </section>
       <section class="pane" id="pane-reminders" role="tabpanel" aria-labelledby="tab-reminders" hidden>
         <div class="group">
+          <div class="ghead"><b>Расписание</b><span>План дня по времени — на день, неделю, месяц или свой период. Помощник напомнит о каждом пункте</span></div>
+          <div id="schToday" class="schtoday"></div>
+          <div id="schList" class="schlist"></div>
+          <div class="row" style="margin-top:2px;flex-wrap:wrap">
+            <button type="button" class="primary" id="btnSchImport">📂 Загрузить JSON</button>
+            <button type="button" id="btnSchPaste">Вставить JSON текстом</button>
+            <button type="button" id="btnSchNew">+ Новое расписание</button>
+            <button type="button" id="btnSchShow">Показать сегодня в чате</button>
+          </div>
+          <small id="schMsg"></small>
+          <details style="margin-top:4px"><summary class="muted" style="cursor:pointer">Формат файла</summary>
+<pre class="schfmt">{
+  "title": "План на 22 декабря",
+  "from": "2026-12-22",        // с какого дня (необязательно)
+  "to": "2026-12-28",          // по какой; нет — один день, "" — без конца
+  "days": ["пн","вт","ср","чт","пт"],  // необязательно — только эти дни
+  "before": 5,                 // напомнить за 5 минут (0, 5, 10, 15, 30)
+  "items": [
+    { "time": "08:30", "end": "09:00", "text": "Просмотр вакансий" },
+    { "time": "09:00", "text": "Квиз «Собеседование»" }
+  ]
+}</pre>
+            <small>Дни и время можно не указывать в файле — их выбираете при загрузке. «⤓ JSON» у расписания сохраняет его в таком виде: файл можно поправить где угодно (или попросить Claude) и загрузить снова — с тем же id расписание заменится.</small>
+          </details>
+          <small>Голосом: «что у меня по расписанию», «расписание на завтра». Составить голосом: «составь расписание на завтра: в 9 собеседование, в 11 регистрация на Upwork…» (через Claude).</small>
+        </div>
+        <div class="group">
           <div class="ghead"><b>Запланированные напоминания</b><span>Каждый день в заданное время помощник скажет напоминание голосом</span></div>
           <div id="dailyList"></div>
           <div class="row" style="margin-top:2px"><button type="button" id="btnDailyAdd">+ Добавить напоминание</button></div>
@@ -1507,6 +1578,7 @@ async function openSettings(tab) {
   $('autostartRow').style.display = s.autostartAvailable ? '' : 'none';
   renderScheduled();
   renderDaily(s.daily);
+  fillSchedule().catch(() => {});
   fillBrowsers(s.browser, s.browserPath);
   $('twWatch').checked = s.twWatch; $('twResult').textContent = ''; $('twInput').value = ''; $('ytWatch').checked = s.ytWatch; $('ytSkipShorts').checked = s.ytSkipShorts; $('ytResult').textContent = ''; $('ytInput').value = '';
   renderYt(); renderTw();
@@ -1912,7 +1984,7 @@ function askText(title, value = '', hint = '') {
     ok.onclick = () => done(inp.value);
     cancel.onclick = () => done(null);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(inp.value); if (e.key === 'Escape') { e.stopPropagation(); done(null); } });
-    document.body.appendChild(veil);
+    ($('settings').classList.contains('open') ? $('settings') : document.body).appendChild(veil);
     inp.focus(); inp.select();
   });
 }
@@ -2340,6 +2412,184 @@ function sportRow(items) {
   new ResizeObserver(sync).observe(row);
   box.append(prev, row, next);
   return box;
+}
+// ---------- Расписание (Напоминания) ----------
+const SCH_WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const SCH_MON = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const sYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const sParse = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const sAdd = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const sIso = (d) => ((d.getDay() + 6) % 7) + 1;
+const sPl = (n, a, b, c) => { const d = n % 10, dd = n % 100; return `${n} ${d === 1 && dd !== 11 ? a : d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? b : c}`; };
+const sNowHm = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; };
+function schActive(when, d) { const y = sYmd(d); return y >= when.from && (!when.to || y <= when.to) && when.days.includes(sIso(d)); }
+// Мини-календарь месяца: дни, когда работает расписание, подсвечены
+function schCal(when, month) {
+  const g = mk('div', 'cal');
+  g.appendChild(mk('div', 'mh', SCH_MON[month.getMonth()] + ' ' + month.getFullYear()));
+  for (const w of SCH_WD) g.appendChild(mk('span', 'wd', w[0]));
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  for (let i = 1; i < sIso(first); i++) g.appendChild(mk('span', null, ''));
+  const today = sYmd(new Date());
+  for (let d = new Date(first); d.getMonth() === first.getMonth(); d = sAdd(d, 1)) {
+    g.appendChild(mk('span', (schActive(when, d) ? 'on' : '') + (sYmd(d) === today ? ' today' : ''), String(d.getDate())));
+  }
+  return g;
+}
+function schCals(when, max = 2) { // месяцы, которые захватывает период (не больше max)
+  const box = mk('div', 'cals');
+  const f = sParse(when.from) || new Date(), t = sParse(when.to) || f;
+  let m = new Date(f.getFullYear(), f.getMonth(), 1);
+  for (let i = 0; i < max && m <= t; i++, m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) box.appendChild(schCal(when, m));
+  return box;
+}
+function schRows(items, isToday) {
+  const hm = sNowHm();
+  const next = isToday ? items.find((x) => x.time >= hm) : null;
+  return items.map((it) => {
+    const r = mk('div', 'schrow' + (isToday && it.time < hm && it !== next ? ' past' : '') + (it === next ? ' next' : ''));
+    r.append(mk('span', 't', it.time + (it.end ? '–' + it.end : '')), mk('span', 'x', it.text), mk('span', 'p', it.plan || ''));
+    if (it.note) r.title = it.note;
+    return r;
+  });
+}
+async function fillSchedule() {
+  const st = await window.api.scheduleList();
+  const td = $('schToday'); td.innerHTML = '';
+  if (st.today.length) {
+    td.appendChild(mk('div', 'h', 'Сегодня, ' + new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })));
+    for (const r of schRows(st.today, true)) td.appendChild(r);
+  }
+  const box = $('schList'); box.innerHTML = '';
+  for (const p of st.plans) {
+    const c = mk('div', 'schcard' + (p.on ? '' : ' off'));
+    const left = mk('div');
+    const top = mk('div', 'top'); top.append(mk('b', null, p.title));
+    left.append(top, mk('div', 'meta', `${p.whenText} · ${sPl(p.items.length, 'пункт', 'пункта', 'пунктов')} · ${p.items[0].time}–${(p.items[p.items.length - 1].end || p.items[p.items.length - 1].time)}${p.before ? ` · напомнит за ${p.before} мин` : ''}`));
+    c.appendChild(left);
+    const cals = schCals(p.when, 1); cals.classList.add('calcol'); c.appendChild(cals);
+    const acts = mk('div', 'acts');
+    const lab = mk('label', 'check'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = p.on;
+    cb.onchange = () => window.api.scheduleSave({ ...p, on: cb.checked }); lab.append(cb, ' Работает');
+    const ed = mk('button', null, '✎ Изменить'); ed.type = 'button'; ed.onclick = () => schEditor(p);
+    const ex = mk('button', null, '⤓ JSON'); ex.type = 'button'; ex.title = 'Сохранить в файл — поправить и загрузить снова';
+    ex.onclick = async () => { const r = await window.api.scheduleExport(p.id); if (r.ok) $('schMsg').textContent = '✓ Сохранено: ' + r.file; else if (!r.canceled) $('schMsg').textContent = '✗ ' + r.text; };
+    const del = mk('button', null, '✕'); del.type = 'button'; del.title = 'Удалить расписание';
+    del.onclick = () => { if (confirm(`Удалить расписание «${p.title}»?`)) window.api.scheduleRemove(p.id); };
+    acts.append(lab, ed, ex, del);
+    c.appendChild(acts);
+    box.appendChild(c);
+  }
+}
+// Редактор: название, когда работает (день / неделя / месяц / период / без конца), дни недели, напоминать за, пункты
+function schEditor(plan) {
+  return new Promise((resolve) => {
+    const p = JSON.parse(JSON.stringify(plan || { title: 'Расписание', items: [], when: { from: sYmd(new Date()), to: sYmd(new Date()), days: [1, 2, 3, 4, 5, 6, 7] }, before: 0, on: true }));
+    const f0 = sParse(p.when.from) || new Date();
+    const monthEnd = (d) => sAdd(new Date(d.getFullYear(), d.getMonth() + 1, d.getDate()), -1);
+    let mode = p.when.to === '' ? 'forever' : p.when.to === p.when.from ? 'day' : p.when.to === sYmd(sAdd(f0, 6)) ? 'week' : p.when.to === sYmd(monthEnd(f0)) ? 'month' : 'range';
+    const veil = mk('div', 'mod-veil');
+    const dlg = mk('div', 'mod-dlg scheditor'); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true');
+    dlg.innerHTML = `<b style="font-size:16px">${plan && plan.id ? 'Расписание' : 'Новое расписание'}</b>
+      <label>Название<input class="sTitle" maxlength="80"></label>
+      <div class="grid2">
+        <label>Когда работает<select class="sMode"><option value="day">Один день</option><option value="week">Неделя (7 дней)</option><option value="month">Месяц</option><option value="range">Свой период</option><option value="forever">Каждый день, без конца</option></select></label>
+        <label>Напоминать<select class="sBefore"><option value="0">в начале пункта</option><option value="5">за 5 минут</option><option value="10">за 10 минут</option><option value="15">за 15 минут</option><option value="30">за 30 минут</option></select></label>
+        <label class="lFrom">С<input type="date" class="sFrom"></label>
+        <label class="lTo">По<input type="date" class="sTo"></label>
+      </div>
+      <div class="wdays chips"></div>
+      <div class="sCals"></div>
+      <div class="muted sWhen" style="font-size:12px"></div>
+      <b style="margin-top:4px">Пункты</b>
+      <div class="items"></div>
+      <div><button type="button" class="sAdd">+ Пункт</button></div>
+      <small class="sErr" style="color:#ef7b78"></small>
+      <div class="foot"><button type="button" class="sCancel">Отмена</button><button type="button" class="primary sSave">Сохранить</button></div>`;
+    veil.appendChild(dlg); ($('settings').classList.contains('open') ? $('settings') : document.body).appendChild(veil); // внутри настроек — их стиль полей
+    const q = (c) => dlg.querySelector(c);
+    q('.sTitle').value = p.title; q('.sMode').value = mode; q('.sBefore').value = String(p.before || 0);
+    q('.sFrom').value = p.when.from; q('.sTo').value = p.when.to || p.when.from;
+    const wd = q('.wdays');
+    SCH_WD.forEach((n, i) => { const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.value = i + 1; c.checked = p.when.days.includes(i + 1); c.onchange = upd; l.append(c, n); wd.appendChild(l); });
+    const when = () => {
+      const from = q('.sFrom').value || sYmd(new Date()); const f = sParse(from);
+      const m = q('.sMode').value;
+      const to = m === 'day' ? from : m === 'week' ? sYmd(sAdd(f, 6)) : m === 'month' ? sYmd(monthEnd(f)) : m === 'forever' ? '' : (q('.sTo').value < from ? from : q('.sTo').value);
+      let days = [...wd.querySelectorAll('input:checked')].map((x) => +x.value);
+      if (m === 'day' || !days.length) days = [1, 2, 3, 4, 5, 6, 7];
+      return { from, to, days };
+    };
+    function upd() {
+      const m = q('.sMode').value;
+      q('.lTo').style.display = m === 'range' ? '' : 'none';
+      wd.style.display = m === 'day' ? 'none' : '';
+      q('.lFrom').firstChild.textContent = m === 'day' ? 'День' : 'С';
+      const w = when();
+      const cals = q('.sCals'); cals.innerHTML = ''; cals.appendChild(schCals(w, m === 'forever' ? 1 : 3));
+      const n = (() => { if (!w.to) return null; let k = 0; for (let d = sParse(w.from); sYmd(d) <= w.to; d = sAdd(d, 1)) if (w.days.includes(sIso(d))) k++; return k; })();
+      q('.sWhen').textContent = n === null ? 'Работает каждый выбранный день недели, пока не выключите.' : `Работает ${n} ${n === 1 ? 'день' : n < 5 ? 'дня' : 'дней'}.`;
+    }
+    ['.sMode', '.sFrom', '.sTo'].forEach((c) => q(c).addEventListener('change', upd));
+    const box = q('.items');
+    function row(it = { time: '', end: '', text: '' }) {
+      const r = mk('div', 'it');
+      const t = document.createElement('input'); t.type = 'time'; t.value = it.time || ''; t.setAttribute('aria-label', 'Начало');
+      const e = document.createElement('input'); e.type = 'time'; e.value = it.end || ''; e.setAttribute('aria-label', 'Конец (необязательно)'); e.title = 'Конец — необязательно';
+      const x = document.createElement('input'); x.value = it.text || ''; x.placeholder = 'Что делаю'; x.maxLength = 200; x.dataset.id = it.id || ''; x.dataset.note = it.note || '';
+      const d = mk('button', null, '✕'); d.type = 'button'; d.title = 'Убрать пункт'; d.onclick = () => r.remove();
+      r.append(t, mk('span', 'dash', '–'), e, x, d);
+      box.appendChild(r);
+      return r;
+    }
+    (p.items.length ? p.items : [{}]).forEach(row);
+    q('.sAdd').onclick = () => row().querySelector('input').focus();
+    const close = (v) => { veil.remove(); resolve(v); };
+    q('.sCancel').onclick = () => close(null);
+    veil.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+    q('.sSave').onclick = async () => {
+      const items = [...box.querySelectorAll('.it')].map((r) => { const [t, e, x] = r.querySelectorAll('input'); return { id: x.dataset.id || undefined, time: t.value, end: e.value, text: x.value.trim(), note: x.dataset.note || undefined }; }).filter((x) => x.time || x.text);
+      if (items.some((x) => !x.time || !x.text)) { q('.sErr').textContent = 'У каждого пункта нужны время и текст.'; return; }
+      if (!items.length) { q('.sErr').textContent = 'Добавьте хотя бы один пункт.'; return; }
+      const r = await window.api.scheduleSave({ id: p.id, title: q('.sTitle').value.trim() || 'Расписание', items, when: when(), before: +q('.sBefore').value, on: p.on !== false });
+      if (!r.ok) { q('.sErr').textContent = r.text; return; }
+      close(r.plan);
+    };
+    upd();
+    setTimeout(() => q('.sTitle').focus(), 30);
+  });
+}
+async function schFromPlans(plans) { // после загрузки — выбрать день и проверить пункты
+  let n = 0;
+  for (const pl of plans) if (await schEditor(pl)) n++;
+  $('schMsg').textContent = n ? `✓ Сохранено расписаний: ${n}.` : '';
+}
+$('btnSchImport').onclick = async () => {
+  const r = await window.api.scheduleImport();
+  if (!r.ok) { if (!r.canceled) $('schMsg').textContent = '✗ ' + r.text; return; }
+  await schFromPlans(r.plans);
+};
+$('btnSchPaste').onclick = async () => {
+  const t = await askText('Вставьте JSON расписания', '', 'Например, текст, который подготовил Claude в чате');
+  if (!t) return;
+  const r = await window.api.scheduleParse(t);
+  if (!r.ok) { $('schMsg').textContent = '✗ ' + r.text; return; }
+  await schFromPlans(r.plans);
+};
+$('btnSchNew').onclick = () => schEditor(null);
+$('btnSchShow').onclick = async () => { await window.api.scheduleShow(0); $('settings').classList.remove('open'); };
+window.api.onScheduleChanged(() => fillSchedule().catch(() => {}));
+setInterval(() => { if ($('settings').classList.contains('open') && !$('pane-reminders').hidden) fillSchedule().catch(() => {}); }, 60000);
+// Карточка «Расписание на день» в чате
+function renderScheduleEvent(ev) {
+  const el = add('watchcard schcardchat', '');
+  const head = mk('div', 'wc-head');
+  head.append(mk('b', null, '🗓 Расписание'), mk('small', 'muted', ev.label + (ev.items.length ? ' · ' + sPl(ev.items.length, 'пункт', 'пункта', 'пунктов') : '')));
+  el.appendChild(head);
+  if (!ev.items.length) { el.appendChild(mk('div', 'wnote', 'На этот день расписания нет.')); return; }
+  const sec = mk('div', 'wsec');
+  for (const r of schRows(ev.items, ev.today)) sec.appendChild(r);
+  el.appendChild(sec);
 }
 // ---------- Собеседование ----------
 let ivState = null;
@@ -4138,6 +4388,8 @@ window.api.onEvent((ev) => {
     renderCareerEvent(ev);
   } else if (ev.type === 'sport') {
     renderSportEvent(ev);
+  } else if (ev.type === 'schedule') {
+    renderScheduleEvent(ev);
   } else if (ev.type === 'interview') {
     renderInterviewEvent(ev);
   } else if (ev.type === 'evening') {

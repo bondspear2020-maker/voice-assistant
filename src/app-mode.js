@@ -29,6 +29,7 @@ const { YouTubeWatcher } = require('./youtube');
 const sportLib = require('./sport');
 const eveningLib = require('./evening');
 const interviewLib = require('./interview');
+const scheduleLib = require('./schedule');
 const doramaIntent = require('./dorama-intent');
 const careerLib = require('./career');
 const { TwitchWatcher } = require('./twitch-watch');
@@ -347,8 +348,39 @@ function initReminders() {
     processMailQueue();
   });
   daily.start();
+  schedules().start();
 }
 let daily = null;
+// ---------- Расписания: план дня по времени на выбранные дни (Напоминания → Расписание) ----------
+let schedObj = null;
+const schedules = () => schedObj || (schedObj = new scheduleLib.Schedules(path.join(app.getPath('userData'), 'schedules.json'), ({ plan, item, at, speech }) => {
+  mailQueue.unshift({ kind: 'reminder', missed: false, job: { text: `${item.text}${item.end ? ` (до ${item.end})` : ''} · ${plan.title}`, speech, at } });
+  processMailQueue();
+}));
+const dayLabel = (d) => d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+const scheduleApi = {
+  // Показать план на день карточкой в чате; ответ — для голоса
+  async show(day = 0) {
+    const date = new Date(); date.setDate(date.getDate() + (Number(day) || 0));
+    const items = schedules().dayItems(date);
+    send('agent:event', { type: 'schedule', date: scheduleLib.ymd(date), label: dayLabel(date), items, today: !day });
+    if (!items.length) return `На ${day === 1 ? 'завтра' : day === 2 ? 'послезавтра' : 'сегодня'} расписания нет. Его можно загрузить или составить в настройках: Напоминания → Расписание.`;
+    if (!day) {
+      const now = new Date(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const next = items.find((x) => x.time >= hm);
+      return next ? `Сегодня по расписанию ${scheduleLib.points(items.length)}. Следующий в ${next.time}: ${next.text}.` : `Сегодня по расписанию было ${scheduleLib.points(items.length)}, на сегодня всё.`;
+    }
+    return `${day === 1 ? 'Завтра' : 'Послезавтра'} по расписанию ${scheduleLib.points(items.length)}, первый в ${items[0].time}: ${items[0].text}.`;
+  },
+  create(plan) { const r = schedules().upsert(plan); send('schedule:changed'); return r; },
+  list() { return schedules().list(); },
+  remove(q) {
+    const found = schedules().get(q) ? [schedules().get(q)] : schedules().findByTitle(q);
+    if (found.length !== 1) throw new Error(found.length ? `Несколько расписаний подходят: ${found.map((x) => x.title).join(', ')}.` : 'Такого расписания нет.');
+    schedules().remove(found[0].id); send('schedule:changed');
+    return `Удалил расписание «${found[0].title}».`;
+  }
+};
 async function processReminder({ job: j, missed }) {
   const when = hhmm(j.at);
   const spoken = missed ? `Пропущенное напоминание на ${when}: ${j.text}.` : j.speech;
@@ -1773,6 +1805,7 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   careerOff: () => !careerOn(),
   career: careerApi,
   interview: interviewApi,
+  schedule: scheduleApi,
   sportOff: () => !sportOn(),
   sportDigest: (only) => sportNow(only),
   evening: eveningApi,
@@ -1840,7 +1873,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, interview: interviewApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, interview: interviewApi, schedule: scheduleApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1924,7 +1957,7 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
   // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
-  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text)) || (careerOn() && !!interviewLib.parseInterview(text));
+  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text)) || (careerOn() && !!interviewLib.parseInterview(text)) || !!scheduleLib.parseScheduleCmd(text);
   const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
@@ -1947,6 +1980,8 @@ async function runRequest(text, source, heard) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'дорамы' });
     } else if (r && r.sport) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'спорт' });
+    } else if (r && r.schedule) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'расписание' });
     } else if (r && r.interview) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'собеседование' });
     } else if (r && r.evening) {
@@ -1963,7 +1998,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening && !r.interview }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening && !r.interview && !r.schedule }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);
@@ -2489,6 +2524,29 @@ function registerIpc() {
     fs.copyFileSync(src, path.join(careerDocsDir(), file));
     return { file, name, title: name.replace(/\.[^.]+$/, '') };
   });
+  ipcMain.handle('schedule:list', () => ({ plans: schedules().list(), today: schedules().dayItems(new Date()), todayYmd: scheduleLib.ymd(new Date()) }));
+  ipcMain.handle('schedule:save', (_e, plan) => { try { const p = schedules().upsert(plan); send('schedule:changed'); return { ok: true, plan: p }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('schedule:remove', (_e, id) => { schedules().remove(String(id)); send('schedule:changed'); return true; });
+  ipcMain.handle('schedule:import', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Расписание (JSON)', properties: ['openFile'], filters: [{ name: 'Расписание', extensions: ['json', 'txt'] }] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    try {
+      const st = fs.statSync(r.filePaths[0]);
+      if (st.size > 512 * 1024) return { ok: false, text: 'Файл слишком большой (больше 512 КБ).' };
+      return { ok: true, plans: scheduleLib.parseImport(fs.readFileSync(r.filePaths[0], 'utf8')) };
+    } catch (e) { return { ok: false, text: e.message }; }
+  });
+  ipcMain.handle('schedule:parse', (_e, text) => { try { return { ok: true, plans: scheduleLib.parseImport(String(text || '')) }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('schedule:export', async (_e, id) => {
+    const p = schedules().get(String(id));
+    if (!p) return { ok: false, text: 'Расписание не найдено.' };
+    const name = (p.title || 'расписание').replace(/[^\p{L}\p{N} _.-]+/gu, '').trim() || 'расписание';
+    const r = await dialog.showSaveDialog(win, { title: 'Сохранить расписание', defaultPath: path.join(app.getPath('documents'), name + '.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, JSON.stringify(scheduleLib.exportPlan(p), null, 2));
+    return { ok: true, file: r.filePath };
+  });
+  ipcMain.handle('schedule:show', async (_e, day) => ({ ok: true, text: await scheduleApi.show(day) }));
   ipcMain.handle('interview:get', (_e, id) => ivState(id ? iv().get(id) : iv().today(careerProfile())));
   ipcMain.handle('interview:new', () => ivState(iv().create(careerProfile())));
   ipcMain.handle('interview:answer', (_e, { id, n, text } = {}) => iv().saveAnswer(String(id), Number(n), text));

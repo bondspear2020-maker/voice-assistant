@@ -9,6 +9,7 @@ const { parseInvoice } = require('./invoice-intent');
 const { parseSportCmd } = require('./sport');
 const { parseEvening } = require('./evening');
 const { parseInterview } = require('./interview');
+const { parseScheduleCmd } = require('./schedule');
 const { parseDorama } = require('./dorama-intent');
 const { parseCareer } = require('./career');
 const RI = require('./reminder-intent');
@@ -408,6 +409,11 @@ class IntentHandler {
     const sp = this.deps.sportDigest && !(this.deps.sportOff && this.deps.sportOff()) ? parseSportCmd(text) : null;
     if (sp) {
       try { return { reply: await this.deps.sportDigest(sp.sport), done: true, sport: true }; } catch (e) { return { reply: e.message, done: true, error: true, sport: true }; }
+    }
+    // «Что у меня по расписанию», «расписание на завтра» — без Claude
+    const sc = this.deps.schedule ? parseScheduleCmd(text) : null;
+    if (sc) {
+      try { return { reply: await this.deps.schedule.show(sc.day), done: true, schedule: true }; } catch (e) { return { reply: e.message, done: true, error: true, schedule: true }; }
     }
     // «Устрой собеседование», «результат собеседования» — модуль «Карьера», без Claude
     const iv = this.deps.interview && !(this.deps.careerOff && this.deps.careerOff()) ? parseInterview(text) : null;

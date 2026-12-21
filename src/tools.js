@@ -998,6 +998,13 @@ const tools = [
     input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['show', 'refresh'] } } },
     run: async (i = {}, ctx = {}) => (i.action === 'refresh' ? ctx.career.refresh() : ctx.career.show())
   },
+  {
+    name: 'career_interview',
+    description: 'Модуль «Карьера» → «Собеседование»: ежедневный квиз из 20 вопросов по навыкам пользователя (русский и английский), ответы он пишет в окне, проверка — кнопкой. ' +
+      'action: open — открыть окно с сегодняшним квизом («устрой собеседование», «квиз на собеседование»); result — сказать результат последнего проверенного квиза. Ответь одной фразой, вопросы не перечисляй.',
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['open', 'result'] } }, required: ['action'] },
+    run: async (i = {}, ctx = {}) => { try { return await ctx.interview[i.action === 'result' ? 'result' : 'open'](); } catch (e) { return 'Ошибка: ' + e.message; } }
+  },
 ];
 
 // Инструменты модулей работают, только когда модуль подключён (Настройки → Модули).

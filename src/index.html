@@ -17,7 +17,7 @@
   #bgimg { position:absolute; inset:0; pointer-events:none; z-index:0; display:none; background:#14161a center / cover no-repeat; }
   #bgimg::after { content:""; position:absolute; inset:0; background:rgba(20,22,26,0.35); }
   #bgimg.on { display:block; }
-  #app > :not(#fx):not(#bgimg):not(#confetti):not(#tinsel):not(#settings) { position:relative; z-index:1; }
+  #app > :not(#fx):not(#bgimg):not(#confetti):not(#tinsel):not(#settings):not(#ivPanel) { position:relative; z-index:1; }
   /* дождик-мишура по контуру чата (decor-fx.js) — поверх ленты сообщений, клики проходят насквозь */
   #log.tinsel { padding:62px 28px 28px; }
   #tinsel { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; z-index:2; }
@@ -341,6 +341,46 @@
   .crcard .crbar i { display:block; height:100%; border-radius:4px; background:#2f9e6e; }
   .crcard .v-almost .crbar i { background:#d9a21b; } .crcard .v-no .crbar i { background:#c0504d; } .crcard .v-nodata .crbar i { background:transparent; }
   .crcard .crsub { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-top:-4px; }
+  /* Собеседование (модуль «Карьера») */
+  #ivPanel { position:absolute; inset:0; z-index:12; background:var(--bg); display:none; flex-direction:column; }
+  #ivPanel.open { display:flex; }
+  #ivHead { flex:none; display:flex; align-items:center; gap:12px; padding:12px 18px; border-bottom:1px solid var(--line); background:#181b21; }
+  #ivHead b { font-size:16px; }
+  #ivHead .sp { flex:1; }
+  #ivHead select { width:auto; }
+  #ivBody { flex:1; overflow-y:auto; padding:18px; }
+  #ivBody > div { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+  #ivFoot { flex:none; display:flex; align-items:center; gap:12px; padding:12px 18px; border-top:1px solid var(--line); background:#181b21; }
+  #ivFoot .sp { flex:1; }
+  #ivProg { height:6px; width:160px; border-radius:3px; background:#262a33; overflow:hidden; }
+  #ivProg i { display:block; height:100%; background:var(--accent); transition:width .2s; }
+  .ivq { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--panel); display:flex; flex-direction:column; gap:10px; }
+  .ivq .meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+  .ivq .meta .num { font-weight:700; color:var(--text); font-size:13px; margin-right:4px; }
+  .ivq .meta span.tag { border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
+  .ivq .meta span.lang { border-color:#4a7fd0; color:#9cc0f5; }
+  .ivq .qt { font-size:15px; line-height:1.5; }
+  .ivq textarea { width:100%; min-height:84px; resize:vertical; font:inherit; font-size:14px; line-height:1.5; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .ivq textarea:focus { outline:none; border-color:var(--accent); }
+  .ivq textarea[readonly] { opacity:.85; }
+  .ivq.correct { border-color:#2f9e6e; } .ivq.partial { border-color:#d9a21b; } .ivq.wrong, .ivq.empty { border-color:#c0504d; }
+  .ivverd { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+  .ivverd .badge { align-self:flex-start; font-weight:700; font-size:12px; padding:2px 10px; border-radius:999px; }
+  .ivq.correct .badge { background:#1f4d3a; color:#9fe6c2; } .ivq.partial .badge { background:#4d3f12; color:#f3cf6b; } .ivq.wrong .badge, .ivq.empty .badge { background:#4d2221; color:#f0a3a1; }
+  .ivverd .ideal { border-left:3px solid #2f9e6e; padding:4px 0 4px 10px; color:#cfd6e4; }
+  .ivsum { border:1px solid var(--line); border-radius:12px; padding:16px; background:var(--panel); display:grid; grid-template-columns:auto 1fr; gap:6px 18px; align-items:center; }
+  .ivsum .big { grid-row:span 3; font-size:44px; font-weight:800; line-height:1; }
+  .ivsum.pass .big { color:#5fd39b; } .ivsum.fail .big { color:#ef7b78; }
+  .ivsum .line { font-size:14px; }
+  .ivsum .muted { color:var(--muted); font-size:13px; }
+  .ivsum .txt { grid-column:1 / -1; font-size:13.5px; margin-top:6px; color:#cfd6e4; }
+  .ivintro { color:var(--muted); font-size:13px; }
+  .ivhist { display:flex; flex-wrap:wrap; gap:6px; }
+  .ivhist span { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); }
+  .ivhist span.ok { border-color:#2f9e6e; color:#9fe6c2; } .ivhist span.no { border-color:#c0504d; color:#f0a3a1; }
+  .ivcard .wsec { padding:0 14px 8px; }
+  .ivcard .ivbig { font-size:30px; font-weight:800; }
+  .ivcard.pass .ivbig { color:#5fd39b; } .ivcard.fail .ivbig { color:#ef7b78; }
   /* Видео на вечер */
   .evlist { display:flex; flex-direction:column; gap:6px; }
   .evlist:empty { display:none; }
@@ -538,6 +578,23 @@
     <input id="input" placeholder="Сообщение…" autocomplete="off">
     <button class="primary" id="btnSend" type="submit">Отправить</button>
   </form>
+
+  <div id="ivPanel" role="dialog" aria-modal="true" aria-labelledby="ivTitle">
+    <div id="ivHead">
+      <b id="ivTitle">🎤 Собеседование</b><small id="ivSub" class="muted"></small>
+      <span class="sp"></span>
+      <label class="muted" style="font-size:12px">Язык вопросов <select id="ivLang"><option value="mix">русский + английский</option><option value="ru">только русский</option><option value="en">только английский</option></select></label>
+      <button type="button" id="btnIvClose" title="Закрыть (ответы сохранены)">✕</button>
+    </div>
+    <div id="ivBody"><div id="ivList"></div></div>
+    <div id="ivFoot">
+      <div id="ivProg"><i></i></div><small id="ivCount" class="muted"></small>
+      <span class="sp"></span>
+      <small id="ivStatus" class="muted"></small>
+      <button type="button" id="btnIvNew">Новый квиз</button>
+      <button type="button" class="primary" id="btnIvGrade">Отправить на проверку</button>
+    </div>
+  </div>
 
   <div id="settings">
     <aside id="setSide">
@@ -1024,6 +1081,12 @@
           <small>Голосом: «покажи карьеру», «что мне подтянуть», «обнови вакансии». Вакансии обновляются сами, если старше суток. «Страница для показа» открывается в браузере — оттуда её можно сохранить в PDF.</small>
         </div>
         <div class="group">
+          <div class="ghead"><b>Собеседование</b><span>Каждый день 20 новых вопросов по вашим навыкам — как на техническом интервью</span></div>
+          <div class="row" style="margin-top:0;align-items:center"><button type="button" class="primary" id="btnIvStart">🎤 Пройти собеседование</button><small id="ivPaneInfo" class="muted"></small></div>
+          <div id="ivPaneHist" class="ivhist"></div>
+          <small>Вопросы — по навыкам из «Обо мне» (с коммерческим опытом и слабые темы — чаще), уровень — по цели. Русский и английский вперемешку. Ответы пишете своими словами, кнопка «Отправить на проверку» отдаёт их Claude: он отмечает верно / частично / неверно и показывает правильный ответ. Порог — 60%. Голосом: «устрой собеседование», «результат собеседования».</small>
+        </div>
+        <div class="group">
           <div class="ghead"><b>Модуль</b><span>Карьера подключена как модуль из шаблона</span></div>
           <div class="row" style="margin-top:0"><button type="button" id="btnCareerModOff">Отключить модуль</button></div>
         </div>
@@ -1414,6 +1477,7 @@ async function openSettings(tab) {
   fillEvening().catch(() => {});
   fillDorama().catch(() => {});
   fillCareer().catch(() => {});
+  fillIvPane().catch(() => {});
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
     if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
   $('wpTestResult').textContent = '';
@@ -2270,6 +2334,119 @@ function sportRow(items) {
   new ResizeObserver(sync).observe(row);
   box.append(prev, row, next);
   return box;
+}
+// ---------- Собеседование ----------
+let ivState = null;
+const ivSaveT = {};
+const IV_VERD = { correct: '✓ Верно', partial: '½ Частично', wrong: '✗ Неверно', empty: '— Нет ответа' };
+function ivAnswered() { return ivState ? ivState.quiz.questions.filter((q) => String(ivState.quiz.answers[q.n] || '').trim()).length : 0; }
+function ivFoot() {
+  const q = ivState.quiz, n = ivAnswered(), total = q.questions.length;
+  $('ivProg').firstElementChild.style.width = Math.round((n / total) * 100) + '%';
+  $('ivCount').textContent = q.result ? `Проверено: ${q.result.pct}%` : `Отвечено ${n} из ${total}`;
+  $('btnIvGrade').hidden = !!q.result;
+  $('btnIvNew').hidden = !q.result;
+}
+function renderIv() {
+  const q = ivState.quiz, r = q.result;
+  $('ivSub').textContent = `${new Date(q.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${q.questions.length} вопросов · цель ${q.target[0].toUpperCase() + q.target.slice(1)} · порог ${ivState.pass}%`;
+  $('ivLang').value = ivState.lang;
+  const box = $('ivList'); box.innerHTML = '';
+  if (r) {
+    const sm = mk('div', 'ivsum ' + (r.passed ? 'pass' : 'fail'));
+    sm.append(mk('div', 'big', r.pct + '%'),
+      mk('div', 'line', r.passed ? `✓ Порог ${r.pass}% пройден` : `✗ Порог ${r.pass}% не пройден`),
+      mk('div', 'line', `Шанс пройти техническое собеседование — примерно ${r.chance}%`),
+      mk('div', 'muted', `Верно ${r.correct} · частично ${r.partial} · неверно ${r.wrong}${r.by === 'keywords' ? ' · проверено приблизительно, без Claude' : ''}`));
+    const txt = [r.summary, r.strong.length ? 'Сильные стороны: ' + r.strong.join(', ') + '.' : '', r.weak.length ? 'Подтянуть: ' + r.weak.join(', ') + '.' : '', r.by === 'keywords' && r.note ? 'Claude недоступен: ' + r.note : ''].filter(Boolean).join(' ');
+    if (txt) sm.appendChild(mk('div', 'txt', txt));
+    box.appendChild(sm);
+  } else {
+    box.appendChild(mk('div', 'ivintro', (ivState.hasSkills ? 'Вопросы подобраны по навыкам из «Обо мне». ' : 'Навыки в «Обо мне» не указаны — вопросы по общему бэкенду. ') + 'Отвечайте своими словами, как интервьюеру: суть, термины, пример. Ответы сохраняются сами — можно закрыть окно и вернуться. ' + (ivState.hasClaude ? 'Проверяет Claude.' : 'Ключа Claude нет — проверка будет приблизительной, по ключевым словам.')));
+  }
+  for (const it of q.questions) {
+    const res = r ? r.items.find((x) => x.n === it.n) : null;
+    const c = mk('div', 'ivq' + (res ? ' ' + res.verdict : ''));
+    const meta = mk('div', 'meta');
+    meta.append(mk('span', 'num', '№ ' + it.n), mk('span', 'tag', it.skill), mk('span', 'tag', it.levelName), mk('span', 'tag lang', it.lang === 'en' ? 'EN' : 'RU'));
+    c.append(meta, mk('div', 'qt', it.text));
+    const ta = document.createElement('textarea');
+    ta.value = q.answers[it.n] || '';
+    ta.placeholder = r ? '(нет ответа)' : it.lang === 'en' ? 'Your answer… (можно и по-русски)' : 'Ваш ответ…';
+    ta.setAttribute('aria-label', 'Ответ на вопрос ' + it.n);
+    ta.readOnly = !!r;
+    ta.addEventListener('input', () => {
+      q.answers[it.n] = ta.value; ivFoot();
+      clearTimeout(ivSaveT[it.n]); ivSaveT[it.n] = setTimeout(() => window.api.interviewAnswer(q.id, it.n, ta.value), 500);
+    });
+    c.appendChild(ta);
+    if (res) {
+      const v = mk('div', 'ivverd');
+      v.appendChild(mk('span', 'badge', IV_VERD[res.verdict]));
+      if (res.comment) v.appendChild(mk('div', null, res.comment));
+      if (res.ideal && res.score < 1) v.appendChild(mk('div', 'ideal', 'Правильный ответ: ' + res.ideal));
+      c.appendChild(v);
+    }
+    box.appendChild(c);
+  }
+  ivFoot();
+  $('ivStatus').textContent = '';
+}
+async function openIv(id) {
+  ivState = await window.api.interviewGet(id || null);
+  renderIv();
+  $('settings').classList.remove('open');
+  $('ivPanel').classList.add('open');
+  $('ivBody').scrollTop = 0;
+  const first = $('ivList').querySelector('textarea:not([readonly])');
+  if (first) setTimeout(() => first.focus(), 50);
+}
+async function ivFlush() { // дописать незавершённые сохранения
+  for (const k of Object.keys(ivSaveT)) clearTimeout(ivSaveT[k]);
+  if (!ivState || ivState.quiz.result) return;
+  await Promise.all(ivState.quiz.questions.map((it) => window.api.interviewAnswer(ivState.quiz.id, it.n, ivState.quiz.answers[it.n] || '')));
+}
+$('btnIvClose').onclick = async () => { await ivFlush(); $('ivPanel').classList.remove('open'); fillIvPane().catch(() => {}); };
+$('ivPanel').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('btnIvClose').click(); });
+$('ivLang').onchange = async () => { ivState.lang = await window.api.interviewLang($('ivLang').value); $('ivStatus').textContent = 'Язык применится к следующему квизу.'; };
+$('btnIvGrade').onclick = async () => {
+  const left = ivState.quiz.questions.length - ivAnswered();
+  if (left && !confirm(`Без ответа ${left} из ${ivState.quiz.questions.length} — они будут засчитаны как неверные. Отправить на проверку?`)) return;
+  await ivFlush();
+  const b = $('btnIvGrade'); b.disabled = true;
+  $('ivStatus').textContent = ivState.hasClaude ? 'Claude проверяет ответы — около минуты…' : 'Проверяю…';
+  const r = await window.api.interviewGrade(ivState.quiz.id);
+  b.disabled = false;
+  if (!r.ok) { $('ivStatus').textContent = '✗ ' + r.text; return; }
+  ivState = await window.api.interviewGet(ivState.quiz.id);
+  renderIv();
+  $('ivBody').scrollTop = 0;
+};
+$('btnIvNew').onclick = async () => { await ivFlush(); ivState = await window.api.interviewNew(); renderIv(); $('ivBody').scrollTop = 0; };
+$('btnIvStart').onclick = async () => { const r = await window.api.interviewOpen(); if (!r.ok) $('ivPaneInfo').textContent = '✗ ' + r.text; };
+window.api.onInterviewOpen((d) => openIv(d && d.id));
+async function fillIvPane() {
+  if ($('tab-career').hidden) return; // модуль «Карьера» не подключён
+  const st = await window.api.interviewGet();
+  const q = st.quiz;
+  const n = q.questions.filter((x) => String(q.answers[x.n] || '').trim()).length;
+  $('ivPaneInfo').textContent = q.result ? `Сегодня: ${q.result.pct}% (${q.result.passed ? 'пройдено' : 'не пройдено'})` : n ? `Сегодня отвечено ${n} из ${q.questions.length}` : `Сегодня: ${q.questions.length} новых вопросов`;
+  const h = $('ivPaneHist'); h.innerHTML = '';
+  for (const x of st.history.slice(-10)) h.appendChild(mk('span', x.passed ? 'ok' : 'no', `${new Date(x.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} · ${x.pct}%`));
+}
+// Итог в чате
+function renderInterviewEvent(ev) {
+  const el = add('watchcard ivcard ' + (ev.passed ? 'pass' : 'fail'), '');
+  const head = mk('div', 'wc-head');
+  head.append(mk('b', null, '🎤 Собеседование'), mk('small', 'muted', new Date(ev.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })));
+  el.appendChild(head);
+  const sec = mk('div', 'wsec');
+  sec.append(mk('div', 'ivbig', ev.pct + '%'),
+    mk('div', null, `${ev.passed ? '✓ Порог ' + ev.pass + '% пройден' : '✗ Порог ' + ev.pass + '% не пройден'} · шанс пройти техническое собеседование ~${ev.chance}%`),
+    mk('div', 'wnote', `Верно ${ev.correct} · частично ${ev.partial} · неверно ${ev.wrong}${ev.weak && ev.weak.length ? ' · подтянуть: ' + ev.weak.join(', ') : ''}`));
+  const b = mk('button', null, 'Открыть разбор'); b.type = 'button'; b.style.marginTop = '10px'; b.onclick = () => openIv(ev.id);
+  sec.appendChild(b);
+  el.appendChild(sec);
 }
 // ---------- Видео на вечер ----------
 const evLen = (s) => { s = Math.round(Number(s) || 0); if (!s) return ''; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
@@ -3899,6 +4076,8 @@ window.api.onEvent((ev) => {
     renderCareerEvent(ev);
   } else if (ev.type === 'sport') {
     renderSportEvent(ev);
+  } else if (ev.type === 'interview') {
+    renderInterviewEvent(ev);
   } else if (ev.type === 'evening') {
     renderEveningEvent(ev);
   } else if (ev.type === 'watch') {

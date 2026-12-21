@@ -28,6 +28,7 @@ const { DailyReminders, normDaily, normItem, normTime, migrateMeals, MAX_ITEMS: 
 const { YouTubeWatcher } = require('./youtube');
 const sportLib = require('./sport');
 const eveningLib = require('./evening');
+const interviewLib = require('./interview');
 const doramaIntent = require('./dorama-intent');
 const careerLib = require('./career');
 const { TwitchWatcher } = require('./twitch-watch');
@@ -909,6 +910,39 @@ async function careerShow({ refresh = false } = {}) {
   return `Карьера: ${a.total} вакансий. ${t.label} — ${t.match == null ? 'нет данных' : t.match + '%, ' + say[t.verdict]}.` + (a.improve.length ? ' Подтянуть: ' + a.improve.slice(0, 3).map((x) => x.name).join(', ') + '.' : '');
 }
 const careerApi = { show: (o) => careerShow(o), refresh: async () => { const r = await careerShow({ refresh: true }); return r; } };
+// «Собеседование»: ежедневный квиз по навыкам из «Карьеры», проверка — Claude (или приблизительно по ключевым словам)
+let ivObj = null;
+const iv = () => ivObj || (ivObj = new interviewLib.Interview(path.join(app.getPath('userData'), 'interview.json')));
+const CAREER_OFF = 'Модуль «Карьера» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Карьера → «Подключить».';
+function ivState(quiz) {
+  return { quiz, lang: iv().lang, history: iv().history().slice(-14), count: interviewLib.COUNT, pass: interviewLib.PASS, hasClaude: !!getSecret('apiKey'), hasSkills: careerProfile().skills.length > 0 };
+}
+function ivResultText(r) {
+  return `Собеседование: ${r.pct}% правильных — ${r.passed ? 'порог 60% пройден' : 'порог 60% не пройден'}. Верно ${r.correct}, частично ${r.partial}, неверно ${r.wrong}. Шанс пройти техническое собеседование — примерно ${r.chance}%.`;
+}
+async function ivGrade(id) {
+  const grader = getSecret('apiKey') ? interviewLib.claudeGrader({ apiKey: getSecret('apiKey'), model: getModel() }) : null;
+  const r = await iv().grade(id, { grader });
+  const q = iv().get(id);
+  send('agent:event', { type: 'interview', id, date: q.date, ...r, items: undefined });
+  return r;
+}
+const interviewApi = {
+  async open() {
+    if (!careerOn()) throw new Error(CAREER_OFF);
+    const quiz = iv().today(careerProfile());
+    send('interview:open', { id: quiz.id });
+    if (quiz.result) return `Сегодняшнее собеседование уже проверено: ${quiz.result.pct}%. Открыл разбор — можно начать новый квиз.`;
+    const done = Object.values(quiz.answers).filter((a) => String(a).trim()).length;
+    return done ? `Открыл собеседование: отвечено ${done} из ${quiz.questions.length}.` : `Открыл собеседование: ${quiz.questions.length} вопросов по вашим навыкам, на русском и английском. Пишите ответы и нажмите «Отправить на проверку».`;
+  },
+  async result() {
+    if (!careerOn()) throw new Error(CAREER_OFF);
+    const h = iv().history();
+    if (!h.length) return 'Проверенных собеседований пока нет. Скажите «устрой собеседование».';
+    return ivResultText(iv().get(h[h.length - 1].id).result);
+  }
+};
 
 let youtube = null;
 // YouTube — модуль: без него за каналами не следим
@@ -1735,6 +1769,7 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   dorama: doramaApi,
   careerOff: () => !careerOn(),
   career: careerApi,
+  interview: interviewApi,
   sportOff: () => !sportOn(),
   sportDigest: (only) => sportNow(only),
   evening: eveningApi,
@@ -1802,7 +1837,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, interview: interviewApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1886,7 +1921,7 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
   // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
-  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text));
+  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text)) || (careerOn() && !!interviewLib.parseInterview(text));
   const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
@@ -1909,6 +1944,8 @@ async function runRequest(text, source, heard) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'дорамы' });
     } else if (r && r.sport) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'спорт' });
+    } else if (r && r.interview) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'собеседование' });
     } else if (r && r.evening) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'видео на вечер' });
     } else if (r && r.tg) {
@@ -1923,7 +1960,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening && !r.interview }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);
@@ -2441,6 +2478,14 @@ function registerIpc() {
     fs.copyFileSync(src, path.join(careerDocsDir(), file));
     return { file, name, title: name.replace(/\.[^.]+$/, '') };
   });
+  ipcMain.handle('interview:get', (_e, id) => ivState(id ? iv().get(id) : iv().today(careerProfile())));
+  ipcMain.handle('interview:new', () => ivState(iv().create(careerProfile())));
+  ipcMain.handle('interview:answer', (_e, { id, n, text } = {}) => iv().saveAnswer(String(id), Number(n), text));
+  ipcMain.handle('interview:lang', (_e, lang) => iv().setLang(String(lang)));
+  ipcMain.handle('interview:grade', async (_e, id) => {
+    try { const r = await ivGrade(String(id)); return { ok: true, result: r, text: ivResultText(r) }; } catch (e) { return { ok: false, text: e.message }; }
+  });
+  ipcMain.handle('interview:open', () => interviewApi.open().then((text) => ({ ok: true, text }), (e) => ({ ok: false, text: e.message })));
   ipcMain.handle('career:thumb', (_e, file) => careerThumb(file).catch(() => null));
   ipcMain.handle('career:openDoc', async (_e, file) => {
     const f = path.join(careerDocsDir(), path.basename(String(file || '')));

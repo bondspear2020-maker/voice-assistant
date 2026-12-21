@@ -946,6 +946,14 @@ const tools = [
     run: async (i = {}, ctx = {}) => ctx.sportDigest(i.sport)
   },
   {
+    name: 'yt_evening',
+    description: 'Видео на вечер (модуль YouTube): отложенные ссылки на видео, чтобы посмотреть позже. ' +
+      'action: add — отложить видео (url — ссылка на видео YouTube; если пользователь ссылку не дал, не указывай: возьмётся из буфера обмена); ' +
+      'show — показать подборку карточками в чате («видео на вечер», «что я отложил»), ответь одной фразой; clear — очистить список (только если пользователь прямо попросил).',
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['add', 'show', 'clear'] }, url: { type: 'string' } }, required: ['action'] },
+    run: async (i = {}, ctx = {}) => { try { return await ctx.evening[i.action](i.url); } catch (e) { return 'Ошибка: ' + e.message; } }
+  },
+  {
     name: 'dorama',
     safeWhenUntrusted: true,
     taints: true,

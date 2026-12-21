@@ -7,6 +7,7 @@
 const DICT = require('./intents.json');
 const { parseInvoice } = require('./invoice-intent');
 const { parseSportCmd } = require('./sport');
+const { parseEvening } = require('./evening');
 const { parseDorama } = require('./dorama-intent');
 const { parseCareer } = require('./career');
 const RI = require('./reminder-intent');
@@ -406,6 +407,11 @@ class IntentHandler {
     const sp = this.deps.sportDigest && !(this.deps.sportOff && this.deps.sportOff()) ? parseSportCmd(text) : null;
     if (sp) {
       try { return { reply: await this.deps.sportDigest(sp.sport), done: true, sport: true }; } catch (e) { return { reply: e.message, done: true, error: true, sport: true }; }
+    }
+    // «Видео на вечер», «отложи на вечер» (ссылка — из фразы или буфера обмена) — модуль YouTube, без Claude
+    const ev = this.deps.evening && !(this.deps.sportOff && this.deps.sportOff()) ? parseEvening(text) : null;
+    if (ev) {
+      try { return { reply: await this.deps.evening[ev.action](ev.url), done: true, evening: true }; } catch (e) { return { reply: e.message, done: true, error: true, evening: true }; }
     }
     // «Посоветуй дораму», «я смотрю дораму …» — модуль «Дорамы», без Claude
     const dr = this.deps.dorama && !(this.deps.doramaOff && this.deps.doramaOff()) ? parseDorama(text) : null;

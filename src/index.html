@@ -341,6 +341,23 @@
   .crcard .crbar i { display:block; height:100%; border-radius:4px; background:#2f9e6e; }
   .crcard .v-almost .crbar i { background:#d9a21b; } .crcard .v-no .crbar i { background:#c0504d; } .crcard .v-nodata .crbar i { background:transparent; }
   .crcard .crsub { grid-column:1 / -1; color:var(--muted); font-size:12px; margin-top:-4px; }
+  /* Видео на вечер */
+  .evlist { display:flex; flex-direction:column; gap:6px; }
+  .evlist:empty { display:none; }
+  .evit { display:grid; grid-template-columns:96px 1fr auto; gap:10px; align-items:center; padding:6px; border:1px solid var(--line); border-radius:10px; }
+  .evit .th { position:relative; width:96px; height:54px; border-radius:6px; overflow:hidden; background:#262a33; cursor:pointer; border:0; padding:0; }
+  .evit .th img { width:100%; height:100%; object-fit:cover; display:block; }
+  .evit .th span { position:absolute; right:3px; bottom:3px; font-size:10.5px; background:rgba(0,0,0,.8); color:#fff; padding:0 4px; border-radius:3px; }
+  .evit .tx { min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .evit .tx b { font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+  .evit .tx small { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .evit button.x { padding:4px 9px; }
+  .evremind { display:flex; align-items:center; gap:10px; }
+  .evremind input[type=time] { width:auto; }
+  .evcard .scard .sdone { position:absolute; top:6px; right:6px; width:28px; height:28px; border-radius:50%; border:0; background:rgba(0,0,0,.7); color:#fff; font-size:14px; cursor:pointer; opacity:.85; }
+  .evcard .scard .sdone:hover { background:#2f9e6e; opacity:1; }
+  .evcard .scard { position:relative; }
+  .evcard .scard.gone { opacity:.35; pointer-events:none; }
   .crcard .crwhy { grid-column:1 / -1; font-size:12px; color:#e0b44a; margin-top:-4px; }
   .crcard .v-no .crwhy { color:#e07b78; }
   .crcard .crsk { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:4px; }
@@ -757,6 +774,21 @@
           <div id="ytList"></div>
           <div class="row" style="margin-top:2px"><button type="button" id="btnYtCheck">Проверить сейчас</button></div>
           <div class="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>Данные: YouTube · без ключа</span></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>На вечер</b><span>Нашли видео днём — отложите, а вечером посмотрите подборкой</span></div>
+          <div class="tgrow">
+            <input id="evInput" placeholder="Ссылка на видео: https://youtu.be/…" autocomplete="off">
+            <button type="button" id="btnEvAdd">Отложить</button>
+          </div>
+          <small id="evResult"></small>
+          <div id="evList" class="evlist"></div>
+          <div class="row" style="align-items:center"><button type="button" class="primary" id="btnEvShow">🌙 Видео на вечер</button><small id="evTotal" class="muted"></small></div>
+          <div class="evremind">
+            <label class="check" style="margin:0"><input type="checkbox" id="evRemind"> Напоминать вечером в</label>
+            <input type="time" id="evRemindAt" value="20:00" aria-label="Время напоминания">
+          </div>
+          <small>Голосом: скопируйте ссылку на видео и скажите «отложи на вечер»; вечером — «видео на вечер» или «что я отложил». Клик по видео открывает его на YouTube, ✓ — посмотрел, убрать из списка.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Спорт</b><span>Дайджест свежих видео по выбранным видам спорта и напоминания о новых</span></div>
@@ -1379,6 +1411,7 @@ async function openSettings(tab) {
   modSetOn(s.modules);
   if (s.invoice) payFill(s.invoice);
   sportFill(s.sport).catch(() => {});
+  fillEvening().catch(() => {});
   fillDorama().catch(() => {});
   fillCareer().catch(() => {});
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
@@ -2237,6 +2270,63 @@ function sportRow(items) {
   new ResizeObserver(sync).observe(row);
   box.append(prev, row, next);
   return box;
+}
+// ---------- Видео на вечер ----------
+const evLen = (s) => { s = Math.round(Number(s) || 0); if (!s) return ''; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+const evTotal = (items) => { const t = items.reduce((a, x) => a + (Number(x.length) || 0), 0); if (!t) return ''; const m = Math.round(t / 60); return (Math.floor(m / 60) ? Math.floor(m / 60) + ' ч ' : '') + (m % 60) + ' мин'; };
+async function fillEvening() {
+  const r = await window.api.eveningList();
+  $('evRemind').checked = r.remind; $('evRemindAt').value = r.remindAt;
+  const box = $('evList'); box.innerHTML = '';
+  for (const v of r.items) {
+    const it = mk('div', 'evit');
+    const th = mk('button', 'th'); th.type = 'button'; th.title = 'Открыть на YouTube';
+    const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`; im.onerror = () => im.remove();
+    th.appendChild(im); if (v.length) th.appendChild(mk('span', null, evLen(v.length)));
+    th.onclick = () => window.api.openUrl(v.url);
+    const tx = mk('div', 'tx'); const b = mk('b', null, v.title); b.title = v.title; b.onclick = th.onclick;
+    tx.append(b, mk('small', null, [v.channel, 'отложено ' + new Date(v.added).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')));
+    const del = mk('button', 'x', '✓'); del.type = 'button'; del.title = 'Посмотрел — убрать из списка';
+    del.onclick = async () => { await window.api.eveningRemove(v.id); };
+    it.append(th, tx, del); box.appendChild(it);
+  }
+  const tot = evTotal(r.items);
+  $('evTotal').textContent = r.items.length ? `${r.items.length} видео${tot ? ' · ' + tot : ''}` : 'Пока ничего не отложено';
+}
+async function evAdd() {
+  const url = $('evInput').value.trim();
+  if (!url) { $('evInput').focus(); return; }
+  const b = $('btnEvAdd'); b.disabled = true; $('evResult').textContent = 'Добавляю…';
+  const r = await window.api.eveningAdd(url);
+  b.disabled = false;
+  $('evResult').textContent = (r.ok ? '✓ ' : '✗ ') + r.text;
+  if (r.ok) $('evInput').value = '';
+}
+$('btnEvAdd').onclick = evAdd;
+$('evInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); evAdd(); } });
+// вставили ссылку — сразу откладываем
+$('evInput').addEventListener('paste', () => setTimeout(() => { if (/youtu\.?be/i.test($('evInput').value)) evAdd(); }, 0));
+$('btnEvShow').onclick = async () => { const r = await window.api.eveningShow(); if (!r.ok) $('evResult').textContent = '✗ ' + r.text; else if (!(await window.api.eveningList()).items.length) $('evResult').textContent = r.text; else $('settings').classList.remove('open'); };
+$('evRemind').onchange = () => window.api.eveningConfig({ remind: $('evRemind').checked });
+$('evRemindAt').onchange = () => window.api.eveningConfig({ remindAt: $('evRemindAt').value });
+window.api.onEveningChanged(() => fillEvening().catch(() => {}));
+function renderEveningEvent(ev) {
+  const el = add('watchcard evcard', '');
+  const head = mk('div', 'wc-head');
+  const tot = evTotal(ev.items);
+  head.append(mk('b', null, '🌙 Видео на вечер'), mk('small', 'muted', `${ev.items.length} видео${tot ? ' · ' + tot : ''}${ev.reminder ? ' · напоминание' : ''}`));
+  el.appendChild(head);
+  const row = sportRow(ev.items.map((v) => ({ ...v, views: null })));
+  // «✓ посмотрел» на каждой обложке; подпись — канал без просмотров
+  [...row.querySelectorAll('.scard')].forEach((card, i) => {
+    const v = ev.items[i];
+    const wm = card.querySelector('.wm'); if (wm) wm.textContent = v.channel || '';
+    const cover = card.querySelector('.scover'); if (cover) cover.title = v.title;
+    const done = mk('button', 'sdone', '✓'); done.type = 'button'; done.title = 'Посмотрел — убрать из списка';
+    done.onclick = async (e) => { e.stopPropagation(); await window.api.eveningRemove(v.id); card.classList.add('gone'); };
+    card.appendChild(done);
+  });
+  el.appendChild(row);
 }
 function renderSportEvent(ev) {
   const el = add('watchcard', '');
@@ -3809,6 +3899,8 @@ window.api.onEvent((ev) => {
     renderCareerEvent(ev);
   } else if (ev.type === 'sport') {
     renderSportEvent(ev);
+  } else if (ev.type === 'evening') {
+    renderEveningEvent(ev);
   } else if (ev.type === 'watch') {
     renderWatchEvent(ev);
   } else if (ev.type === 'proactive') {

@@ -27,6 +27,7 @@ const { Reminders } = require('./reminders');
 const { DailyReminders, normDaily, normItem, normTime, migrateMeals, MAX_ITEMS: DAILY_MAX } = require('./daily');
 const { YouTubeWatcher } = require('./youtube');
 const sportLib = require('./sport');
+const eveningLib = require('./evening');
 const doramaIntent = require('./dorama-intent');
 const careerLib = require('./career');
 const { TwitchWatcher } = require('./twitch-watch');
@@ -957,6 +958,58 @@ async function sportNow(only) {
   const names = r.sections.filter((s) => s.items.length).map((s) => s.title.replace(/^\S+\s/, '').toLowerCase());
   return `Свежее по ${names.length === 1 ? 'виду спорта «' + names[0] + '»' : 'спорту'}: ${n} видео — на экране.`;
 }
+// ---------- Видео на вечер (часть модуля YouTube): отложенные ссылки и подборка вечером ----------
+let eveningObj = null;
+const eveningL = () => eveningObj || (eveningObj = new eveningLib.EveningList(path.join(app.getPath('userData'), 'evening.json')));
+const EVENING_OFF = 'Модуль YouTube не подключён. Его можно подключить в настройках: Модули → Шаблоны → YouTube → «Подключить».';
+function eveningSend() { send('agent:event', { type: 'evening', items: eveningL().list() }); send('evening:changed'); }
+const eveningApi = {
+  // Показать подборку карточками; ответ — для голоса
+  async show() {
+    if (!sportOn()) throw new Error(EVENING_OFF);
+    const r = eveningL().summary();
+    if (r.items.length) send('agent:event', { type: 'evening', items: r.items });
+    return r.text;
+  },
+  // Отложить: ссылка из фразы или из буфера обмена
+  async add(url) {
+    if (!sportOn()) throw new Error(EVENING_OFF);
+    const src = url || clipboard.readText();
+    if (!eveningLib.parseVideoUrl(src)) throw new Error(url ? 'Это не ссылка на видео YouTube.' : 'В буфере обмена нет ссылки на видео YouTube. Скопируйте ссылку на видео и повторите: «отложи на вечер».');
+    const r = await eveningL().add(src);
+    if (!r.ok) throw new Error(r.text);
+    send('evening:changed');
+    return r.text;
+  },
+  async clear() {
+    if (!sportOn()) throw new Error(EVENING_OFF);
+    const n = eveningL().clear();
+    send('evening:changed');
+    return n ? `Список «На вечер» очищен (${n}).` : 'Список «На вечер» и так пуст.';
+  },
+  list: () => eveningL().list()
+};
+// Напоминание вечером: раз в день в заданное время, если что-то отложено
+let eveningTimer = null;
+function startEveningTimer() {
+  clearInterval(eveningTimer);
+  const tick = async () => {
+    try {
+      if (!sportOn() || !eveningL().dueReminder()) return;
+      const r = eveningL().summary();
+      send('agent:event', { type: 'evening', items: r.items, reminder: true });
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: '🌙 Видео на вечер', body: r.text });
+        n.on('click', () => { if (win) { win.show(); win.focus(); } });
+        n.show();
+      }
+      for (let i = 0; i < 60 && agentBusy; i++) await new Promise((res) => setTimeout(res, 1000));
+      speak(r.text + ' Подборка на экране.', { cache: false });
+    } catch (e) { console.log('evening reminder failed: ' + e.message); }
+  };
+  eveningTimer = setInterval(tick, 60 * 1000);
+  setTimeout(tick, 15000);
+}
 async function processSport({ sport, video }) {
   const title = cut(video.title, 120);
   send('agent:event', { type: 'yt', channel: `${sport.emoji} ${sport.label} · ${video.channel}`, videos: [{ title: video.title, url: video.url }], more: 0 });
@@ -1684,6 +1737,7 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   career: careerApi,
   sportOff: () => !sportOn(),
   sportDigest: (only) => sportNow(only),
+  evening: eveningApi,
   invoicePreview,
   sendInvoice: async (input) => {
     send('agent:event', { type: 'tool_start', name: 'create_invoice', input });
@@ -1748,7 +1802,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1832,7 +1886,7 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
   // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
-  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text));
+  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text));
   const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
@@ -1855,6 +1909,8 @@ async function runRequest(text, source, heard) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'дорамы' });
     } else if (r && r.sport) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'спорт' });
+    } else if (r && r.evening) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'видео на вечер' });
     } else if (r && r.tg) {
       pipe('local', 'done', { note: 'сообщение в Telegram' });
       pipe('tg', r.sent ? 'done' : r.error ? 'fail' : r.done ? 'cancel' : 'wait', { note: r.reply });
@@ -1867,7 +1923,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);
@@ -2544,6 +2600,11 @@ function registerIpc() {
   // Спорт на YouTube
   ipcMain.handle('sport:meta', () => ({ groups: sportLib.GROUPS, sports: sportLib.SPORTS.map(({ id, label, emoji, group }) => ({ id, label, emoji, group })), langs: sportLib.SPORT_LANGS, minViews: sportLib.MIN_VIEWS, minLength: sportLib.MIN_LENGTH }));
   ipcMain.handle('sport:save', (_e, c = {}) => { const s = loadSettings(); s.sport = sportLib.normSport({ ...(s.sport || {}), ...c }); saveSettings(s); restartSport(); return s.sport; });
+  ipcMain.handle('evening:list', () => ({ items: eveningL().list(), ...eveningL().config() }));
+  ipcMain.handle('evening:add', async (_e, url) => { try { const r = await eveningL().add(String(url || '')); if (r.ok) send('evening:changed'); return r; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('evening:remove', (_e, id) => { const ok = eveningL().remove(String(id || '')); send('evening:changed'); return ok; });
+  ipcMain.handle('evening:show', async () => { try { return { ok: true, text: await eveningApi.show() }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('evening:config', (_e, c) => eveningL().setConfig(c || {}));
   ipcMain.handle('sport:now', async (_e, only) => { try { return { ok: true, text: await sportNow(only) }; } catch (e) { return { ok: false, text: e.message }; } });
   ipcMain.handle('yt:list', () => (youtube ? youtube.list() : []));
   ipcMain.handle('yt:add', async (_e, { input, name } = {}) => {
@@ -2853,6 +2914,7 @@ function init() {
   initReminders();
   initYouTube();
   restartSport();
+  startEveningTimer();
   initTwitchWatch();
   initProactive();
   initSuggest();

@@ -185,6 +185,9 @@ let win = null;
 let tray = null;
 let quitting = false;
 let micState = 'idle'; // idle | starting | recording | transcribing
+// Диктовка в поле ответа («Собеседование»): распознанный текст уходит в окно, а не в чат как команда.
+let dictTarget = false; // окно собеседования открыто — голос диктует ответ
+let dictating = false;  // текущая запись — диктовка
 let pendingStop = false; // отпустили клавиши, пока запись ещё запускалась
 let agentBusy = false;
 let lastToggle = 0;
@@ -2141,7 +2144,7 @@ function needSettings(text, tab = 'general') {
 // Встроенный Vosk: модель грузится в фоне при запуске программы.
 function initVosk() {
   vosk.init({
-    onPartial: (text) => { if (micState === 'recording' && activeEngine === 'vosk') send('agent:event', { type: 'partial', text }); }
+    onPartial: (text) => { if (micState === 'recording' && activeEngine === 'vosk') send('agent:event', { type: 'partial', text, dictation: dictating }); }
   }).then(() => {
     if (voskWaitNotice) { voskWaitNotice = false; inform(`Голосовой ввод готов: ${VOICE_HOW}.`); }
   }).catch((e) => {
@@ -2152,8 +2155,9 @@ function initVosk() {
 
 async function startVoice() {
   if (micState !== 'idle') return;
-  if (agentBusy) { inform('Подождите: предыдущий запрос ещё выполняется.'); return; }
-  if (!getSecret('apiKey') && !llmEnabled()) return needSettings('Нужен ключ Claude. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:claude');
+  const dict = dictTarget;
+  if (agentBusy && !dict) { inform('Подождите: предыдущий запрос ещё выполняется.'); return; }
+  if (!dict && !getSecret('apiKey') && !llmEnabled()) return needSettings('Нужен ключ Claude. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:claude');
   const engine = getEngine();
   const token = engine === 'whispaste' ? getSecret('whispasteToken') : '';
   if (engine === 'whispaste' && !token) return needSettings('Для WhisPaste нужен токен. Укажите его в настройках (⚙ → Аккаунты) или выберите встроенное распознавание.', 'accounts:whispaste');
@@ -2169,6 +2173,7 @@ async function startVoice() {
   stopSpeaking(); // не записываем собственный голос помощника
   pendingStop = false;
   activeEngine = engine;
+  dictating = dict;
   setMic('starting');
   pipe('stt', 'active', { engine, start: true });
   try {
@@ -2177,21 +2182,23 @@ async function startVoice() {
       await scribe.start({
         apiKey: getSecret('elevenKey'),
         keyterms: scribeKeyterms(),
-        onPartial: (text) => { if (micState === 'recording' && activeEngine === 'elevenlabs') send('agent:event', { type: 'partial', text }); },
+        onPartial: (text) => { if (micState === 'recording' && activeEngine === 'elevenlabs') send('agent:event', { type: 'partial', text, dictation: dictating }); },
         onError: (e) => { // связь оборвалась во время записи — не заставляем договаривать впустую
           if (activeEngine !== 'elevenlabs') return;
           scribe.abort();
           activeEngine = null;
+          if (dictating) { dictating = false; send('dictation:text', { text: '', error: e.message }); }
           pendingStop = false;
           setMic('idle');
           pipe('stt', 'fail', { note: e.message });
           inform('Голос: ' + e.message);
         }
       });
-    } else await wp.start(token, getLanguage());
+    } else await wp.start(token, dict ? '' : getLanguage()); // диктовка ответа — язык определяется сам (вопросы и по-английски)
   } catch (e) {
     pendingStop = false;
     activeEngine = null;
+    if (dictating) { dictating = false; send('dictation:text', { text: '', error: e.message }); }
     setMic('idle');
     pipe('stt', 'fail', { note: e.message });
     inform('Голос: ' + e.message);
@@ -2206,7 +2213,9 @@ async function stopVoice() {
   if (micState === 'starting') { pendingStop = true; return; }
   if (micState !== 'recording') return;
   setMic('transcribing');
-  pipe('stt', 'active', { phase: 'transcribing' }); // отсюда считается время выполнения команды
+  const dict = dictating;
+  dictating = false;
+  if (!dict) pipe('stt', 'active', { phase: 'transcribing' }); // отсюда считается время выполнения команды
   let text = '';
   try {
     text = activeEngine === 'vosk' ? await vosk.stop()
@@ -2214,6 +2223,7 @@ async function stopVoice() {
         : await wp.stop(getSecret('whispasteToken'));
   } catch (e) {
     setMic('idle');
+    if (dict) { send('dictation:text', { text: '', error: e.message }); return; }
     pipe('stt', 'fail', { note: e.message });
     inform('Голос: ' + e.message);
     return;
@@ -2221,6 +2231,7 @@ async function stopVoice() {
     activeEngine = null;
   }
   setMic('idle');
+  if (dict) { send('dictation:text', { text: text || '', error: text ? '' : 'Не расслышал, попробуйте ещё раз.' }); return; }
   if (!text) { pipe('stt', 'fail', { note: 'не расслышано' }); inform('Не расслышал, попробуйте ещё раз.'); return; }
   pipe('stt', 'done', { note: text });
   const r = aliases.apply(text, aliases.load(aliasesPath())); // «шторм» -> «phpstorm» и т.п.
@@ -2788,6 +2799,8 @@ function registerIpc() {
   });
   ipcMain.handle('agent:reset', () => agent.reset());
   ipcMain.handle('mic:toggle', () => toggleVoice());
+  ipcMain.handle('dictation:target', (_e, on) => { dictTarget = !!on; return dictTarget; });
+  ipcMain.handle('dictation:toggle', () => { dictTarget = true; if (micState === 'idle' || micState === 'recording' || micState === 'starting') toggleVoice(); return true; });
   // Проверка ключей без расхода: Claude — список моделей, ElevenLabs — профиль (без синтеза речи).
   ipcMain.handle('claude:test', async (_e, typedKey) => {
     const key = String(typedKey || '').trim() || getSecret('apiKey');

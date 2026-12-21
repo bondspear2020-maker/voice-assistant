@@ -359,6 +359,12 @@
   .ivq .meta .num { font-weight:700; color:var(--text); font-size:13px; margin-right:4px; }
   .ivq .meta span.tag { border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
   .ivq .meta span.lang { border-color:#4a7fd0; color:#9cc0f5; }
+  .ivq .meta .ivmic { margin-left:auto; padding:3px 10px; font-size:12.5px; border-radius:999px; }
+  .ivq .meta .ivmic.rec { background:var(--rec); border-color:var(--rec); color:#fff; animation:ivpulse 1.2s ease-in-out infinite; }
+  .ivq .meta .ivmic.busy { opacity:.7; }
+  @keyframes ivpulse { 50% { box-shadow:0 0 0 6px rgba(222,64,64,.25); } }
+  .ivq .live { font-size:13px; color:#ffb3b3; font-style:italic; min-height:0; }
+  .ivq .live:empty { display:none; }
   .ivq .qt { font-size:15px; line-height:1.5; }
   .ivq textarea { width:100%; min-height:84px; resize:vertical; font:inherit; font-size:14px; line-height:1.5; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   .ivq textarea:focus { outline:none; border-color:var(--accent); }
@@ -2362,24 +2368,33 @@ function renderIv() {
     if (txt) sm.appendChild(mk('div', 'txt', txt));
     box.appendChild(sm);
   } else {
-    box.appendChild(mk('div', 'ivintro', (ivState.hasSkills ? 'Вопросы подобраны по навыкам из «Обо мне». ' : 'Навыки в «Обо мне» не указаны — вопросы по общему бэкенду. ') + 'Отвечайте своими словами, как интервьюеру: суть, термины, пример. Ответы сохраняются сами — можно закрыть окно и вернуться. ' + (ivState.hasClaude ? 'Проверяет Claude.' : 'Ключа Claude нет — проверка будет приблизительной, по ключевым словам.')));
+    box.appendChild(mk('div', 'ivintro', (ivState.hasSkills ? 'Вопросы подобраны по навыкам из «Обо мне». ' : 'Навыки в «Обо мне» не указаны — вопросы по общему бэкенду. ') + 'Отвечайте своими словами, как интервьюеру: суть, термины, пример. Можно голосом — кнопка «🎤 Голосом» у вопроса или удержание ' + (isWin ? 'Ctrl+Alt' : 'Ctrl+Alt+Пробел') + ' (текст допишется в выбранный вопрос)' + (ivEngine === 'vosk' ? ', но встроенное распознавание понимает только русский — для ответов по-английски выберите ElevenLabs или WhisPaste в «Распознавании речи»' : '') + '. Ответы сохраняются сами — можно закрыть окно и вернуться. ' + (ivState.hasClaude ? 'Проверяет Claude.' : 'Ключа Claude нет — проверка будет приблизительной, по ключевым словам.')));
   }
   for (const it of q.questions) {
     const res = r ? r.items.find((x) => x.n === it.n) : null;
     const c = mk('div', 'ivq' + (res ? ' ' + res.verdict : ''));
     const meta = mk('div', 'meta');
     meta.append(mk('span', 'num', '№ ' + it.n), mk('span', 'tag', it.skill), mk('span', 'tag', it.levelName), mk('span', 'tag lang', it.lang === 'en' ? 'EN' : 'RU'));
+    if (!r) {
+      const mic = mk('button', 'ivmic', '🎤 Голосом'); mic.type = 'button'; mic.dataset.n = it.n;
+      mic.title = 'Надиктовать ответ: нажмите, говорите, нажмите ещё раз — текст допишется в поле';
+      mic.onclick = () => ivDictate(it.n);
+      meta.appendChild(mic);
+    }
     c.append(meta, mk('div', 'qt', it.text));
     const ta = document.createElement('textarea');
     ta.value = q.answers[it.n] || '';
     ta.placeholder = r ? '(нет ответа)' : it.lang === 'en' ? 'Your answer… (можно и по-русски)' : 'Ваш ответ…';
     ta.setAttribute('aria-label', 'Ответ на вопрос ' + it.n);
     ta.readOnly = !!r;
+    ta.dataset.n = it.n;
+    ta.addEventListener('focus', () => { if (!ivDict.on) ivDict.n = it.n; });
     ta.addEventListener('input', () => {
       q.answers[it.n] = ta.value; ivFoot();
       clearTimeout(ivSaveT[it.n]); ivSaveT[it.n] = setTimeout(() => window.api.interviewAnswer(q.id, it.n, ta.value), 500);
     });
     c.appendChild(ta);
+    if (!r) c.appendChild(mk('div', 'live'));
     if (res) {
       const v = mk('div', 'ivverd');
       v.appendChild(mk('span', 'badge', IV_VERD[res.verdict]));
@@ -2392,11 +2407,50 @@ function renderIv() {
   ivFoot();
   $('ivStatus').textContent = '';
 }
+// Диктовка ответа: кнопка «🎤 Голосом» у вопроса или удержание Ctrl+Alt (Ctrl+Alt+Пробел на Linux), пока окно открыто
+const ivDict = { n: null, on: false };
+function ivCard(n) { const ta = $('ivList').querySelector(`textarea[data-n="${n}"]`); return ta ? ta.closest('.ivq') : null; }
+function ivMicMark(state) {
+  for (const b of $('ivList').querySelectorAll('.ivmic')) {
+    const me = Number(b.dataset.n) === ivDict.n && state !== 'idle';
+    b.classList.toggle('rec', me && (state === 'recording' || state === 'starting'));
+    b.classList.toggle('busy', me && state === 'transcribing');
+    b.textContent = me ? (state === 'transcribing' ? '… Распознаю' : '■ Закончить') : '🎤 Голосом';
+  }
+  if (state === 'idle') for (const l of $('ivList').querySelectorAll('.live')) l.textContent = '';
+}
+function ivDictate(n) {
+  if (!ivState || ivState.quiz.result) return;
+  if (ivDict.on && ivDict.n !== n) return; // уже диктуем в другой вопрос — сначала закончить
+  ivDict.n = n;
+  window.api.dictationToggle();
+}
+function ivDictTarget() { // куда писать, если начали хоткеем: выбранный вопрос или первый без ответа
+  if (ivDict.n) return ivDict.n;
+  const q = ivState.quiz.questions.find((x) => !String(ivState.quiz.answers[x.n] || '').trim()) || ivState.quiz.questions[0];
+  return (ivDict.n = q.n);
+}
+window.api.onDictation(({ text, error } = {}) => {
+  ivDict.on = false;
+  if (!$('ivPanel').classList.contains('open') || !ivState) return;
+  const card = ivCard(ivDict.n);
+  if (error) { $('ivStatus').textContent = '🎤 ' + error; return; }
+  if (!card || !text) return;
+  const ta = card.querySelector('textarea');
+  const sep = ta.value.trim() ? (/[.!?…]$/.test(ta.value.trim()) ? ' ' : '. ') : '';
+  ta.value = ta.value.trimEnd() + sep + text.charAt(0).toUpperCase() + text.slice(1);
+  ta.dispatchEvent(new Event('input'));
+  $('ivStatus').textContent = '';
+});
+let ivEngine = '';
 async function openIv(id) {
   ivState = await window.api.interviewGet(id || null);
+  try { ivEngine = (await window.api.getSettings()).sttEngine || ''; } catch (_) {}
   renderIv();
   $('settings').classList.remove('open');
   $('ivPanel').classList.add('open');
+  ivDict.n = null;
+  window.api.dictationTarget(!ivState.quiz.result);
   $('ivBody').scrollTop = 0;
   const first = $('ivList').querySelector('textarea:not([readonly])');
   if (first) setTimeout(() => first.focus(), 50);
@@ -2406,7 +2460,7 @@ async function ivFlush() { // дописать незавершённые сох
   if (!ivState || ivState.quiz.result) return;
   await Promise.all(ivState.quiz.questions.map((it) => window.api.interviewAnswer(ivState.quiz.id, it.n, ivState.quiz.answers[it.n] || '')));
 }
-$('btnIvClose').onclick = async () => { await ivFlush(); $('ivPanel').classList.remove('open'); fillIvPane().catch(() => {}); };
+$('btnIvClose').onclick = async () => { await ivFlush(); $('ivPanel').classList.remove('open'); window.api.dictationTarget(false); fillIvPane().catch(() => {}); };
 $('ivPanel').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('btnIvClose').click(); });
 $('ivLang').onchange = async () => { ivState.lang = await window.api.interviewLang($('ivLang').value); $('ivStatus').textContent = 'Язык применится к следующему квизу.'; };
 $('btnIvGrade').onclick = async () => {
@@ -2419,10 +2473,11 @@ $('btnIvGrade').onclick = async () => {
   b.disabled = false;
   if (!r.ok) { $('ivStatus').textContent = '✗ ' + r.text; return; }
   ivState = await window.api.interviewGet(ivState.quiz.id);
+  window.api.dictationTarget(false);
   renderIv();
   $('ivBody').scrollTop = 0;
 };
-$('btnIvNew').onclick = async () => { await ivFlush(); ivState = await window.api.interviewNew(); renderIv(); $('ivBody').scrollTop = 0; };
+$('btnIvNew').onclick = async () => { await ivFlush(); ivState = await window.api.interviewNew(); ivDict.n = null; window.api.dictationTarget(true); renderIv(); $('ivBody').scrollTop = 0; };
 $('btnIvStart').onclick = async () => { const r = await window.api.interviewOpen(); if (!r.ok) $('ivPaneInfo').textContent = '✗ ' + r.text; };
 window.api.onInterviewOpen((d) => openIv(d && d.id));
 async function fillIvPane() {
@@ -4032,11 +4087,18 @@ window.api.onEvent((ev) => {
   } else if (ev.type === 'info') {
     add('tool', ev.text);
   } else if (ev.type === 'mic') {
+    if ($('ivPanel').classList.contains('open') && ivState && !ivState.quiz.result) {
+      if (ev.state === 'starting' || ev.state === 'recording') { ivDict.on = true; ivDictTarget(); }
+      ivMicMark(ev.state);
+      $('ivStatus').textContent = ev.state === 'recording' ? `🎤 Диктуете ответ на вопрос № ${ivDict.n}…` : ev.state === 'transcribing' ? 'Распознаю…' : $('ivStatus').textContent.startsWith('🎤 Диктуете') || $('ivStatus').textContent === 'Распознаю…' ? '' : $('ivStatus').textContent;
+      if (ev.state === 'recording') { const c = ivCard(ivDict.n); if (c) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
     if (ev.state === 'starting') setStatus('🎤 Запускаю запись…', true);
     else if (ev.state === 'recording') setStatus(isWin ? '🎤 Слушаю… (отпустите Ctrl+Alt, когда закончите)' : '🎤 Слушаю… (Ctrl+Alt+Пробел — закончить)', true);
     else if (ev.state === 'transcribing') setStatus('Распознаю речь…', false);
     else setStatus('', false);
   } else if (ev.type === 'partial') {
+    if (ev.dictation) { const c = ivCard(ivDict.n); if (c) c.querySelector('.live').textContent = ev.text ? '«' + ev.text + '»' : ''; }
     setStatus('🎤 ' + (ev.text ? '«' + ev.text + '»' : 'Слушаю…'), true);
   } else if (ev.type === 'error') {
     add('err-msg', ev.message);

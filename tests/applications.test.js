@@ -1,0 +1,71 @@
+// Отклики: добавление, статусы, распознавание ответов компаний в письмах, мост «[VoiceAssistant] Отклики», голос и инструмент.
+const assert = require('assert');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const APP = process.argv[2];
+const Module = require('module'); const orig = Module._load;
+Module._load = function (req, ...a) { if (req === 'electron') return { app: { getPath: () => '/tmp' }, shell: { openExternal: async () => {} } }; return orig.call(this, req, ...a); };
+const A = require(APP + '/src/applications.js');
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-'));
+  const file = path.join(dir, 'applications.json');
+  const ap = new A.Applications(file, { now: () => new Date(2026, 11, 22, 11, 0) });
+  const r1 = ap.upsert({ company: 'Bes', title: 'Web Backend Developer (Node.js)', url: 'https://www.work.ua/jobs/8750530/?utm_source=x' });
+  assert.ok(r1.added); assert.strictEqual(r1.item.site, 'Work.ua'); assert.strictEqual(r1.item.url, 'https://www.work.ua/jobs/8750530/', 'без utm');
+  assert.strictEqual(r1.item.status, 'wait'); assert.strictEqual(r1.item.applied, '2026-12-22');
+  assert.strictEqual(A.addedText(r1.item), 'Отклик добавлен: на сайте Work.ua вакансия Web Backend Developer (Node.js) в Bes, в ожидании.');
+  ap.upsert({ company: 'HOLYWATER TECH', title: 'Middle Full-Stack Developer (AI Native)', url: 'https://jobs.dou.ua/companies/holy-water/vacancies/379390/?utm_source=jooble#apply' });
+  ap.upsert({ company: 'Uptowin', title: 'Junior Backend Developer (PHP / Laravel)', site: 'DOU' });
+  assert.ok(!ap.upsert({ company: 'bes', title: 'web backend developer (node.js)' }).added, 'повтор не добавляется');
+  assert.strictEqual(ap.list().length, 3);
+  // статус
+  const up = ap.upsert({ id: ap.find('Uptowin')[0].id, status: 'Отказ' });
+  assert.ok(up.statusChanged && up.item.status === 'reject');
+  assert.strictEqual(A.normStatus('Рассмотрение'), 'review'); assert.strictEqual(A.normStatus('interview'), 'review'); assert.strictEqual(A.normStatus(''), 'wait');
+
+  // ответы в письмах
+  const M = (from, subject, text) => { const r = ap.matchMail({ from, subject, text }); return r ? `${r.item.company}:${r.verdict}` : null; };
+  assert.strictEqual(M('HR <hr@holywater.tech>', 'Your application', 'We would like to invite you to an interview next week.'), 'HOLYWATER TECH:review');
+  assert.strictEqual(M('Анна <anna@b-eng-s.com>', 'Web Backend Developer (Node.js)', 'На жаль, ми вирішили продовжити з іншим кандидатом.'), 'Bes:reject', 'по вакансии и словам об отклике');
+  assert.strictEqual(M('Recruiter <r@bes.in.ua>', 'Відгук на вакансію', 'Дякуємо! Запрошуємо на співбесіду, коли вам зручно?'), 'Bes:review', 'по домену компании');
+  assert.strictEqual(M('Recruiter <r@bes.in.ua>', 'Відгук', 'К сожалению, не можем пригласить вас на собеседование.'), 'Bes:reject', 'отказ сильнее приглашения');
+  assert.strictEqual(M('Djinni <jobs@djinni.co>', 'New jobs: Web Backend Developer', 'Senior Web Backend Developer vacancy at Foo'), null, 'рассылка похожих вакансий');
+  assert.strictEqual(M('Tanya <tanya@gmail.com>', 'привет', 'как дела'), null);
+  assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes переглянув ваше резюме', 'Компанія Bes переглянула ваше резюме'), 'Bes:null', 'уведомление сайта — без вердикта');
+  // домен компании запоминается после ответа
+  const bes = ap.find('Bes')[0];
+  ap.setStatus(bes.id, 'reject', { from: 'Анна <anna@b-eng-s.com>', subject: 'x' });
+  assert.deepStrictEqual(ap.get(bes.id).emails, ['@b-eng-s.com']);
+  assert.strictEqual(ap.get(bes.id).lastReply, '2026-12-22');
+  assert.strictEqual(M('anna@b-eng-s.com', 'Тестове', 'Надсилаю тестове завдання'), 'Bes:review', 'с запомненного адреса');
+  ap.setStatus(bes.id, 'review', { from: 'x@gmail.com' }); assert.strictEqual(ap.get(bes.id).emails.length, 1, 'gmail не запоминается');
+  assert.ok(/отказ/.test(A.replyText(bes, 'reject')) && /рассмотреть/.test(A.replyText(bes, 'review')) && /Посмотрите/.test(A.replyText(bes, null)));
+
+  // мост из чата с Claude
+  const body = 'Отклики из чата.\n```json\n{"applications":[{"company":"CCCreations","title":"AI Agent Engineer","site":"Work.ua","url":"https://www.work.ua/jobs/8824840/","status":"Ожидание"},{"company":"Uptowin","title":"Junior Backend Developer (PHP / Laravel)","status":"Рассмотрение"}]}\n```';
+  const list = ap.parseBridge(body);
+  assert.strictEqual(list.length, 2);
+  const a1 = ap.upsert(list[0], { source: 'bridge' }), a2 = ap.upsert(list[1], { source: 'bridge' });
+  assert.ok(a1.added && !a2.added && a2.statusChanged && a2.item.status === 'review');
+  assert.throws(() => ap.parseBridge('просто текст'), /нет JSON/);
+  assert.ok(!ap.seenBridge('5|d')); ap.markBridge('5|d'); assert.ok(new A.Applications(file).seenBridge('5|d'), 'обработанные письма помнятся');
+  // выгрузка → загрузка
+  const ex = ap.exportJson();
+  assert.strictEqual(ex.applications.length, 4); assert.strictEqual(ex.applications.find((x) => x.company === 'Uptowin').status, 'Рассмотрение');
+  assert.strictEqual(ap.parseBridge(JSON.stringify(ex)).length, 4);
+
+  // голос
+  assert.deepStrictEqual(A.parseJobsCmd('мои отклики'), { action: 'show' });
+  assert.strictEqual(A.parseJobsCmd('добавь отклик в Bes'), null);
+  const { IntentHandler } = require(APP + '/src/intents.js');
+  const h = new IntentHandler({ jobs: { show: async () => 'Откликов 4' } });
+  assert.strictEqual((await h.handle('статус откликов', { only: 'reminder' })).reply, 'Откликов 4');
+  assert.strictEqual(await new IntentHandler({ jobs: { show: async () => 'x' }, careerOff: () => true }).handle('мои отклики', { only: 'reminder' }), null);
+  const tools = require(APP + '/src/tools.js');
+  const calls = [];
+  const ctx = { moduleOn: () => true, jobs: { add: (f) => { calls.push(['add', f]); return 'ok'; }, update: (q, f) => { calls.push(['update', q, f.status]); return 'ok'; }, show: async () => 's', list: () => [], remove: () => 'r' } };
+  await tools.get('career_jobs').run({ action: 'add', company: 'Bes', title: 'PHP Developer', site: 'Work.ua' }, ctx);
+  await tools.get('career_jobs').run({ action: 'update', query: 'Uptowin', status: 'Отказ' }, ctx);
+  assert.deepStrictEqual(calls, [['add', { company: 'Bes', title: 'PHP Developer', site: 'Work.ua' }], ['update', 'Uptowin', 'Отказ']]);
+  console.log('applications: ок');
+})().catch((err) => { console.error(err); process.exit(1); });

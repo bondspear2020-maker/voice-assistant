@@ -1027,6 +1027,31 @@ const tools = [
     run: async (i = {}, ctx = {}) => (i.action === 'refresh' ? ctx.career.refresh() : ctx.career.show())
   },
   {
+    name: 'career_jobs',
+    description: 'Модуль «Карьера» → «Отклики»: вакансии, на которые пользователь откликнулся, и статусы (Ожидание, Рассмотрение, Отказ). Ответы компаний помощник сам находит в новых письмах. ' +
+      '«Добавь отклик: PHP Developer в Bes на Work.ua» — action add (company, title, site, url, requirements — ключевые требования, improve — что подтянуть, notes; статус по умолчанию — ожидание); ' +
+      '«Bes пригласили на собеседование», «в Uptowin отказ» — update (query — компания или вакансия, status: Ожидание | Рассмотрение | Отказ, и/или другие поля); show — показать список карточкой (ответь одной фразой); list — список текстом; remove — удалить (query).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['add', 'update', 'show', 'list', 'remove'] },
+        query: { type: 'string' }, company: { type: 'string' }, title: { type: 'string' }, site: { type: 'string' }, url: { type: 'string' },
+        status: { type: 'string', enum: ['Ожидание', 'Рассмотрение', 'Отказ'] }, requirements: { type: 'string' }, improve: { type: 'string' }, notes: { type: 'string' }
+      },
+      required: ['action']
+    },
+    run: async (i = {}, ctx = {}) => {
+      try {
+        const { action, query, ...f } = i;
+        if (action === 'show') return await ctx.jobs.show();
+        if (action === 'remove') return ctx.jobs.remove(query || f.company || f.title);
+        if (action === 'update') return ctx.jobs.update(query || f.company || f.title, f);
+        if (action === 'list') { const l = ctx.jobs.list(); return l.length ? l.map((x) => `${x.company} — ${x.title} (${x.site}): ${({ wait: 'ожидание', review: 'рассмотрение', reject: 'отказ' })[x.status]}`).join('\n') : 'Откликов нет.'; }
+        return ctx.jobs.add(f);
+      } catch (e) { return 'Ошибка: ' + e.message; }
+    }
+  },
+  {
     name: 'career_interview',
     description: 'Модуль «Карьера» → «Собеседование»: ежедневный квиз из 20 вопросов по навыкам пользователя (русский и английский), ответы он пишет в окне, проверка — кнопкой. ' +
       'action: open — открыть окно с сегодняшним квизом («устрой собеседование», «квиз на собеседование»); result — сказать результат последнего проверенного квиза. Ответь одной фразой, вопросы не перечисляй.',

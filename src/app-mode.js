@@ -30,6 +30,7 @@ const sportLib = require('./sport');
 const eveningLib = require('./evening');
 const interviewLib = require('./interview');
 const scheduleLib = require('./schedule');
+const appsLib = require('./applications');
 const doramaIntent = require('./dorama-intent');
 const careerLib = require('./career');
 const { TwitchWatcher } = require('./twitch-watch');
@@ -349,6 +350,7 @@ function initReminders() {
   });
   daily.start();
   schedules().start();
+  startJobsBridge();
 }
 let daily = null;
 // ---------- Расписания: план дня по времени на выбранные дни (Напоминания → Расписание) ----------
@@ -962,6 +964,99 @@ async function ivGrade(id) {
   send('agent:event', { type: 'interview', id, date: q.date, ...r, items: undefined });
   return r;
 }
+// «Отклики»: вакансии и статусы; ответы компаний — из новых писем Gmail; мост из чата с Claude — письмом самому себе
+let appsObj = null;
+const apps = () => appsObj || (appsObj = new appsLib.Applications(path.join(app.getPath('userData'), 'applications.json')));
+function jobsNotify(text, extra = {}) {
+  mailQueue.unshift({ kind: 'job', text, ...extra });
+  processMailQueue();
+  send('jobs:changed');
+}
+async function processJob({ text, item, verdict }) {
+  send('agent:event', { type: 'jobnote', text, item, verdict: verdict || null });
+  if (Notification.isSupported()) new Notification({ title: verdict === 'reject' ? '💼 Отказ' : verdict === 'review' ? '💼 Рассмотрение' : '💼 Отклики', body: text }).show();
+  for (let i = 0; i < 60 && agentBusy; i++) await new Promise((r) => setTimeout(r, 1000));
+  speak(text, { cache: false });
+}
+function jobsSummary() {
+  const l = apps().list();
+  if (!l.length) return 'Откликов пока нет. Скажите, например: «добавь отклик: PHP Developer в Bes на Work.ua».';
+  const c = (st) => l.filter((x) => x.status === st).length;
+  return `Откликов ${l.length}: в ожидании ${c('wait')}, на рассмотрении ${c('review')}, отказов ${c('reject')}.`;
+}
+const jobsApi = {
+  async show() {
+    if (!careerOn()) throw new Error(CAREER_OFF);
+    send('agent:event', { type: 'jobs', items: apps().list() });
+    return jobsSummary();
+  },
+  add(raw) {
+    if (!careerOn()) throw new Error(CAREER_OFF);
+    const r = apps().upsert(raw, { source: 'voice' });
+    if (r.added) jobsNotify(appsLib.addedText(r.item), { item: r.item });
+    else send('jobs:changed');
+    return r.added ? appsLib.addedText(r.item) : `Такой отклик уже есть (${r.item.company} — ${r.item.title})${r.changed.length ? ', обновил' : ''}.`;
+  },
+  update(q, patch = {}) {
+    if (!careerOn()) throw new Error(CAREER_OFF);
+    const f = apps().find(q);
+    if (f.length !== 1) throw new Error(f.length ? `Подходит несколько: ${f.map((x) => `${x.company} — ${x.title}`).join('; ')}. Уточните.` : `Отклик «${q}» не найден.`);
+    const r = apps().upsert({ ...patch, id: f[0].id }, { source: 'voice' });
+    send('jobs:changed');
+    return r.statusChanged ? `${r.item.company} — ${r.item.title}: теперь ${appsLib.sayStatus(r.item.status)}.` : `Обновил отклик ${r.item.company} — ${r.item.title}.`;
+  },
+  remove(q) {
+    if (!careerOn()) throw new Error(CAREER_OFF);
+    const f = apps().find(q);
+    if (f.length !== 1) throw new Error(f.length ? 'Подходит несколько откликов — уточните.' : `Отклик «${q}» не найден.`);
+    apps().remove(f[0].id); send('jobs:changed');
+    return `Удалил отклик ${f[0].company} — ${f[0].title}.`;
+  },
+  list: () => apps().list()
+};
+// Письмо — ответ компании по отклику? Тогда статус и уведомление вместо обычного пересказа письма.
+function handleJobReply(m, full) {
+  if (!careerOn() || !full) return false;
+  const own = String(mailConfig().email || '').toLowerCase();
+  if (own && String(full.from || m.from).toLowerCase().includes(own)) return false; // свои письма — не ответы
+  const hit = apps().matchMail({ from: full.from || m.from, subject: full.subject || m.subject, text: full.text });
+  if (!hit) return false;
+  apps().setStatus(hit.item.id, hit.verdict || hit.item.status, { note: hit.verdict ? 'по письму' : 'письмо без явного ответа', from: full.from || m.from, subject: full.subject || m.subject });
+  const text = appsLib.replyText(hit.item, hit.verdict);
+  console.log(`jobs: ответ по отклику ${hit.item.company}: ${hit.verdict || '?'}`);
+  send('jobs:changed');
+  send('agent:event', { type: 'jobnote', text, item: apps().get(hit.item.id), verdict: hit.verdict, subject: full.subject || m.subject });
+  if (Notification.isSupported()) new Notification({ title: hit.verdict === 'reject' ? '💼 Отказ' : hit.verdict === 'review' ? '💼 Рассмотрение' : '💼 Письмо по отклику', body: text }).show();
+  return text;
+}
+// Мост: письмо самому себе «[VoiceAssistant] Отклики» с JSON (его отправляет Claude из чата) — раз в 3 минуты
+let jobsBridgeTimer = null, jobsBridgeBusy = false;
+async function jobsBridgeTick() {
+  if (jobsBridgeBusy || !careerOn() || !mailConfigured()) return;
+  jobsBridgeBusy = true;
+  try {
+    const r = await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${appsLib.BRIDGE_SUBJECT}" newer_than:14d`, limit: 10 });
+    for (const it of r.items.slice().reverse()) {
+      const key = `${it.uid}|${it.date}`;
+      if (apps().seenBridge(key) || !it.subject.includes(appsLib.BRIDGE_SUBJECT)) continue;
+      try {
+        const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false });
+        const list = apps().parseBridge(full.text);
+        const added = [], moved = [];
+        for (const a of list) {
+          const x = apps().upsert(a, { source: 'bridge' });
+          if (x.added) added.push(x.item); else if (x.statusChanged) moved.push(x.item);
+        }
+        if (added.length === 1) jobsNotify(appsLib.addedText(added[0]), { item: added[0] });
+        else if (added.length) jobsNotify(`Добавлено откликов: ${added.length} — ${added.map((x) => x.company || x.title).join(', ')}. Все в ожидании, кроме отмеченных.`);
+        for (const x of moved) jobsNotify(`${x.company} — ${x.title}: статус ${appsLib.sayStatus(x.status)}.`, { item: x });
+        if (!added.length && !moved.length) send('jobs:changed');
+      } catch (e) { console.log('jobs bridge: ' + e.message); }
+      apps().markBridge(key);
+    }
+  } catch (e) { console.log('jobs bridge list: ' + e.message); } finally { jobsBridgeBusy = false; }
+}
+function startJobsBridge() { clearInterval(jobsBridgeTimer); jobsBridgeTimer = setInterval(jobsBridgeTick, 3 * 60 * 1000); setTimeout(jobsBridgeTick, 30000); }
 const interviewApi = {
   async open() {
     if (!careerOn()) throw new Error(CAREER_OFF);
@@ -1308,6 +1403,13 @@ async function processMailQueue() {
     }
     return;
   }
+  if (m.kind === 'job') {
+    try { await processJob(m); } catch (e) { console.log('jobs notify failed: ' + e.message); } finally {
+      mailBusy = false;
+      if (mailQueue.length) setTimeout(processMailQueue, 300);
+    }
+    return;
+  }
   if (m.kind === 'reminder') {
     try { await processReminder(m); } catch (e) { console.log('reminder failed: ' + e.message); } finally {
       mailBusy = false;
@@ -1336,9 +1438,19 @@ async function processMailQueue() {
     let summary = '', how = '';
     runCost = 0;
     const notifyMode = mailNotifyMode();
+    let full = null;
+    // Ответ компании по отклику («Карьера» → «Отклики») — своё уведомление вместо пересказа
+    if (careerOn() && apps().list().length) {
+      try { full = await mail.readEmail(mailConfig(), { uid: m.uid, markRead: false }); } catch (e) { console.log('mail read failed: ' + e.message); }
+      const jobText = handleJobReply(m, full);
+      if (jobText) {
+        for (let i = 0; i < 60 && agentBusy; i++) await new Promise((r) => setTimeout(r, 1000));
+        speak(jobText, { cache: false });
+        return;
+      }
+    }
     if (notifyMode !== 'headers') {
-      let full = null;
-      try { full = await mail.readEmail(mailConfig(), { uid: m.uid, markRead: false }); } // в Gmail письмо остаётся непрочитанным
+      if (!full) try { full = await mail.readEmail(mailConfig(), { uid: m.uid, markRead: false }); } // в Gmail письмо остаётся непрочитанным
       catch (e) { console.log('mail read failed: ' + e.message); }
       if (full && notifyMode === 'text') {
         const g = mailSummary.plainGist(full.text);
@@ -1806,6 +1918,7 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   career: careerApi,
   interview: interviewApi,
   schedule: scheduleApi,
+  jobs: jobsApi,
   sportOff: () => !sportOn(),
   sportDigest: (only) => sportNow(only),
   evening: eveningApi,
@@ -1873,7 +1986,7 @@ async function approveEmail({ to, name, subject, text, composed }) {
 // ---------- Единый путь запроса: из чата и из голоса ----------
 const toolContext = () => ({
   getVoiceVolume: () => ttsConfig().volume, setVoiceVolume, mailConfig, getContacts: loadContacts, scheduler, autostartEnabled,
-  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, interview: interviewApi, schedule: scheduleApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
+  browserChoice, getMailBlacklist, setMailBlacklist, ideas: ideas(), copyText: (t) => clipboard.writeText(String(t || '')), reminders, youtube, ytWatchEnabled, moduleOn: (id) => modulesOn().includes(id), invoicePreview, sendInvoice, sportDigest: (only) => sportNow(only), evening: eveningApi, get twitch() { return twitchW; }, twWatchEnabled, daily: dailyApi, listAvatarPacks: () => avPacks().list(), getAvatarPack: () => avConfig().pack, setAvatarPack, tg, getTgWatched: loadTgWatched, addTgWatched, removeTgWatched, tgWatchEnabled, suggestNow: (src) => suggestNowGated(src), watch: watchApi, dorama: doramaApi, career: careerApi, interview: interviewApi, schedule: scheduleApi, jobs: jobsApi, get devRequests() { return devReq(); }, devChanged, appVersion: () => getVersion(), getWeather: (city, day) => weatherLib.getWeather({ city: city || weatherConfig().city, day }), dislikeChannel
 });
 
 // Разбить ответ на предложения так же, как при потоковой озвучке локальной модели (тогда звук возьмётся из кэша).
@@ -1957,7 +2070,7 @@ async function runRequest(text, source, heard) {
   //      Если он узнал команду — Claude её не получает.
   // Напоминания разбираются здесь и при выключенном обработчике, если вместо Claude работает локальная модель или ключа Claude нет.
   // «Отправь инвойс на …» (модуль «Оплаты») — всегда здесь, бесплатно, без Claude.
-  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text)) || (careerOn() && !!interviewLib.parseInterview(text)) || !!scheduleLib.parseScheduleCmd(text);
+  const invoiceCmd = (modulesOn().includes('payments') && /(инвойс|инвоис|invoice)/i.test(text)) || (sportOn() && !!sportLib.parseSportCmd(text)) || (doramaOn() && !!doramaIntent.parseDorama(text)) || (careerOn() && !!careerLib.parseCareer(text)) || (sportOn() && !!eveningLib.parseEvening(text)) || (careerOn() && !!interviewLib.parseInterview(text)) || !!scheduleLib.parseScheduleCmd(text) || (careerOn() && !!appsLib.parseJobsCmd(text));
   const remindersOnly = !localIntentsEnabled() && (llmEnabled() || !getSecret('apiKey') || invoiceCmd);
   if (!untrusted && (localIntentsEnabled() || remindersOnly)) {
     let r = null;
@@ -1980,6 +2093,8 @@ async function runRequest(text, source, heard) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'дорамы' });
     } else if (r && r.sport) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'спорт' });
+    } else if (r && r.jobs) {
+      pipe('local', r.error ? 'fail' : 'done', { note: 'отклики' });
     } else if (r && r.schedule) {
       pipe('local', r.error ? 'fail' : 'done', { note: 'расписание' });
     } else if (r && r.interview) {
@@ -1998,7 +2113,7 @@ async function runRequest(text, source, heard) {
       if (r.error) send('agent:event', { type: 'error', message: r.reply });
       else send('agent:event', { type: 'text', text: r.reply });
       send('agent:event', { type: 'done', cost: 0, local: true });
-      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening && !r.interview && !r.schedule }).catch(() => {});
+      speak(r.reply, { cache: !r.sent && !r.reminder && !r.invoice && !r.sport && !r.dorama && !r.career && !r.evening && !r.interview && !r.schedule && !r.jobs }).catch(() => {});
       agentBusy = false;
       updateTray();
       setTimeout(processMailQueue, 300);
@@ -2523,6 +2638,34 @@ function registerIpc() {
     const file = `${Date.now().toString(36)}-${name.replace(/[^\w.\-]+/g, '_')}`;
     fs.copyFileSync(src, path.join(careerDocsDir(), file));
     return { file, name, title: name.replace(/\.[^.]+$/, '') };
+  });
+  ipcMain.handle('jobs:list', () => ({ items: apps().list(), statuses: appsLib.STATUSES, mail: mailConfigured(), watch: !!loadSettings().mailWatch }));
+  ipcMain.handle('jobs:save', (_e, item) => {
+    try {
+      const r = apps().upsert(item, { source: 'app' });
+      if (r.added) jobsNotify(appsLib.addedText(r.item), { item: r.item }); else send('jobs:changed');
+      return { ok: true, item: r.item };
+    } catch (e) { return { ok: false, text: e.message }; }
+  });
+  ipcMain.handle('jobs:remove', (_e, id) => { apps().remove(String(id)); send('jobs:changed'); return true; });
+  ipcMain.handle('jobs:show', async () => { try { return { ok: true, text: await jobsApi.show() }; } catch (e) { return { ok: false, text: e.message }; } });
+  ipcMain.handle('jobs:sync', async () => { await jobsBridgeTick(); return true; });
+  ipcMain.handle('jobs:import', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Отклики (JSON)', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json', 'txt'] }] });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    try {
+      const list = apps().parseBridge(fs.readFileSync(r.filePaths[0], 'utf8'));
+      let added = 0, changed = 0;
+      for (const a of list) { const x = apps().upsert(a, { source: 'file' }); if (x.added) added++; else if (x.changed.length) changed++; }
+      send('jobs:changed');
+      return { ok: true, text: `Добавлено: ${added}, обновлено: ${changed}.` };
+    } catch (e) { return { ok: false, text: e.message }; }
+  });
+  ipcMain.handle('jobs:export', async () => {
+    const r = await dialog.showSaveDialog(win, { title: 'Сохранить отклики', defaultPath: path.join(app.getPath('documents'), 'otkliki.json'), filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, JSON.stringify(apps().exportJson(), null, 2));
+    return { ok: true, file: r.filePath };
   });
   ipcMain.handle('schedule:list', () => ({ plans: schedules().list(), today: schedules().dayItems(new Date()), todayYmd: scheduleLib.ymd(new Date()) }));
   ipcMain.handle('schedule:save', (_e, plan) => { try { const p = schedules().upsert(plan); send('schedule:changed'); return { ok: true, plan: p }; } catch (e) { return { ok: false, text: e.message }; } });

@@ -1021,12 +1021,13 @@ function handleJobReply(m, full) {
   if (own && String(full.from || m.from).toLowerCase().includes(own)) return false; // свои письма — не ответы
   const hit = apps().matchMail({ from: full.from || m.from, subject: full.subject || m.subject, text: full.text });
   if (!hit) return false;
-  apps().setStatus(hit.item.id, hit.verdict || hit.item.status, { note: hit.verdict ? 'по письму' : 'письмо без явного ответа', from: full.from || m.from, subject: full.subject || m.subject });
+  // «Просмотрен» — не ответ: статус и дата ответа не меняются
+  if (hit.verdict !== 'viewed') apps().setStatus(hit.item.id, hit.verdict || hit.item.status, { note: hit.verdict ? 'по письму' : 'письмо без явного ответа', from: full.from || m.from, subject: full.subject || m.subject });
   const text = appsLib.replyText(hit.item, hit.verdict);
   console.log(`jobs: ответ по отклику ${hit.item.company}: ${hit.verdict || '?'}`);
   send('jobs:changed');
   send('agent:event', { type: 'jobnote', text, item: apps().get(hit.item.id), verdict: hit.verdict, subject: full.subject || m.subject });
-  if (Notification.isSupported()) new Notification({ title: hit.verdict === 'reject' ? '💼 Отказ' : hit.verdict === 'review' ? '💼 Рассмотрение' : '💼 Письмо по отклику', body: text }).show();
+  if (Notification.isSupported()) new Notification({ title: hit.verdict === 'reject' ? '💼 Отказ' : hit.verdict === 'review' ? '💼 Рассмотрение' : hit.verdict === 'viewed' ? '💼 Отклик просмотрен' : '💼 Письмо по отклику', body: text }).show();
   return text;
 }
 // Мост: письмо самому себе «[VoiceAssistant] Отклики» с JSON (его отправляет Claude из чата) — раз в 3 минуты

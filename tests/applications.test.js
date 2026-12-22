@@ -31,13 +31,42 @@ const A = require(APP + '/src/applications.js');
   assert.strictEqual(M('Recruiter <r@bes.in.ua>', 'Відгук', 'К сожалению, не можем пригласить вас на собеседование.'), 'Bes:reject', 'отказ сильнее приглашения');
   assert.strictEqual(M('Djinni <jobs@djinni.co>', 'New jobs: Web Backend Developer', 'Senior Web Backend Developer vacancy at Foo'), null, 'рассылка похожих вакансий');
   assert.strictEqual(M('Tanya <tanya@gmail.com>', 'привет', 'как дела'), null);
-  assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes переглянув ваше резюме', 'Компанія Bes переглянула ваше резюме'), 'Bes:review', 'сайт: резюме просмотрели — рассматривают');
+  assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes переглянув ваше резюме', 'Компанія Bes переглянула ваше резюме'), 'Bes:viewed', 'сайт: резюме просмотрели — ещё не ответ');
   assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes: нове повідомлення', 'У вас нове повідомлення від компанії Bes'), null, 'уведомление сайта без явного ответа — пропускаем');
   // рассылка DOU с подборкой, где среди вакансий есть компания из откликов — не ответ
   ap.upsert({ company: 'Dobrobut Digital', title: 'Backend Developer', site: 'DOU' });
   assert.strictEqual(M('DOU <noreply@dou.ua>', 'JavaScript Developer, Full Stack Developer, PHP Developer (Київ): добірка нових вакансій за 22.12', 'Dobrobut Digital — Backend Developer\nFoo — PHP Developer'), null, 'подборка DOU');
   assert.strictEqual(M('Jobs <jobs@example.com>', 'Вакансії', ['/vacancies/1', '/vacancies/2', '/vacancies/3', '/vacancies/4'].map((u) => 'Dobrobut Digital https://jobs.dou.ua/companies/x' + u).join('\n')), null, 'много ссылок на вакансии — рассылка');
   assert.strictEqual(M('HR <hr@dobrobut.com>', 'Backend Developer', 'Запрошуємо на співбесіду'), 'Dobrobut Digital:review', 'настоящий ответ компании');
+  // подтверждения сайтов: отклик доставлен — компания ещё не ответила
+  {
+    const f2 = path.join(dir, 'sent.json');
+    const s = new A.Applications(f2);
+    const ray = s.upsert({ company: 'Rayton', title: 'AI Automation Engineer', site: 'robota.ua' }).item;
+    const abd = s.upsert({ company: 'American Building Development', title: 'Middle Full Stack Developer' }).item;
+    const S = (from, subject, text) => { const r = s.matchMail({ from, subject, text }); return r ? `${r.item.company}:${r.verdict}` : null; };
+    const RU = 'robota.ua <noreply@mailing.rabota.ua>', WU = 'Work.ua <website@work.ua>';
+    const more = '\n\nВідгукуйтесь на схожі вакансії\n' + [1, 2, 3, 4, 5].map((n) => `https://robota.ua/company1/vacancy${n}`).join('\n');
+    const foot = '\n\nЯкщо ви більше не хочете отримувати такі листи, ви можете відмовитися від розсилки.';
+    const viewedSubj = 'Компанія "Rayton" переглянула ваш відгук на вакансію "AI Automation Engineer"';
+    assert.strictEqual(S(RU, 'Ваше резюме доставлено в компанію Rayton', 'Ваш відгук на вакансію «AI Automation Engineer» був успішно доставлений роботодавцю' + more), null, 'robota.ua: доставлено');
+    assert.strictEqual(S(WU, 'Звіт про відгук в American Building Development на вакансію «Middle Full Stack Developer»', 'Ви успішно відгукнулися\n\nВаш відгук доставлено на вакансію' + foot), null, 'Work.ua: доставлено, подвал — не отказ');
+    assert.strictEqual(S(RU, viewedSubj, 'Компанія Rayton переглянула ваш відгук' + more), 'Rayton:viewed');
+    assert.strictEqual(S(WU, 'Відповідь від Rayton', 'Rayton: запрошуємо на співбесіду' + foot), 'Rayton:review', 'приглашение через сайт');
+    assert.strictEqual(S(WU, 'Відповідь від Rayton', 'Rayton: на жаль, ми обрали іншого кандидата' + foot), 'Rayton:reject', 'отказ через сайт');
+    assert.strictEqual(S('HR <hr@rayton.com>', 'AI Automation Engineer', 'Запрошуємо на співбесіду. Відмовитися від розсилки'), 'Rayton:review');
+    assert.strictEqual(S('HR <hr@rayton.com>', 'Дякуємо', 'Ми отримали ваш відгук.'), null, 'автоответ');
+    assert.ok(/Ответа пока нет/.test(A.replyText(ray, 'viewed')));
+    // ошибочные статусы прошлых версий исправляются при запуске, настоящие — остаются
+    s.setStatus(ray.id, 'review', { from: RU, subject: viewedSubj });
+    assert.deepStrictEqual(s.get(ray.id).emails, [], 'домен сайта вакансий не запоминается');
+    s.get(ray.id).emails.push('@mailing.rabota.ua');
+    s.setStatus(abd.id, 'reject', { from: 'HR <hr@abd.com>', subject: 'Re: CV' });
+    s.setStatus(abd.id, 'review', { from: WU, subject: 'Звіт про відгук в American Building Development' });
+    const z = new A.Applications(f2);
+    assert.strictEqual(z.get(ray.id).status, 'wait'); assert.strictEqual(z.get(ray.id).lastReply, ''); assert.deepStrictEqual(z.get(ray.id).emails, []);
+    assert.strictEqual(z.get(abd.id).status, 'reject'); assert.ok(z.get(abd.id).lastReply);
+  }
   // домен компании запоминается после ответа
   const bes = ap.find('Bes')[0];
   ap.setStatus(bes.id, 'reject', { from: 'Анна <anna@b-eng-s.com>', subject: 'x' });

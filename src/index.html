@@ -2503,7 +2503,7 @@ function renderJobsEvent(ev) {
 function renderJobNote(ev) {
   const el = add('watchcard jbnote ' + (ev.verdict || ''), '');
   const head = mk('div', 'wc-head');
-  head.append(mk('b', null, ev.verdict === 'reject' ? '💼 Отказ' : ev.verdict === 'review' ? '💼 Рассмотрение' : '💼 Отклики'), mk('small', 'muted', ev.item ? `${ev.item.company} · ${ev.item.site || ''}` : ''));
+  head.append(mk('b', null, ev.verdict === 'reject' ? '💼 Отказ' : ev.verdict === 'review' ? '💼 Рассмотрение' : ev.verdict === 'viewed' ? '💼 Отклик просмотрен' : '💼 Отклики'), mk('small', 'muted', ev.item ? `${ev.item.company} · ${ev.item.site || ''}` : ''));
   el.appendChild(head);
   const sec = mk('div', 'wsec'); sec.style.padding = '0 14px 10px';
   sec.appendChild(mk('div', null, ev.text));

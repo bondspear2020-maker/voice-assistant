@@ -50,23 +50,33 @@ function normApp(a) {
     improve: clean(a.improve ?? a['подтянуть'], 300),
     notes: clean(a.notes ?? a['заметки'], 600),
     lastReply: normDate(a.lastReply) || '',
-    emails: (Array.isArray(a.emails) ? a.emails : []).map((e) => low(e).trim()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e) || /^@[a-z0-9.-]+$/.test(e)).slice(0, 10), // адреса и домены компании
+    emails: (Array.isArray(a.emails) ? a.emails : []).map((e) => low(e).trim()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e) || /^@[a-z0-9.-]+$/.test(e)).filter((e) => !JOB_SITES.test(e)).slice(0, 10), // адреса и домены компании
     history: Array.isArray(a.history) ? a.history.slice(-20) : [],
   };
 }
 
 // --- ответы компаний в письмах ---
 const REJECT = [/к сожалению/, /на жаль/, /unfortunately/, /not (be )?moving forward/, /move forward with other/, /other candidates?/, /інш(ого|их) кандидат/, /другого кандидата/, /другие кандидат/, /we regret/, /regret to inform/, /position has been filled/, /вакансі[яю] (вже )?закрит/, /вакансия (уже )?закрыт/, /не (можемо|можем) (вам )?(запропонувати|предложить)/, /не готов[иы] (вам )?(запропонувати|предложить|продолжить)/, /вирішили (не продовжувати|продовжити з іншим)/, /решили (не продолжать|продолжить с другим)/, /not a (good )?fit/, /відмов/, /отказ/];
-const REVIEW = [/запрошу(ємо|ю)/, /приглаша(ем|ю)/, /співбесід/, /собеседован/, /\binterview\b/, /познайом/, /познаком/, /созвон/, /зідзвон/, /дзвін(ок|ка)/, /звон(ок|ка)/, /\bcall\b/, /тестов(е|ое) (завдання|задание)/, /test (task|assignment)/, /розгляд/, /рассмотр/, /next (step|stage)/, /наступн(ий|ого) (етап|крок)/, /следующ(ий|его) (этап|шаг)/, /interested in your/, /зацікав/, /заинтересова/, /хотіли б (поспілкуватися|обговорити)/, /хотели бы (пообщаться|обсудить)/, /calendly\.com/, /schedule a (time|call|meeting)/, /переглянул?[аи]? ваш/, /переглянув ваш/, /просмотрел[аи]? ваш/, /viewed your (cv|resume|profile|application)/];
+const REVIEW = [/запрошу(ємо|ю)/, /приглаша(ем|ю)/, /співбесід/, /собеседован/, /\binterview\b/, /познайом/, /познаком/, /созвон/, /зідзвон/, /дзвін(ок|ка)/, /звон(ок|ка)/, /\bcall\b/, /тестов(е|ое) (завдання|задание)/, /test (task|assignment)/, /розгляд/, /рассмотр/, /next (step|stage)/, /наступн(ий|ого) (етап|крок)/, /следующ(ий|его) (этап|шаг)/, /interested in your/, /зацікав/, /заинтересова/, /хотіли б (поспілкуватися|обговорити)/, /хотели бы (пообщаться|обсудить)/, /calendly\.com/, /schedule a (time|call|meeting)/];
 // Как называется компания в письме: «Bes» — и «BES», «b-eng-s», и домен из ссылки на сайт компании
 const keyOf = (s) => low(s).replace(/\b(tech|inc|llc|ltd|group|company|ukraine|ua|тов|ооо)\b/g, '').replace(/[^a-zа-яіїєґ0-9]+/g, '');
 function verdictOf(text) {
-  const t = low(text);
+  const t = dropUnsub(low(text));
   if (REJECT.some((r) => r.test(t))) return 'reject';
   if (REVIEW.some((r) => r.test(t))) return 'review';
   return null;
 }
-const JOB_SITES = /(work\.ua|dou\.ua|djinni\.co|robota\.ua|linkedin\.com|jooble|upwork\.com)/i;
+// robota.ua шлёт письма со старого домена: noreply@mailing.rabota.ua
+const JOB_SITES = /[@.](work\.ua|dou\.ua|djinni\.co|r[oa]bota\.ua|linkedin\.com|jooble\.(org|com)|upwork\.com)/i;
+// Подвал письма: «відмовитися від розсилки», «отказаться от рассылки» — это не отказ компании
+const dropUnsub = (t) => t.replace(/(відмов|отказ)[а-яіїєґ]*\s+(від|от)\s+([а-яіїєґ]+\s+){0,3}(розсил|рассыл|підпис|подпис|лист|пис[еь]м|сповіщ|повідомл|уведомл)[а-яіїєґ]*/g, ' ');
+// Сайт подтверждает, что ваш отклик отправлен, — компания ещё ничего не ответила
+const SENT = [/резюме\s+(було |было )?(успішно |успешно )?(доставлен|надіслан|відправлен|отправлен)/, /звіт про відгук/, /отч[её]т об? отклике/, /ви успішно відгукнулися/, /вы успешно откликнулись/, /(відгук|отклик)\s(?:(?!\n\n)[\s\S]){0,250}?(доставлен|надіслан|відправлен|отправлен)/, /(отримали|получили) ваш[еу]? (відгук|отклик|резюме)/, /your application (was|has been) (successfully )?(sent|submitted|received|delivered)/, /(we )?(have )?received your (application|cv|resume)/];
+// Компания только открыла отклик — это ещё не приглашение и не ответ
+const VIEWED = [/переглянул[аио] ваш/, /переглянув ваш/, /просмотрел[аи]? ваш/, /(viewed your|your application was viewed)/];
+const has = (list, t) => list.some((r) => r.test(t));
+// На сайтах вакансий ниже самого уведомления — подборка похожих вакансий и реклама: их не читаем
+const siteCore = (t) => t.split(/(?:відгукуйтесь|откликайтесь) на (?:схожі|похожие)|вакансії, які можуть вам підійти|вакансии, которые могут вам подойти|(?:схожі|похожие) вакансі?и?ї?/)[0];
 // Рассылки сайтов: подборки вакансий, «вакансии для вас», уведомления — это не ответ компании
 const DIGEST = [/добірк/, /підбірк/, /подборк/, /нов(і|ые|ых|их) вакансі/, /новые вакансии/, /вакансі[їй] (для вас|за \d)/, /вакансии (для вас|за \d)/, /рекомендован/, /new jobs?\b/, /jobs? (alert|for you|matching)/, /recommended jobs?/, /\bdigest\b/, /розсилк/, /рассылк/, /weekly|щотижнев|еженедел/, /схож(і|ие) вакансі/, /похож(ие|их) ваканси/];
 function isDigest(subject, text) {
@@ -85,6 +95,19 @@ class Applications {
     try { Object.assign(this.data, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (_) {}
     this.data.items = (Array.isArray(this.data.items) ? this.data.items : []).map(normApp).filter(Boolean);
     if (!Array.isArray(this.data.bridgeSeen)) this.data.bridgeSeen = [];
+    if (this.data.items.filter((it) => this._undoFalseReplies(it)).length) this.save();
+  }
+  // Прошлые версии принимали уведомления сайтов («резюме доставлено», «отклик просмотрен») за ответ компании — вернуть прежний статус
+  _undoFalseReplies(it) {
+    const isFalse = (h) => h && h.from && JOB_SITES.test(h.from) && (has(SENT, low(h.subject)) || has(VIEWED, low(h.subject)));
+    const good = it.history.filter((h) => !isFalse(h));
+    if (good.length === it.history.length) return false;
+    const last = it.history[it.history.length - 1];
+    if (isFalse(last)) it.status = good.length ? normStatus(good[good.length - 1].status) : 'wait';
+    const reply = good.filter((h) => h.from).pop();
+    it.lastReply = reply ? today(new Date(reply.at)) : '';
+    it.history = good;
+    return true;
   }
   save() { try { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify(this.data, null, 1)); } catch (_) {} }
   list() { return this.data.items.slice(); }
@@ -125,7 +148,7 @@ class Applications {
     const it = this.get(id);
     if (!it) throw new Error('Отклик не найден.');
     const fa = (low(from).match(/[^<\s]+@[a-z0-9.-]+/) || [])[0];
-    if (fa && !/(gmail|ukr\.net|i\.ua|outlook|hotmail|yahoo|icloud|proton|work\.ua|dou\.ua|djinni|robota\.ua|linkedin)/.test(fa) && !it.emails.includes('@' + fa.split('@')[1])) it.emails.push('@' + fa.split('@')[1]); // запомнить домен компании
+    if (fa && !JOB_SITES.test(fa) && !/(gmail|ukr\.net|i\.ua|outlook|hotmail|yahoo|icloud|proton)/.test(fa) && !it.emails.includes('@' + fa.split('@')[1])) it.emails.push('@' + fa.split('@')[1]); // запомнить домен компании
     const s = normStatus(status);
     const changed = s !== it.status;
     it.status = s;
@@ -141,16 +164,21 @@ class Applications {
     if (!l) return [];
     return this.data.items.filter((x) => x.id === q || (k.length >= 2 && keyOf(x.company) === k) || low(x.title) === l || (l.length >= 3 && (low(x.company).includes(l) || low(x.title).includes(l))));
   }
-  // Письмо — ответ по одному из откликов? → { item, verdict: 'review'|'reject'|null }
+  // Письмо — ответ по одному из откликов? → { item, verdict: 'review'|'reject'|'viewed'|null }
   matchMail({ from = '', subject = '', text = '' } = {}) {
     if (!this.data.items.length) return null;
+    const jobSite = JOB_SITES.test((low(from).match(/[^<\s]+@[a-z0-9.-]+/) || [])[0] || '');
+    const subj = low(subject);
+    if (jobSite) {
+      text = siteCore(low(text));
+      if (has(SENT, subj) || (!has(VIEWED, subj) && has(SENT, text))) return null; // «ваш отклик доставлен»
+    }
     if (isDigest(subject, text)) return null;
     const hay = low(`${from}\n${subject}\n${String(text).slice(0, 6000)}`);
     const hayKey = hay.replace(/[^a-zа-яіїєґ0-9]+/g, '');
     const fromAddr = (low(from).match(/[^<\s]+@[a-z0-9.-]+/) || [])[0] || '';
     const fromDomain = (fromAddr.match(/@([a-z0-9.-]+)/) || [])[1] || '';
     const aboutJob = /(відгук|отклик|резюме|\bcv\b|application|applied|вакансі|вакансия|vacancy|position|кандидат|candidate|співбесід|собеседован|interview)/.test(hay);
-    const jobSite = JOB_SITES.test(fromAddr);
     let best = null, bestScore = 0;
     for (const it of this.data.items) {
       const ck = keyOf(it.company);
@@ -167,7 +195,9 @@ class Applications {
       if (score > bestScore) { best = it; bestScore = score; }
     }
     if (!best) return null;
-    const verdict = verdictOf(`${subject}\n${text}`);
+    let verdict = verdictOf(`${subject}\n${text}`);
+    if (!verdict && has(VIEWED, `${subj}\n${low(text)}`)) verdict = 'viewed';
+    if (!verdict && has(SENT, `${subj}\n${low(text)}`)) return null; // автоответ «мы получили ваш отклик»
     // с сайта вакансий засчитываем только явный ответ (отказ или приглашение), иначе это уведомление сайта
     if (jobSite && !verdict) return null;
     return { item: best, verdict };
@@ -223,6 +253,8 @@ const replyText = (it, verdict) => verdict === 'reject'
   ? `Ответ от ${it.company || 'компании'} по вакансии ${it.title}: к сожалению, отказ.`
   : verdict === 'review'
     ? `Ответ от ${it.company || 'компании'} по вакансии ${it.title}: заявку хотят рассмотреть — похоже, приглашают на следующий этап.`
+    : verdict === 'viewed'
+    ? `${it.company || 'Компания'}: ваш отклик на вакансию ${it.title} просмотрен. Ответа пока нет.`
     : `Пришло письмо от ${it.company || 'компании'} по вакансии ${it.title}. Посмотрите — по тексту не понял, это отказ или приглашение.`;
 
 module.exports = { Applications, isDigest, normApp, normStatus, verdictOf, parseJobsCmd, siteOf, addedText, replyText, sayStatus, STATUSES, BRIDGE_SUBJECT };

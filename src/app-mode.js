@@ -1041,6 +1041,9 @@ async function jobsBridgeTick() {
       if (apps().seenBridge(key) || !it.subject.includes(appsLib.BRIDGE_SUBJECT)) continue;
       try {
         const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false });
+        const removed = [];
+        for (const q of apps().bridgeRemovals(full.text)) removed.push(...apps().removeMatching(q));
+        if (removed.length) jobsNotify(`Удалено откликов: ${removed.length} — ${removed.map((x) => `${x.company}${x.title ? ', ' + x.title : ''}`).join('; ')}.`);
         const list = apps().parseBridge(full.text);
         const added = [], moved = [];
         for (const a of list) {

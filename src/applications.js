@@ -179,8 +179,29 @@ class Applications {
     if (!m) throw new Error('В письме нет JSON со списком откликов.');
     let data;
     try { data = JSON.parse(m[1]); } catch (e) { throw new Error('JSON в письме не читается: ' + e.message); }
+    if (data && !Array.isArray(data) && Array.isArray(data.remove) && !data.applications && !data.company && !data.title) return [];
     const list = Array.isArray(data) ? data : Array.isArray(data.applications) ? data.applications : [data];
     return list.map(normApp).filter(Boolean);
+  }
+  // Удаление через мост: { "remove": ["Bes", { "company": "Bes", "title": "AI Engineer" }, { "url": "…" }] }
+  bridgeRemovals(text) {
+    const s = String(text || '');
+    const m = s.match(/```(?:json)?\s*([\s\S]*?)```/) || s.match(/(\{[\s\S]*\})/);
+    if (!m) return [];
+    let data; try { data = JSON.parse(m[1]); } catch { return []; }
+    const r = data && !Array.isArray(data) && Array.isArray(data.remove) ? data.remove : [];
+    return r.map((x) => (typeof x === 'string' ? { company: x } : x && typeof x === 'object' ? x : null)).filter(Boolean);
+  }
+  // Удалить отклики по { id | url | company [+ title] } → удалённые записи
+  removeMatching(q = {}) {
+    const ck = keyOf(q.company || ''), tl = low(q.title || '').trim(), url = low(q.url || '').trim();
+    const hit = this.data.items.filter((x) => (q.id && x.id === q.id) || (url && low(x.url) === url)
+      || (ck.length >= 2 && keyOf(x.company) === ck && (!tl || low(x.title).includes(tl))));
+    if (!hit.length) return [];
+    const ids = new Set(hit.map((x) => x.id));
+    this.data.items = this.data.items.filter((x) => !ids.has(x.id));
+    this.save();
+    return hit;
   }
   seenBridge(id) { return this.data.bridgeSeen.includes(String(id)); }
   markBridge(id) { this.data.bridgeSeen.push(String(id)); this.data.bridgeSeen = this.data.bridgeSeen.slice(-200); this.save(); }

@@ -55,6 +55,16 @@ const A = require(APP + '/src/applications.js');
   assert.ok(a1.added && !a2.added && a2.statusChanged && a2.item.status === 'review');
   assert.throws(() => ap.parseBridge('просто текст'), /нет JSON/);
   assert.ok(!ap.seenBridge('5|d')); ap.markBridge('5|d'); assert.ok(new A.Applications(file).seenBridge('5|d'), 'обработанные письма помнятся');
+  // удаление через мост
+  const rmBody = '```json\n{"remove":["Нет такой", {"company":"CCCreations"}]}\n```';
+  assert.deepStrictEqual(ap.parseBridge(rmBody), [], 'письмо только с удалением — без добавлений');
+  assert.strictEqual(ap.bridgeRemovals(rmBody).length, 2);
+  const before = ap.list().length;
+  const gone = ap.bridgeRemovals(rmBody).flatMap((q) => ap.removeMatching(q));
+  assert.deepStrictEqual(gone.map((x) => x.company), ['CCCreations']);
+  assert.strictEqual(ap.list().length, before - 1);
+  assert.strictEqual(new A.Applications(file).list().length, before - 1, 'удаление сохраняется');
+  ap.upsert(list[0], { source: 'bridge' });
   // выгрузка → загрузка
   const ex = ap.exportJson();
   assert.strictEqual(ex.applications.length, 5); assert.strictEqual(ex.applications.find((x) => x.company === 'Uptowin').status, 'Рассмотрение');

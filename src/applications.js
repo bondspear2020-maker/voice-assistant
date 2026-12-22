@@ -57,7 +57,7 @@ function normApp(a) {
 
 // --- ответы компаний в письмах ---
 const REJECT = [/к сожалению/, /на жаль/, /unfortunately/, /not (be )?moving forward/, /move forward with other/, /other candidates?/, /інш(ого|их) кандидат/, /другого кандидата/, /другие кандидат/, /we regret/, /regret to inform/, /position has been filled/, /вакансі[яю] (вже )?закрит/, /вакансия (уже )?закрыт/, /не (можемо|можем) (вам )?(запропонувати|предложить)/, /не готов[иы] (вам )?(запропонувати|предложить|продолжить)/, /вирішили (не продовжувати|продовжити з іншим)/, /решили (не продолжать|продолжить с другим)/, /not a (good )?fit/, /відмов/, /отказ/];
-const REVIEW = [/запрошу(ємо|ю)/, /приглаша(ем|ю)/, /співбесід/, /собеседован/, /\binterview\b/, /познайом/, /познаком/, /созвон/, /зідзвон/, /дзвін(ок|ка)/, /звон(ок|ка)/, /\bcall\b/, /тестов(е|ое) (завдання|задание)/, /test (task|assignment)/, /розгляд/, /рассмотр/, /next (step|stage)/, /наступн(ий|ого) (етап|крок)/, /следующ(ий|его) (этап|шаг)/, /interested in your/, /зацікав/, /заинтересова/, /хотіли б (поспілкуватися|обговорити)/, /хотели бы (пообщаться|обсудить)/, /calendly\.com/, /schedule a (time|call|meeting)/];
+const REVIEW = [/запрошу(ємо|ю)/, /приглаша(ем|ю)/, /співбесід/, /собеседован/, /\binterview\b/, /познайом/, /познаком/, /созвон/, /зідзвон/, /дзвін(ок|ка)/, /звон(ок|ка)/, /\bcall\b/, /тестов(е|ое) (завдання|задание)/, /test (task|assignment)/, /розгляд/, /рассмотр/, /next (step|stage)/, /наступн(ий|ого) (етап|крок)/, /следующ(ий|его) (этап|шаг)/, /interested in your/, /зацікав/, /заинтересова/, /хотіли б (поспілкуватися|обговорити)/, /хотели бы (пообщаться|обсудить)/, /calendly\.com/, /schedule a (time|call|meeting)/, /переглянул?[аи]? ваш/, /переглянув ваш/, /просмотрел[аи]? ваш/, /viewed your (cv|resume|profile|application)/];
 // Как называется компания в письме: «Bes» — и «BES», «b-eng-s», и домен из ссылки на сайт компании
 const keyOf = (s) => low(s).replace(/\b(tech|inc|llc|ltd|group|company|ukraine|ua|тов|ооо)\b/g, '').replace(/[^a-zа-яіїєґ0-9]+/g, '');
 function verdictOf(text) {
@@ -67,6 +67,15 @@ function verdictOf(text) {
   return null;
 }
 const JOB_SITES = /(work\.ua|dou\.ua|djinni\.co|robota\.ua|linkedin\.com|jooble|upwork\.com)/i;
+// Рассылки сайтов: подборки вакансий, «вакансии для вас», уведомления — это не ответ компании
+const DIGEST = [/добірк/, /підбірк/, /подборк/, /нов(і|ые|ых|их) вакансі/, /новые вакансии/, /вакансі[їй] (для вас|за \d)/, /вакансии (для вас|за \d)/, /рекомендован/, /new jobs?\b/, /jobs? (alert|for you|matching)/, /recommended jobs?/, /\bdigest\b/, /розсилк/, /рассылк/, /weekly|щотижнев|еженедел/, /схож(і|ие) вакансі/, /похож(ие|их) ваканси/];
+function isDigest(subject, text) {
+  const s = String(subject || '').toLowerCase();
+  if (DIGEST.some((r) => r.test(s))) return true;
+  // в теле — много разных вакансий подряд (список ссылок на вакансии)
+  const links = String(text || '').match(/(\/vacancies\/\d+|\/jobs\/\d+|vacancy\d+|djinni\.co\/jobs\/)/gi) || [];
+  return new Set(links.map((x) => x.toLowerCase())).size >= 4;
+}
 
 class Applications {
   constructor(file, { now = () => new Date() } = {}) {
@@ -135,6 +144,7 @@ class Applications {
   // Письмо — ответ по одному из откликов? → { item, verdict: 'review'|'reject'|null }
   matchMail({ from = '', subject = '', text = '' } = {}) {
     if (!this.data.items.length) return null;
+    if (isDigest(subject, text)) return null;
     const hay = low(`${from}\n${subject}\n${String(text).slice(0, 6000)}`);
     const hayKey = hay.replace(/[^a-zа-яіїєґ0-9]+/g, '');
     const fromAddr = (low(from).match(/[^<\s]+@[a-z0-9.-]+/) || [])[0] || '';
@@ -157,7 +167,10 @@ class Applications {
       if (score > bestScore) { best = it; bestScore = score; }
     }
     if (!best) return null;
-    return { item: best, verdict: verdictOf(`${subject}\n${text}`) };
+    const verdict = verdictOf(`${subject}\n${text}`);
+    // с сайта вакансий засчитываем только явный ответ (отказ или приглашение), иначе это уведомление сайта
+    if (jobSite && !verdict) return null;
+    return { item: best, verdict };
   }
   // Мост из чата с Claude: тело письма с JSON { applications: [...] }
   parseBridge(text) {
@@ -191,4 +204,4 @@ const replyText = (it, verdict) => verdict === 'reject'
     ? `Ответ от ${it.company || 'компании'} по вакансии ${it.title}: заявку хотят рассмотреть — похоже, приглашают на следующий этап.`
     : `Пришло письмо от ${it.company || 'компании'} по вакансии ${it.title}. Посмотрите — по тексту не понял, это отказ или приглашение.`;
 
-module.exports = { Applications, normApp, normStatus, verdictOf, parseJobsCmd, siteOf, addedText, replyText, sayStatus, STATUSES, BRIDGE_SUBJECT };
+module.exports = { Applications, isDigest, normApp, normStatus, verdictOf, parseJobsCmd, siteOf, addedText, replyText, sayStatus, STATUSES, BRIDGE_SUBJECT };

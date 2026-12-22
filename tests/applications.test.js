@@ -31,7 +31,13 @@ const A = require(APP + '/src/applications.js');
   assert.strictEqual(M('Recruiter <r@bes.in.ua>', 'Відгук', 'К сожалению, не можем пригласить вас на собеседование.'), 'Bes:reject', 'отказ сильнее приглашения');
   assert.strictEqual(M('Djinni <jobs@djinni.co>', 'New jobs: Web Backend Developer', 'Senior Web Backend Developer vacancy at Foo'), null, 'рассылка похожих вакансий');
   assert.strictEqual(M('Tanya <tanya@gmail.com>', 'привет', 'как дела'), null);
-  assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes переглянув ваше резюме', 'Компанія Bes переглянула ваше резюме'), 'Bes:null', 'уведомление сайта — без вердикта');
+  assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes переглянув ваше резюме', 'Компанія Bes переглянула ваше резюме'), 'Bes:review', 'сайт: резюме просмотрели — рассматривают');
+  assert.strictEqual(M('Work.ua <noreply@work.ua>', 'Bes: нове повідомлення', 'У вас нове повідомлення від компанії Bes'), null, 'уведомление сайта без явного ответа — пропускаем');
+  // рассылка DOU с подборкой, где среди вакансий есть компания из откликов — не ответ
+  ap.upsert({ company: 'Dobrobut Digital', title: 'Backend Developer', site: 'DOU' });
+  assert.strictEqual(M('DOU <noreply@dou.ua>', 'JavaScript Developer, Full Stack Developer, PHP Developer (Київ): добірка нових вакансій за 22.12', 'Dobrobut Digital — Backend Developer\nFoo — PHP Developer'), null, 'подборка DOU');
+  assert.strictEqual(M('Jobs <jobs@example.com>', 'Вакансії', ['/vacancies/1', '/vacancies/2', '/vacancies/3', '/vacancies/4'].map((u) => 'Dobrobut Digital https://jobs.dou.ua/companies/x' + u).join('\n')), null, 'много ссылок на вакансии — рассылка');
+  assert.strictEqual(M('HR <hr@dobrobut.com>', 'Backend Developer', 'Запрошуємо на співбесіду'), 'Dobrobut Digital:review', 'настоящий ответ компании');
   // домен компании запоминается после ответа
   const bes = ap.find('Bes')[0];
   ap.setStatus(bes.id, 'reject', { from: 'Анна <anna@b-eng-s.com>', subject: 'x' });
@@ -51,8 +57,8 @@ const A = require(APP + '/src/applications.js');
   assert.ok(!ap.seenBridge('5|d')); ap.markBridge('5|d'); assert.ok(new A.Applications(file).seenBridge('5|d'), 'обработанные письма помнятся');
   // выгрузка → загрузка
   const ex = ap.exportJson();
-  assert.strictEqual(ex.applications.length, 4); assert.strictEqual(ex.applications.find((x) => x.company === 'Uptowin').status, 'Рассмотрение');
-  assert.strictEqual(ap.parseBridge(JSON.stringify(ex)).length, 4);
+  assert.strictEqual(ex.applications.length, 5); assert.strictEqual(ex.applications.find((x) => x.company === 'Uptowin').status, 'Рассмотрение');
+  assert.strictEqual(ap.parseBridge(JSON.stringify(ex)).length, 5);
 
   // голос
   assert.deepStrictEqual(A.parseJobsCmd('мои отклики'), { action: 'show' });

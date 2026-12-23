@@ -33,7 +33,8 @@ function siteOf(url) {
   return { 'work.ua': 'Work.ua', 'jobs.dou.ua': 'DOU', 'dou.ua': 'DOU', 'djinni.co': 'Djinni', 'robota.ua': 'robota.ua', 'linkedin.com': 'LinkedIn', 'upwork.com': 'Upwork' }[h.toLowerCase()] || h;
 }
 const cleanUrl = (u) => { const s = clean(u, 500); return /^https?:\/\//i.test(s) ? s.replace(/[?#].*$/, (q) => (/utm_|from=|#apply/.test(q) ? '' : q)) : ''; };
-function normApp(a) {
+function normApp(a, now) {
+  if (!(now instanceof Date)) now = new Date();
   if (!a || typeof a !== 'object') return null;
   const company = clean(a.company ?? a['компания'], 80);
   const title = clean(a.title ?? a.vacancy ?? a.position ?? a['вакансия'], 120);
@@ -44,7 +45,7 @@ function normApp(a) {
     company, title,
     site: clean(a.site ?? a['сайт'], 40) || siteOf(url),
     url,
-    applied: normDate(a.applied ?? a.date ?? a['дата']) || today(),
+    applied: normDate(a.applied ?? a.date ?? a['дата']) || today(now),
     status: normStatus(a.status ?? a['статус']),
     requirements: clean(a.requirements ?? a['требования'], 600),
     improve: clean(a.improve ?? a['подтянуть'], 300),
@@ -93,7 +94,7 @@ class Applications {
     this.now = now;
     this.data = { items: [], bridgeSeen: [] };
     try { Object.assign(this.data, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (_) {}
-    this.data.items = (Array.isArray(this.data.items) ? this.data.items : []).map(normApp).filter(Boolean);
+    this.data.items = (Array.isArray(this.data.items) ? this.data.items : []).map((x) => normApp(x)).filter(Boolean);
     if (!Array.isArray(this.data.bridgeSeen)) this.data.bridgeSeen = [];
     if (this.data.items.filter((it) => this._undoFalseReplies(it)).length) this.save();
   }
@@ -120,7 +121,7 @@ class Applications {
   // Добавить или обновить. Возвращает { item, added, changed: [поля], statusChanged }
   upsert(raw, { source = 'app' } = {}) {
     const ex = raw && raw.id ? this.get(String(raw.id)) : null;
-    const a = normApp(ex ? { ...ex, history: [], ...Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined)) } : raw); // правка по id — можно прислать только изменённые поля
+    const a = normApp(ex ? { ...ex, history: [], ...Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined)) } : raw, this.now()); // правка по id — можно прислать только изменённые поля
     if (!a) throw new Error('Нужны хотя бы компания или вакансия.');
     const old = this._same(a);
     if (!old) {
@@ -211,7 +212,7 @@ class Applications {
     try { data = JSON.parse(m[1]); } catch (e) { throw new Error('JSON в письме не читается: ' + e.message); }
     if (data && !Array.isArray(data) && Array.isArray(data.remove) && !data.applications && !data.company && !data.title) return [];
     const list = Array.isArray(data) ? data : Array.isArray(data.applications) ? data.applications : [data];
-    return list.map(normApp).filter(Boolean);
+    return list.map((x) => normApp(x)).filter(Boolean);
   }
   // Удаление через мост: { "remove": ["Bes", { "company": "Bes", "title": "AI Engineer" }, { "url": "…" }] }
   bridgeRemovals(text) {

@@ -3054,7 +3054,7 @@ function registerIpc() {
 // ---------- Окно, трей, хоткеи ----------
 function createWindow() {
   win = new BrowserWindow({
-    width: 440, height: 600, show: false, autoHideMenuBar: true, alwaysOnTop: true,
+    width: WIN_W, height: WIN_H, minWidth: 360, minHeight: 300, show: false, autoHideMenuBar: true, alwaysOnTop: true,
     title: 'Голосовой помощник', backgroundColor: '#14161a', icon: path.join(__dirname, 'icon-win.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -3067,14 +3067,27 @@ function createWindow() {
   win.setMenu(null);
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  const remember = () => { if (win.isVisible() && !win.isMinimized() && !win.isMaximized()) winUserBounds = win.getBounds(); };
+  win.on('resize', remember); // и на Linux: там нет 'resized'/'moved'
+  win.on('move', remember);
 }
 
+// Размер окна по умолчанию: компактное, по центру экрана (как попросил владелец).
+// Если за сеанс окно передвинули или растянули — при следующем открытии оно там же.
+const WIN_W = 780, WIN_H = 380;
+let winUserBounds = null;
+function winBoundsFor(workArea) {
+  const b = winUserBounds;
+  const inside = b && b.x >= workArea.x - 20 && b.y >= workArea.y - 20
+    && b.x + b.width <= workArea.x + workArea.width + 20 && b.y + b.height <= workArea.y + workArea.height + 20;
+  if (inside) return b;
+  const width = Math.min(WIN_W, workArea.width), height = Math.min(WIN_H, workArea.height);
+  return { x: Math.round(workArea.x + (workArea.width - width) / 2), y: Math.round(workArea.y + (workArea.height - height) / 2), width, height };
+}
 function showWindow() {
   if (!win) return;
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  // На всю высоту рабочей области (над панелью задач), шире прежнего; прижато к правому краю.
-  const w = Math.min(540, workArea.width);
-  win.setBounds({ x: workArea.x + workArea.width - w, y: workArea.y, width: w, height: workArea.height });
+  if (!win.isVisible()) win.setBounds(winBoundsFor(workArea));
   win.show();
   win.focus();
   send('ui:focus');

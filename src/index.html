@@ -2601,7 +2601,8 @@ function schEditor(plan) {
       <div class="muted sWhen" style="font-size:12px"></div>
       <b style="margin-top:4px">Пункты</b>
       <div class="items"></div>
-      <div><button type="button" class="sAdd">+ Пункт</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sAddTop">+ В начало</button><button type="button" class="sAdd">+ Пункт</button></div>
+      <small class="muted" style="font-size:12px">Пункты сами встают по порядку времени начала.</small>
       <small class="sErr" style="color:#ef7b78"></small>
       <div class="foot"><button type="button" class="sCancel">Отмена</button><button type="button" class="primary sSave">Сохранить</button></div>`;
     veil.appendChild(dlg); ($('settings').classList.contains('open') ? $('settings') : document.body).appendChild(veil); // внутри настроек — их стиль полей
@@ -2630,18 +2631,32 @@ function schEditor(plan) {
     }
     ['.sMode', '.sFrom', '.sTo'].forEach((c) => q(c).addEventListener('change', upd));
     const box = q('.items');
-    function row(it = { time: '', end: '', text: '' }) {
+    // Пункты держим по порядку начала: изменили время — строка переезжает на своё место (пустые — в конце)
+    function sortRows() {
+      const rows = [...box.querySelectorAll('.it')];
+      const key = (r) => r.querySelector('input').value || '99:99';
+      rows.slice().sort((a, b) => key(a).localeCompare(key(b))).forEach((r) => box.appendChild(r));
+    }
+    function row(it = { time: '', end: '', text: '' }, top = false) {
       const r = mk('div', 'it');
-      const t = document.createElement('input'); t.type = 'time'; t.value = it.time || ''; t.setAttribute('aria-label', 'Начало');
+      const t = document.createElement('input'); t.type = 'time'; t.value = it.time || ''; t.setAttribute('aria-label', 'Начало'); t.onchange = sortRows;
       const e = document.createElement('input'); e.type = 'time'; e.value = it.end || ''; e.setAttribute('aria-label', 'Конец (необязательно)'); e.title = 'Конец — необязательно';
       const x = document.createElement('input'); x.value = it.text || ''; x.placeholder = 'Что делаю'; x.maxLength = 200; x.dataset.id = it.id || ''; x.dataset.note = it.note || '';
       const d = mk('button', null, '✕'); d.type = 'button'; d.title = 'Убрать пункт'; d.onclick = () => r.remove();
       r.append(t, mk('span', 'dash', '–'), e, x, d);
-      box.appendChild(r);
+      if (top) box.prepend(r); else box.appendChild(r);
       return r;
     }
-    (p.items.length ? p.items : [{}]).forEach(row);
-    q('.sAdd').onclick = () => row().querySelector('input').focus();
+    (p.items.length ? p.items : [{}]).forEach((it) => row(it));
+    const addAt = (top) => {
+      const rows = [...box.querySelectorAll('.it')].map((r) => r.querySelectorAll('input'));
+      const firstStart = rows.length && rows[0][0].value, lastEnd = rows.length && (rows[rows.length - 1][1].value || rows[rows.length - 1][0].value);
+      // в начало — пункт, который кончается там, где начинается первый; в конец — начинается там, где кончился последний
+      const r = row(top ? { end: firstStart || '' } : { time: lastEnd || '' }, top);
+      r.querySelector('input').focus();
+    };
+    q('.sAddTop').onclick = () => addAt(true);
+    q('.sAdd').onclick = () => addAt(false);
     const close = (v) => { veil.remove(); resolve(v); };
     q('.sCancel').onclick = () => close(null);
     veil.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });

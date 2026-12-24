@@ -616,6 +616,8 @@
   .wgh { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#6b7286; margin-top:4px; }
   .witem { display:flex; align-items:center; gap:10px; font-size:13px; }
   .witem .wthumb { display:block; width:32px; height:48px; flex:none; border-radius:4px; object-fit:cover; background:#262a33; }
+  .witem .wpic { flex:none; border-radius:4px; }
+  .witem .wpic:hover { box-shadow:0 0 0 2px var(--accent); }
   .witem .wname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .witem .wname em { font-style:normal; color:var(--muted); font-size:12px; margin-left:6px; }
   .witem button { padding:4px 9px; flex:none; }
@@ -1067,7 +1069,7 @@
       </section>
       <section class="pane" id="pane-dorama" role="tabpanel" aria-labelledby="tab-dorama" hidden>
         <div class="group">
-          <div class="ghead"><b>Что искать</b><span>Подборка появляется в чате обложками — сверху «Смотрю», ниже дорамы</span></div>
+          <div class="ghead"><b>Что искать</b><span>Подборка появляется в чате обложками — сверху «Смотрю», ниже дорамы. Задержите мышь на обложке — откроется трейлер</span></div>
           <label>Страны</label>
           <div id="drCountries" class="chips" role="group" aria-label="Страны"></div>
           <label class="check"><input type="checkbox" id="drTv"> Дорамы (сериалы)</label>
@@ -1933,6 +1935,28 @@ window.api.onWatchChanged(() => {
   });
 });
 
+// Трейлер дорамы: задержали мышь на обложке — окно по центру экрана (trailer.js); закрывает его основной процесс, когда мышь ушла.
+const TRAILER_DELAY = 600; // чтобы окно не выскакивало, когда мышь просто проходит мимо или обложку нажимают
+let trailerTimer = 0, trailerOn = false, trailerClosedAt = 0;
+function trailerHover(el, it) {
+  const stop = () => clearTimeout(trailerTimer);
+  el.addEventListener('mouseenter', () => {
+    stop();
+    // окно закрыли крестиком или Esc, а под ним оказалась обложка — сразу не открываем снова
+    if (Date.now() - trailerClosedAt < 500) return;
+    trailerTimer = setTimeout(() => {
+      if (!el.isConnected || !el.matches(':hover')) return;
+      const r = el.getBoundingClientRect();
+      trailerOn = true;
+      window.api.trailerOpen({ id: it.id, title: it.title, original: it.original || '', year: it.year || null, about: [[it.original, it.rating ? '★ ' + it.rating : '', it.genres].filter(Boolean).join(' · '), it.overview].filter(Boolean).join('\n') }, { x: r.x, y: r.y, width: r.width, height: r.height }).then((ok) => { if (!ok) trailerOn = false; });
+    }, TRAILER_DELAY);
+  });
+  el.addEventListener('mouseleave', stop);
+  el.addEventListener('mousedown', stop);
+}
+window.api.onTrailerClosed(() => { trailerOn = false; trailerClosedAt = Date.now(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && trailerOn) { e.stopPropagation(); e.preventDefault(); window.api.trailerClose(); } }, true);
+
 // Карточка подборки в чате: «Что смотрю», затем ряды фильмов и сериалов. Обложка — ссылка на страницу фильма в IMDb.
 function watchCard(it, canAdd, addFn = (x) => window.api.watchAdd(x), kind = 'watch') {
   const card = mk('div', 'wcard');
@@ -1948,6 +1972,7 @@ function watchCard(it, canAdd, addFn = (x) => window.api.watchAdd(x), kind = 'wa
   } else cover.appendChild(ph);
   if (it.rating) cover.appendChild(mk('span', 'wrate', '★ ' + it.rating.toFixed(1)));
   cover.onclick = () => window.api.openUrl(it.url);
+  if (kind === 'dorama') { trailerHover(cover, it); cover.removeAttribute('title'); } // подсказка мешала бы окну трейлера
   card.append(cover, mk('div', 'wt', it.title));
   if (meta) card.appendChild(mk('div', 'wm', meta));
   if (canAdd) {
@@ -2289,7 +2314,8 @@ function doramaRow(it, buttons) {
   const row = mk('div', 'witem');
   const name = mk('span', 'wname', it.title); if (it.year) name.appendChild(mk('em', null, String(it.year)));
   name.title = it.title;
-  row.append(wThumb(it.poster), name, ...buttons);
+  const pic = mk('span', 'wpic'); pic.appendChild(wThumb(it.poster)); trailerHover(pic, it);
+  row.append(pic, name, ...buttons);
   return row;
 }
 async function renderDoramaLists() {

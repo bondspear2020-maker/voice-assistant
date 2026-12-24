@@ -42,6 +42,7 @@ const blacklist = require('./mail-blacklist');
 const { TelegramService, spokenText, spokenBatch } = require('./telegram');
 const { UsageLog } = require('./usage');
 const watchLib = require('./watch');
+const { TrailerPopup } = require('./trailer');
 const localLlm = require('./localllm');
 const runtime = require('./runtime');
 const { Updater } = require('./updater');
@@ -861,6 +862,12 @@ const doramaApi = {
   watched: () => doramaF().watchedList()
 };
 
+// Трейлер при наведении на обложку дорамы: окно на ¾ экрана, закрывается, когда мышь ушла за него
+let trailerObj = null;
+const trailerP = () => trailerObj || (trailerObj = new TrailerPopup({
+  electron: { BrowserWindow, screen, session, ipcMain }, owner: () => win, openLink: (u) => openLink(u), onClosed: () => send('trailer:closed')
+}));
+
 // ---------- Карьера (модуль): рынок вакансий против моих навыков и документов ----------
 let careerObj = null;
 const careerM = () => careerObj || (careerObj = new careerLib.CareerMarket(path.join(app.getPath('userData'), 'career-market.json')));
@@ -1657,6 +1664,7 @@ function pipe(step, state, extra = {}) { send('agent:event', { type: 'pipe', ste
 
 function setMic(state) {
   micState = state;
+  if (state !== 'idle' && trailerObj) trailerObj.close(); // звук трейлера не должен попасть в запись голоса
   send('agent:event', { type: 'mic', state });
   if (state === 'idle') setTimeout(processMailQueue, 500);
   updateTray();
@@ -2724,6 +2732,12 @@ function registerIpc() {
       return { ok: true, counts: r.sections.map((x) => ({ title: x.title, n: x.items.length })) };
     } catch (e) { return { ok: false, text: e.message }; }
   });
+  ipcMain.handle('trailer:open', (_e, it, rect) => {
+    if (!doramaOn() || micState !== 'idle') return false;
+    trailerP().open(it, rect).catch((e) => { console.log('трейлер: ' + e.message); trailerP().close(); });
+    return true;
+  });
+  ipcMain.handle('trailer:close', () => { if (trailerObj) trailerObj.close(); return true; });
   ipcMain.handle('dorama:list', () => doramaF().watchingByType());
   ipcMain.handle('dorama:watched', () => doramaF().watchedList());
   ipcMain.handle('dorama:search', async (_e, q) => { try { return { ok: true, items: await doramaF().search(q) }; } catch (e) { return { ok: false, text: e.message }; } });

@@ -20,7 +20,7 @@
 </style>
 </head>
 <body>
-<header><span id="title"></span><button type="button" id="page">Страница на IMDb</button><button type="button" id="close" aria-label="Закрыть" title="Закрыть (Esc)">✕</button></header>
+<header><span id="title"></span><button type="button" id="watch" title="Поиск по легальным сервисам (JustWatch)">Где смотреть</button><button type="button" id="page">Страница на IMDb</button><button type="button" id="close" aria-label="Закрыть" title="Закрыть (Esc)">✕</button></header>
 <div id="stage"><div id="msg" role="status">Ищу трейлер…</div></div>
 <div id="about"></div>
 <script>
@@ -44,6 +44,7 @@
   });
   $('close').onclick = () => window.trailer.close();
   $('page').onclick = () => window.trailer.page();
+  $('watch').onclick = () => window.trailer.watch();
   document.documentElement.addEventListener('mouseleave', () => window.trailer.leave());
 </script>
 </body>

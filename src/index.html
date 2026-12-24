@@ -1886,7 +1886,7 @@ async function renderWatching() {
       name.title = it.title;
       const del = mk('button', 'x', '✕'); del.type = 'button'; del.title = 'Убрать из «Что смотрю»';
       del.onclick = async () => { await window.api.watchRemove(it.type + ':' + it.id); };
-      row.append(wThumb(it.poster), name, del); box.appendChild(row);
+      row.append(wPic(it, 'watch'), name, del); box.appendChild(row);
     }
   }
 }
@@ -1914,7 +1914,7 @@ $('btnWSearch').onclick = async () => {
       const a = await window.api.watchAdd(it);
       add.textContent = a.ok ? '✓ В списке' : '✗ ' + a.text;
     };
-    row.append(wThumb(it.poster), name, add); $('wFound').appendChild(row);
+    row.append(wPic(it, 'watch'), name, add); $('wFound').appendChild(row);
   }
 };
 $('wSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnWSearch').click(); } });
@@ -1935,10 +1935,11 @@ window.api.onWatchChanged(() => {
   });
 });
 
-// Трейлер дорамы: задержали мышь на обложке — окно по центру экрана (trailer.js); закрывает его основной процесс, когда мышь ушла.
+// Трейлер фильма, сериала или дорамы: задержали мышь на обложке — окно по центру экрана (trailer.js); закрывает его основной процесс, когда мышь ушла.
 const TRAILER_DELAY = 600; // чтобы окно не выскакивало, когда мышь просто проходит мимо или обложку нажимают
 let trailerTimer = 0, trailerOn = false, trailerClosedAt = 0;
-function trailerHover(el, it) {
+function wPic(it, kind) { const pic = mk('span', 'wpic'); pic.appendChild(wThumb(it.poster)); if (/^tt\d+$/.test(String(it.id))) trailerHover(pic, it, kind); return pic; }
+function trailerHover(el, it, kind = 'dorama') {
   const stop = () => clearTimeout(trailerTimer);
   el.addEventListener('mouseenter', () => {
     stop();
@@ -1948,7 +1949,7 @@ function trailerHover(el, it) {
       if (!el.isConnected || !el.matches(':hover')) return;
       const r = el.getBoundingClientRect();
       trailerOn = true;
-      window.api.trailerOpen({ id: it.id, title: it.title, original: it.original || '', year: it.year || null, about: [[it.original, it.rating ? '★ ' + it.rating : '', it.genres].filter(Boolean).join(' · '), it.overview].filter(Boolean).join('\n') }, { x: r.x, y: r.y, width: r.width, height: r.height }).then((ok) => { if (!ok) trailerOn = false; });
+      window.api.trailerOpen({ id: it.id, kind, title: it.title, original: it.original || '', year: it.year || null, about: [[it.original, it.rating ? '★ ' + it.rating : '', it.genres].filter(Boolean).join(' · '), it.overview].filter(Boolean).join('\n') }, { x: r.x, y: r.y, width: r.width, height: r.height }).then((ok) => { if (!ok) trailerOn = false; });
     }, TRAILER_DELAY);
   });
   el.addEventListener('mouseleave', stop);
@@ -1972,7 +1973,7 @@ function watchCard(it, canAdd, addFn = (x) => window.api.watchAdd(x), kind = 'wa
   } else cover.appendChild(ph);
   if (it.rating) cover.appendChild(mk('span', 'wrate', '★ ' + it.rating.toFixed(1)));
   cover.onclick = () => window.api.openUrl(it.url);
-  if (kind === 'dorama') { trailerHover(cover, it); cover.removeAttribute('title'); } // подсказка мешала бы окну трейлера
+  if (/^tt\d+$/.test(String(it.id))) { trailerHover(cover, it, kind); cover.removeAttribute('title'); } // и у фильмов, и у дорам; подсказка мешала бы окну трейлера
   card.append(cover, mk('div', 'wt', it.title));
   if (meta) card.appendChild(mk('div', 'wm', meta));
   if (canAdd) {

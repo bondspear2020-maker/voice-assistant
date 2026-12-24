@@ -1,5 +1,5 @@
 'use strict';
-// Трейлер дорамы: навели мышь на обложку — по центру экрана открывается окно (¾ ширины и высоты) и играет трейлер;
+// Трейлер фильма, сериала или дорамы: навели мышь на обложку — по центру экрана открывается окно (¾ ширины и высоты) и играет трейлер;
 // увели мышь за окно — закрывается.
 // Откуда трейлер (без ключей): 1) IMDb — видео точно к этой странице (latestTrailer); 2) поиск YouTube — «название год трейлер».
 const path = require('path');
@@ -94,8 +94,9 @@ class TrailerFinder {
       const en = (n.titleText && n.titleText.text) || '';
       const names = [...new Set([it.title, en, it.original, n.originalTitleText && n.originalTitleText.text].filter(Boolean))];
       const year = it.year || (n.releaseYear && n.releaseYear.year) || '';
-      const queries = [`${it.title} ${year} дорама трейлер`];
-      if (en && norm(en) !== norm(it.title)) queries.push(`${en} ${year} drama trailer`);
+      const dorama = it.kind === 'dorama';
+      const queries = [`${it.title} ${year} ${dorama ? 'дорама ' : ''}трейлер`];
+      if (en && norm(en) !== norm(it.title)) queries.push(`${en} ${year} ${dorama ? 'drama' : 'official'} trailer`);
       const found = await Promise.allSettled(queries.map((q) => this._youtube(q)));
       if (found.every((f) => f.status === 'rejected')) throw found[0].reason;
       const out = [];
@@ -105,6 +106,12 @@ class TrailerFinder {
       return out.slice(0, 5);
     });
   }
+}
+
+// «Где смотреть»: поиск по легальным сервисам (JustWatch, Украина) — по названию
+function watchUrl(it) {
+  const q = String((it && (it.title || it.original)) || '').trim();
+  return q ? `https://www.justwatch.com/ua/search?q=${encodeURIComponent(q)}` : '';
 }
 
 // ---------- Окно ----------
@@ -130,6 +137,13 @@ class TrailerPopup {
     const mine = (ev) => this.w && !this.w.isDestroyed() && ev.sender === this.w.webContents;
     electron.ipcMain.on('trailer:close', (ev) => { if (mine(ev)) this.close(); });
     electron.ipcMain.on('trailer:page', (ev) => { if (mine(ev) && this.item) { const id = this.item.id; this.close(); this.openLink(`https://www.imdb.com/title/${id}/`); } });
+    // «Где смотреть»: закрыть трейлер, свернуть окно помощника и открыть поиск в браузере
+    electron.ipcMain.on('trailer:watch', (ev) => {
+      if (!mine(ev) || !this.item) return;
+      const url = watchUrl(this.item); this.close();
+      const own = this.owner(); if (own && !own.isDestroyed()) own.minimize();
+      if (url) this.openLink(url);
+    });
     electron.ipcMain.on('trailer:failed', (ev) => { if (mine(ev) && this.onFail) this.onFail(); });
     // Wayland не сообщает программе, где мышь за её пределами, — там верим самой странице
     electron.ipcMain.on('trailer:leave', (ev) => { if (mine(ev) && process.env.XDG_SESSION_TYPE === 'wayland') this.close(); });
@@ -149,7 +163,7 @@ class TrailerPopup {
     if (!own || own.isDestroyed() || !own.isVisible() || !/^tt\d{6,10}$/.test(String(it && it.id))) return false;
     this.close(true);
     const seq = ++this.seq;
-    this.item = { id: String(it.id), title: String(it.title || '').slice(0, 200), original: String(it.original || '').slice(0, 200), year: Number(it.year) || null, about: String(it.about || '').slice(0, 800) };
+    this.item = { id: String(it.id), kind: it.kind === 'dorama' ? 'dorama' : 'watch', title: String(it.title || '').slice(0, 200), original: String(it.original || '').slice(0, 200), year: Number(it.year) || null, about: String(it.about || '').slice(0, 800) };
     const cb = own.getContentBounds(); const z = own.webContents.getZoomFactor();
     const n = (v) => Number(v) || 0;
     const anchor = rect ? { x: cb.x + n(rect.x) * z, y: cb.y + n(rect.y) * z, width: n(rect.width) * z, height: n(rect.height) * z } : null;
@@ -224,4 +238,4 @@ class TrailerPopup {
   }
 }
 
-module.exports = { TrailerFinder, TrailerPopup, pickMp4, matches, popupBounds, shouldClose };
+module.exports = { watchUrl, TrailerFinder, TrailerPopup, pickMp4, matches, popupBounds, shouldClose };

@@ -20,14 +20,14 @@
 </style>
 </head>
 <body>
-<header><span id="title"></span><button type="button" id="watch" title="Поиск по легальным сервисам (JustWatch)">Где смотреть</button><button type="button" id="page">Страница на IMDb</button><button type="button" id="close" aria-label="Закрыть" title="Закрыть (Esc)">✕</button></header>
+<header><span id="title"></span><button type="button" id="watch">Смотреть</button><button type="button" id="all" title="Где ещё есть — JustWatch">Все сервисы</button><button type="button" id="page">Страница на IMDb</button><button type="button" id="close" aria-label="Закрыть" title="Закрыть (Esc)">✕</button></header>
 <div id="stage"><div id="msg" role="status">Ищу трейлер…</div></div>
 <div id="about"></div>
 <script>
   const $ = (id) => document.getElementById(id);
   const put = (el) => { for (const x of document.querySelectorAll('#stage video, #stage iframe')) x.remove(); if (el) $('stage').appendChild(el); };
   window.trailer.onState((m) => {
-    if (m.kind === 'load') { put(null); $('title').textContent = m.title + (m.year ? ` (${m.year})` : ''); $('about').textContent = m.about || ''; $('msg').textContent = 'Ищу трейлер…'; }
+    if (m.kind === 'load') { put(null); if (m.where) { $('watch').textContent = 'Смотреть на ' + m.where; $('watch').title = 'Поиск на ' + m.where + ' (окно помощника свернётся)'; } $('title').textContent = m.title + (m.year ? ` (${m.year})` : ''); $('about').textContent = m.about || ''; $('msg').textContent = 'Ищу трейлер…'; }
     if (m.kind === 'none') { put(null); $('msg').textContent = m.text; }
     if (m.kind === 'mp4') {
       const v = document.createElement('video');
@@ -44,7 +44,8 @@
   });
   $('close').onclick = () => window.trailer.close();
   $('page').onclick = () => window.trailer.page();
-  $('watch').onclick = () => window.trailer.watch();
+  $('watch').onclick = () => window.trailer.watch('main');
+  $('all').onclick = () => window.trailer.watch('all');
   document.documentElement.addEventListener('mouseleave', () => window.trailer.leave());
 </script>
 </body>

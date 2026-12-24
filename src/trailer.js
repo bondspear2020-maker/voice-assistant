@@ -87,6 +87,10 @@ class TrailerFinder {
       return pickMp4(t.latestTrailer && t.latestTrailer.playbackURLs);
     });
   }
+  // Английское название с IMDb или ''
+  english(it) {
+    return this._cached('n:' + it.id, async () => { const n = await this._imdb(Q_NAMES, it.id); return (n.titleText && n.titleText.text) || ''; });
+  }
   // До пяти id роликов YouTube по убыванию пригодности: часть владельцы запрещают показывать вне сайта
   youtube(it) {
     return this._cached('y:' + it.id, async () => {
@@ -108,10 +112,13 @@ class TrailerFinder {
   }
 }
 
-// «Где смотреть»: поиск по легальным сервисам (JustWatch, Украина) — по названию
-function watchUrl(it) {
-  const q = String((it && (it.title || it.original)) || '').trim();
-  return q ? `https://www.justwatch.com/ua/search?q=${encodeURIComponent(q)}` : '';
+// «Где смотреть» — только легальные сервисы. Дорамы — Viki, фильмы и сериалы — MEGOGO; «Все сервисы» — JustWatch (Украина)
+function watchUrl(it, where = 'main') {
+  const q = String((it && (it.kind === 'dorama' && where !== 'all' && it.en ? it.en : it.title || it.original)) || '').trim();
+  if (!q) return '';
+  const e = encodeURIComponent(q);
+  if (where === 'all') return `https://www.justwatch.com/ua/search?q=${e}`;
+  return it.kind === 'dorama' ? `https://www.viki.com/search?q=${e}` : `https://megogo.net/ua/search-extended?q=${e}`;
 }
 
 // ---------- Окно ----------
@@ -138,11 +145,14 @@ class TrailerPopup {
     electron.ipcMain.on('trailer:close', (ev) => { if (mine(ev)) this.close(); });
     electron.ipcMain.on('trailer:page', (ev) => { if (mine(ev) && this.item) { const id = this.item.id; this.close(); this.openLink(`https://www.imdb.com/title/${id}/`); } });
     // «Где смотреть»: закрыть трейлер, свернуть окно помощника и открыть поиск в браузере
-    electron.ipcMain.on('trailer:watch', (ev) => {
+    electron.ipcMain.on('trailer:watch', (ev, where) => {
       if (!mine(ev) || !this.item) return;
-      const url = watchUrl(this.item); this.close();
+      const item = { ...this.item }; this.close();
       const own = this.owner(); if (own && !own.isDestroyed()) own.minimize();
-      if (url) this.openLink(url);
+      const go = (en) => { const url = watchUrl({ ...item, en }, where === 'all' ? 'all' : 'main'); if (url) this.openLink(url); };
+      // Viki ищет по-английски — берём английское название с IMDb (не вышло — русское)
+      if (item.kind === 'dorama' && where !== 'all') this.finder.english(item).then(go, () => go(''));
+      else go('');
     });
     electron.ipcMain.on('trailer:failed', (ev) => { if (mine(ev) && this.onFail) this.onFail(); });
     // Wayland не сообщает программе, где мышь за её пределами, — там верим самой странице
@@ -187,7 +197,7 @@ class TrailerPopup {
     try { await w.loadFile(path.join(__dirname, 'trailer.html')); } catch (e) { if (live()) { this.log('трейлер: ' + e.message); this.close(); } return false; }
     if (!live()) return false;
     const tell = (m) => { if (live()) w.webContents.send('trailer:state', m); };
-    tell({ kind: 'load', title: this.item.title, year: this.item.year, about: this.item.about });
+    tell({ kind: 'load', title: this.item.title, year: this.item.year, about: this.item.about, where: this.item.kind === 'dorama' ? 'Viki' : 'MEGOGO' });
     w.showInactive(); // фокус остаётся в чате: набор текста не прерывается
     await this._play(this.item, live, tell);
     return true;

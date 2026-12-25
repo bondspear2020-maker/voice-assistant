@@ -1053,10 +1053,9 @@ const tools = [
   },
   {
     name: 'career_interview',
-    description: 'Модуль «Карьера» → «Собеседование»: ежедневный квиз из 20 вопросов по навыкам пользователя (русский и английский), ответы он пишет в окне, проверка — кнопкой. ' +
-      'action: open — открыть окно с сегодняшним квизом («устрой собеседование», «квиз на собеседование»); result — сказать результат последнего проверенного квиза. Ответь одной фразой, вопросы не перечисляй.',
-    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['open', 'result'] } }, required: ['action'] },
-    run: async (i = {}, ctx = {}) => { try { return await ctx.interview[i.action === 'result' ? 'result' : 'open'](); } catch (e) { return 'Ошибка: ' + e.message; } }
+    description: 'Модуль «Карьера» → «Собеседование»: показать в чате карточку с базовыми вопросами и ответами (Junior и Strong Middle) по всем навыкам пользователя — «устрой собеседование», «вопросы на собеседование». Ответь одной фразой, вопросы не перечисляй.',
+    input_schema: { type: 'object', properties: {} },
+    run: async (_i, ctx = {}) => { try { return await ctx.interview.open(); } catch (e) { return 'Ошибка: ' + e.message; } }
   },
 ];
 

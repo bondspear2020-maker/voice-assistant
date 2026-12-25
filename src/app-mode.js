@@ -188,9 +188,6 @@ let win = null;
 let tray = null;
 let quitting = false;
 let micState = 'idle'; // idle | starting | recording | transcribing
-// Диктовка в поле ответа («Собеседование»): распознанный текст уходит в окно, а не в чат как команда.
-let dictTarget = false; // окно собеседования открыто — голос диктует ответ
-let dictating = false;  // текущая запись — диктовка
 let pendingStop = false; // отпустили клавиши, пока запись ещё запускалась
 let agentBusy = false;
 let lastToggle = 0;
@@ -954,23 +951,7 @@ async function careerShow({ refresh = false } = {}) {
   return `Карьера: ${a.total} вакансий. ${t.label} — ${t.match == null ? 'нет данных' : t.match + '%, ' + say[t.verdict]}.` + (a.improve.length ? ' Подтянуть: ' + a.improve.slice(0, 3).map((x) => x.name).join(', ') + '.' : '');
 }
 const careerApi = { show: (o) => careerShow(o), refresh: async () => { const r = await careerShow({ refresh: true }); return r; } };
-// «Собеседование»: ежедневный квиз по навыкам из «Карьеры», проверка — Claude (или приблизительно по ключевым словам)
-let ivObj = null;
-const iv = () => ivObj || (ivObj = new interviewLib.Interview(path.join(app.getPath('userData'), 'interview.json')));
 const CAREER_OFF = 'Модуль «Карьера» не подключён. Его можно подключить в настройках: Модули → Шаблоны → Карьера → «Подключить».';
-function ivState(quiz) {
-  return { quiz, lang: iv().lang, history: iv().history().slice(-14), count: interviewLib.COUNT, pass: interviewLib.PASS, hasClaude: !!getSecret('apiKey'), hasSkills: careerProfile().skills.length > 0 };
-}
-function ivResultText(r) {
-  return `Собеседование: ${r.pct}% правильных — ${r.passed ? 'порог 60% пройден' : 'порог 60% не пройден'}. Верно ${r.correct}, частично ${r.partial}, неверно ${r.wrong}. Шанс пройти техническое собеседование — примерно ${r.chance}%.`;
-}
-async function ivGrade(id) {
-  const grader = getSecret('apiKey') ? interviewLib.claudeGrader({ apiKey: getSecret('apiKey'), model: getModel() }) : null;
-  const r = await iv().grade(id, { grader });
-  const q = iv().get(id);
-  send('agent:event', { type: 'interview', id, date: q.date, ...r, items: undefined });
-  return r;
-}
 // «Отклики»: вакансии и статусы; ответы компаний — из новых писем Gmail; мост из чата с Claude — письмом самому себе
 let appsObj = null;
 const apps = () => appsObj || (appsObj = new appsLib.Applications(path.join(app.getPath('userData'), 'applications.json')));
@@ -1068,20 +1049,14 @@ async function jobsBridgeTick() {
   } catch (e) { console.log('jobs bridge list: ' + e.message); } finally { jobsBridgeBusy = false; }
 }
 function startJobsBridge() { clearInterval(jobsBridgeTimer); jobsBridgeTimer = setInterval(jobsBridgeTick, 3 * 60 * 1000); setTimeout(jobsBridgeTick, 30000); }
+// «Собеседование»: базовые вопросы с ответами по всем навыкам «Карьеры» — карточкой в чат
 const interviewApi = {
   async open() {
     if (!careerOn()) throw new Error(CAREER_OFF);
-    const quiz = iv().today(careerProfile());
-    send('interview:open', { id: quiz.id });
-    if (quiz.result) return `Сегодняшнее собеседование уже проверено: ${quiz.result.pct}%. Открыл разбор — можно начать новый квиз.`;
-    const done = Object.values(quiz.answers).filter((a) => String(a).trim()).length;
-    return done ? `Открыл собеседование: отвечено ${done} из ${quiz.questions.length}.` : `Открыл собеседование: ${quiz.questions.length} вопросов по вашим навыкам, на русском и английском. Пишите ответы и нажмите «Отправить на проверку».`;
-  },
-  async result() {
-    if (!careerOn()) throw new Error(CAREER_OFF);
-    const h = iv().history();
-    if (!h.length) return 'Проверенных собеседований пока нет. Скажите «устрой собеседование».';
-    return ivResultText(iv().get(h[h.length - 1].id).result);
+    const iv = interviewLib.buildInterview(careerProfile());
+    if (!iv.total) throw new Error('По навыкам из «Обо мне» вопросов пока нет. Добавьте в «Карьеру» навыки из списка, например PHP или SQL.');
+    send('agent:event', { type: 'interview', ...iv });
+    return 'Показываю вопросы и ответы для собеседования по вашим навыкам.';
   }
 };
 
@@ -2306,7 +2281,7 @@ function needSettings(text, tab = 'general') {
 // Встроенный Vosk: модель грузится в фоне при запуске программы.
 function initVosk() {
   vosk.init({
-    onPartial: (text) => { if (micState === 'recording' && activeEngine === 'vosk') send('agent:event', { type: 'partial', text, dictation: dictating }); }
+    onPartial: (text) => { if (micState === 'recording' && activeEngine === 'vosk') send('agent:event', { type: 'partial', text }); }
   }).then(() => {
     if (voskWaitNotice) { voskWaitNotice = false; inform(`Голосовой ввод готов: ${VOICE_HOW}.`); }
   }).catch((e) => {
@@ -2317,9 +2292,8 @@ function initVosk() {
 
 async function startVoice() {
   if (micState !== 'idle') return;
-  const dict = dictTarget;
-  if (agentBusy && !dict) { inform('Подождите: предыдущий запрос ещё выполняется.'); return; }
-  if (!dict && !getSecret('apiKey') && !llmEnabled()) return needSettings('Нужен ключ Claude. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:claude');
+  if (agentBusy) { inform('Подождите: предыдущий запрос ещё выполняется.'); return; }
+  if (!getSecret('apiKey') && !llmEnabled()) return needSettings('Нужен ключ Claude. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:claude');
   const engine = getEngine();
   const token = engine === 'whispaste' ? getSecret('whispasteToken') : '';
   if (engine === 'whispaste' && !token) return needSettings('Для WhisPaste нужен токен. Укажите его в настройках (⚙ → Аккаунты) или выберите встроенное распознавание.', 'accounts:whispaste');
@@ -2335,7 +2309,6 @@ async function startVoice() {
   stopSpeaking(); // не записываем собственный голос помощника
   pendingStop = false;
   activeEngine = engine;
-  dictating = dict;
   setMic('starting');
   pipe('stt', 'active', { engine, start: true });
   try {
@@ -2344,23 +2317,21 @@ async function startVoice() {
       await scribe.start({
         apiKey: getSecret('elevenKey'),
         keyterms: scribeKeyterms(),
-        onPartial: (text) => { if (micState === 'recording' && activeEngine === 'elevenlabs') send('agent:event', { type: 'partial', text, dictation: dictating }); },
+        onPartial: (text) => { if (micState === 'recording' && activeEngine === 'elevenlabs') send('agent:event', { type: 'partial', text }); },
         onError: (e) => { // связь оборвалась во время записи — не заставляем договаривать впустую
           if (activeEngine !== 'elevenlabs') return;
           scribe.abort();
           activeEngine = null;
-          if (dictating) { dictating = false; send('dictation:text', { text: '', error: e.message }); }
           pendingStop = false;
           setMic('idle');
           pipe('stt', 'fail', { note: e.message });
           inform('Голос: ' + e.message);
         }
       });
-    } else await wp.start(token, dict ? '' : getLanguage()); // диктовка ответа — язык определяется сам (вопросы и по-английски)
+    } else await wp.start(token, getLanguage());
   } catch (e) {
     pendingStop = false;
     activeEngine = null;
-    if (dictating) { dictating = false; send('dictation:text', { text: '', error: e.message }); }
     setMic('idle');
     pipe('stt', 'fail', { note: e.message });
     inform('Голос: ' + e.message);
@@ -2375,9 +2346,7 @@ async function stopVoice() {
   if (micState === 'starting') { pendingStop = true; return; }
   if (micState !== 'recording') return;
   setMic('transcribing');
-  const dict = dictating;
-  dictating = false;
-  if (!dict) pipe('stt', 'active', { phase: 'transcribing' }); // отсюда считается время выполнения команды
+  pipe('stt', 'active', { phase: 'transcribing' }); // отсюда считается время выполнения команды
   let text = '';
   try {
     text = activeEngine === 'vosk' ? await vosk.stop()
@@ -2385,7 +2354,6 @@ async function stopVoice() {
         : await wp.stop(getSecret('whispasteToken'));
   } catch (e) {
     setMic('idle');
-    if (dict) { send('dictation:text', { text: '', error: e.message }); return; }
     pipe('stt', 'fail', { note: e.message });
     inform('Голос: ' + e.message);
     return;
@@ -2393,7 +2361,6 @@ async function stopVoice() {
     activeEngine = null;
   }
   setMic('idle');
-  if (dict) { send('dictation:text', { text: text || '', error: text ? '' : 'Не расслышал, попробуйте ещё раз.' }); return; }
   if (!text) { pipe('stt', 'fail', { note: 'не расслышано' }); inform('Не расслышал, попробуйте ещё раз.'); return; }
   pipe('stt', 'done', { note: text });
   const r = aliases.apply(text, aliases.load(aliasesPath())); // «шторм» -> «phpstorm» и т.п.
@@ -2702,13 +2669,6 @@ function registerIpc() {
     return { ok: true, file: r.filePath };
   });
   ipcMain.handle('schedule:show', async (_e, day) => ({ ok: true, text: await scheduleApi.show(day) }));
-  ipcMain.handle('interview:get', (_e, id) => ivState(id ? iv().get(id) : iv().today(careerProfile())));
-  ipcMain.handle('interview:new', () => ivState(iv().create(careerProfile())));
-  ipcMain.handle('interview:answer', (_e, { id, n, text } = {}) => iv().saveAnswer(String(id), Number(n), text));
-  ipcMain.handle('interview:lang', (_e, lang) => iv().setLang(String(lang)));
-  ipcMain.handle('interview:grade', async (_e, id) => {
-    try { const r = await ivGrade(String(id)); return { ok: true, result: r, text: ivResultText(r) }; } catch (e) { return { ok: false, text: e.message }; }
-  });
   ipcMain.handle('interview:open', () => interviewApi.open().then((text) => ({ ok: true, text }), (e) => ({ ok: false, text: e.message })));
   ipcMain.handle('career:thumb', (_e, file) => careerThumb(file).catch(() => null));
   ipcMain.handle('career:openDoc', async (_e, file) => {
@@ -3018,8 +2978,6 @@ function registerIpc() {
   });
   ipcMain.handle('agent:reset', () => agent.reset());
   ipcMain.handle('mic:toggle', () => toggleVoice());
-  ipcMain.handle('dictation:target', (_e, on) => { dictTarget = !!on; return dictTarget; });
-  ipcMain.handle('dictation:toggle', () => { dictTarget = true; if (micState === 'idle' || micState === 'recording' || micState === 'starting') toggleVoice(); return true; });
   // Проверка ключей без расхода: Claude — список моделей, ElevenLabs — профиль (без синтеза речи).
   ipcMain.handle('claude:test', async (_e, typedKey) => {
     const key = String(typedKey || '').trim() || getSecret('apiKey');

@@ -421,7 +421,7 @@ class IntentHandler {
     if (sc) {
       try { return { reply: await this.deps.schedule.show(sc.day), done: true, schedule: true }; } catch (e) { return { reply: e.message, done: true, error: true, schedule: true }; }
     }
-    // «Устрой собеседование», «результат собеседования» — модуль «Карьера», без Claude
+    // «Устрой собеседование», «вопросы на собеседование» — модуль «Карьера», без Claude
     const iv = this.deps.interview && !(this.deps.careerOff && this.deps.careerOff()) ? parseInterview(text) : null;
     if (iv) {
       try { return { reply: await this.deps.interview[iv.action](), done: true, interview: true }; } catch (e) { return { reply: e.message, done: true, error: true, interview: true }; }

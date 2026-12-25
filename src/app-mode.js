@@ -1025,8 +1025,9 @@ function handleJobReply(m, full) {
 }
 // Мост: письмо самому себе «[VoiceAssistant] Отклики» с JSON (его отправляет Claude из чата) — раз в 3 минуты
 let jobsBridgeTimer = null, jobsBridgeBusy = false;
-async function jobsBridgeTick() {
-  if (jobsBridgeBusy || !careerOn() || !mailConfigured()) return;
+// force — по кнопке «Обновить из таблицы»: забираем отклики, даже если модуль «Карьера» выключен
+async function jobsBridgeTick(force = false) {
+  if (jobsBridgeBusy || (!careerOn() && !force) || !mailConfigured()) return;
   jobsBridgeBusy = true;
   try {
     const r = await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${appsLib.BRIDGE_SUBJECT}" newer_than:14d`, limit: 10 });
@@ -2636,7 +2637,12 @@ function registerIpc() {
   ipcMain.handle('jobs:show', async () => { try { return { ok: true, text: await jobsApi.show() }; } catch (e) { return { ok: false, text: e.message }; } });
   ipcMain.handle('jobs:sync', async () => { await jobsBridgeTick(); return true; });
   ipcMain.handle('mock:list', () => ({ items: mockJobs(), mail: mailConfigured(), career: careerOn() }));
-  ipcMain.handle('mock:sync', async () => { await jobsBridgeTick(); return { items: mockJobs(), mail: mailConfigured(), career: careerOn() }; });
+  ipcMain.handle('mock:sync', async () => {
+    let error = '';
+    if (mailConfigured()) { try { await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${appsLib.BRIDGE_SUBJECT}" newer_than:30d`, limit: 1 }); } catch (e) { error = e.message; } }
+    await jobsBridgeTick(true);
+    return { items: mockJobs(), mail: mailConfigured(), career: careerOn(), error };
+  });
   ipcMain.handle('mock:start', (_e, id) => {
     const job = apps().list().find((j) => j.id === String(id));
     if (!job) return { ok: false, text: 'Отклик не найден — обновите таблицу.' };

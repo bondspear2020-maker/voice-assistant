@@ -2048,8 +2048,12 @@ async function openMock() {
     dlg.appendChild(head('Тестовое собеседование', sync));
     const items = (data && data.items) || [];
     if (!items.length) {
-      dlg.appendChild(mk('div', 'muted', 'Откликов пока нет. Добавьте их в таблицу «Отклики на вакансии» через Claude и нажмите «Обновить из таблицы».'));
-      dlg.appendChild(status); return;
+      // Отклики живут на каждом компьютере свои и приходят письмом-мостом от Claude — объясняем, чего не хватает
+      const why = !data || !data.mail ? 'На этом компьютере не настроена почта Gmail — без неё отклики из таблицы сюда не придут. Настройки → Почта: адрес и пароль приложения, затем «Обновить из таблицы».'
+        : data.error ? 'Не получилось проверить почту: ' + data.error
+        : 'Откликов пока нет. Нажмите «Обновить из таблицы»; если пусто и после этого — попросите Claude заново отправить таблицу откликов письмом.';
+      dlg.appendChild(mk('div', 'muted', why));
+      dlg.appendChild(status); dlg.scrollTop = keep; return;
     }
     const tb = document.createElement('table'); tb.className = 'mk';
     tb.innerHTML = '<thead><tr><th></th><th>Компания</th><th>Вакансия</th><th>Навыки → вопросы</th><th>Готовность</th></tr></thead>';
@@ -2115,6 +2119,7 @@ async function openMock() {
 
   dlg.appendChild(mk('div', 'muted', 'Загружаю отклики…'));
   data = await window.api.mockList();
+  if (!data.items.length && data.mail) { dlg.innerHTML = ''; dlg.appendChild(mk('div', 'muted', 'Забираю отклики из таблицы…')); data = await window.api.mockSync(); } // пусто — сразу пробуем мост
   renderList();
 }
 $('btnMock').onclick = openMock;

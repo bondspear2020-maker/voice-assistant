@@ -1031,10 +1031,11 @@ async function jobsBridgeTick() {
   try {
     const r = await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${appsLib.BRIDGE_SUBJECT}" newer_than:14d`, limit: 10 });
     for (const it of r.items.slice().reverse()) {
-      const key = `${it.uid}|${it.date}`;
+      // «b2|»: до 1.116.1 длинные письма обрезались до 3000 символов и терялись — с новым ключом они прочитаются заново
+      const key = `b2|${it.uid}|${it.date}`;
       if (apps().seenBridge(key) || !it.subject.includes(appsLib.BRIDGE_SUBJECT)) continue;
       try {
-        const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false });
+        const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false, maxText: 500000 });
         const removed = [];
         for (const q of apps().bridgeRemovals(full.text)) removed.push(...apps().removeMatching(q));
         if (removed.length) jobsNotify(`Удалено откликов: ${removed.length} — ${removed.map((x) => `${x.company}${x.title ? ', ' + x.title : ''}`).join('; ')}.`);

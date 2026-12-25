@@ -483,7 +483,10 @@
   .mod-dlg ol { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; }
   .mod-dlg .ex { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   .mod-dlg .muted { color:var(--muted); }
-  .mk-dlg { max-width:780px; width:100%; gap:8px; padding:14px 16px; }
+  .mod-veil:has(.mk-dlg) { padding:10px; }
+  .mk-dlg { max-width:none; width:100%; max-height:calc(100vh - 20px); overflow-y:auto; gap:8px; padding:14px 16px; }
+  table.mk thead th { position:sticky; top:-14px; background:var(--bg); z-index:1; }
+  .mk-act { position:sticky; bottom:-14px; background:var(--bg); padding:10px 0 12px; margin:0 0 -14px !important; border-top:1px solid var(--line); z-index:1; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .mk-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .mk-head b { font-size:15px; flex:1; min-width:0; }
   table.mk { width:100%; border-collapse:collapse; font-size:12.5px; }
@@ -2035,6 +2038,7 @@ async function openMock() {
   const status = mk('div', 'muted'); status.setAttribute('aria-live', 'polite');
 
   function renderList() {
+    const keep = dlg.scrollTop; // выбор строки перерисовывает окно — прокрутка остаётся на месте
     dlg.innerHTML = '';
     const sync = btn('↻ Обновить из таблицы', null, async () => {
       sync.disabled = true; status.textContent = 'Проверяю письма от Claude с обновлениями таблицы…';
@@ -2066,12 +2070,14 @@ async function openMock() {
     }
     tb.appendChild(body); dlg.appendChild(tb);
     const job = items.find((j) => j.id === sel);
-    const row = mk('div', 'row'); row.style.margin = '0';
-    const go = btn('Начать собеседование', 'primary', () => start(job));
+    const row = mk('div', 'mk-act');
+    const go = btn(job ? `Начать: ${job.company}` : 'Начать собеседование', 'primary', () => start(job));
     if (!job) { go.onclick = () => { status.textContent = 'Сначала выберите отклик в таблице.'; }; }
     else if (!job.skills.length) { go.onclick = () => { status.textContent = 'В требованиях этой вакансии нет навыков, по которым есть вопросы.'; }; }
-    row.append(go, btn('Отправить готовность в таблицу', null, async () => { status.textContent = 'Отправляю…'; const r = await window.api.mockReport(); status.textContent = r.text; }));
-    dlg.append(row, status);
+    row.append(go, btn('Отправить готовность в таблицу', null, async () => { status.textContent = 'Отправляю…'; const r = await window.api.mockReport(); status.textContent = r.text; }), status);
+    status.style.flex = '1'; status.style.minWidth = '160px';
+    dlg.append(row);
+    dlg.scrollTop = keep;
   }
 
   async function start(job) {

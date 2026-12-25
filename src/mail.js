@@ -119,7 +119,7 @@ async function listEmails(cfg, { from, to, unread, query, folder = 'inbox', limi
   });
 }
 
-async function parseMessage(source) {
+async function parseMessage(source, maxText = MAX_TEXT) {
   const p = await simpleParser(source);
   let text = (p.text || '').trim();
   if (!text && p.html) text = String(p.html).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
@@ -133,12 +133,12 @@ async function parseMessage(source) {
     references: [].concat(p.references || []),
     replyTo: addrList(p.replyTo && p.replyTo.value),
     attachments: (p.attachments || []).map((a) => a.filename || 'вложение'),
-    text: text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) + '\n…(письмо обрезано)' : text
+    text: text.length > maxText ? text.slice(0, maxText) + '\n…(письмо обрезано)' : text
   };
 }
 
 // Прочитать письмо (по uid или последнее подходящее по фильтру) и отметить прочитанным.
-async function readEmail(cfg, { uid, from, query, folder = 'inbox', markRead = true } = {}) {
+async function readEmail(cfg, { uid, from, query, folder = 'inbox', markRead = true, maxText = MAX_TEXT } = {}) {
   return withClient(cfg, async (c) => {
     const path = await folderPath(c, folder);
     const lock = await c.getMailboxLock(path);
@@ -151,7 +151,7 @@ async function readEmail(cfg, { uid, from, query, folder = 'inbox', markRead = t
       }
       const m = await c.fetchOne(String(target), { source: true }, { uid: true });
       if (!m || !m.source) throw new MailError(`Письмо uid ${target} не найдено.`);
-      const parsed = await parseMessage(m.source);
+      const parsed = await parseMessage(m.source, maxText);
       if (markRead) await c.messageFlagsAdd(String(target), ['\\Seen'], { uid: true });
       return { uid: target, folder: path, ...parsed };
     } finally {

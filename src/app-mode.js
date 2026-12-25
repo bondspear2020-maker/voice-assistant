@@ -31,6 +31,7 @@ const eveningLib = require('./evening');
 const interviewLib = require('./interview');
 const scheduleLib = require('./schedule');
 const appsLib = require('./applications');
+const mockLib = require('./mock-interview');
 const doramaIntent = require('./dorama-intent');
 const careerLib = require('./career');
 const { TwitchWatcher } = require('./twitch-watch');
@@ -955,6 +956,10 @@ const CAREER_OFF = 'Модуль «Карьера» не подключён. Е�
 // «Отклики»: вакансии и статусы; ответы компаний — из новых писем Gmail; мост из чата с Claude — письмом самому себе
 let appsObj = null;
 const apps = () => appsObj || (appsObj = new appsLib.Applications(path.join(app.getPath('userData'), 'applications.json')));
+// «Тестовое собеседование» по отклику (кнопка в шапке): отметки «Готов / Не готов» — в mock-interview.json
+let mockObj = null;
+const mock = () => mockObj || (mockObj = new mockLib.MockInterview(path.join(app.getPath('userData'), 'mock-interview.json')));
+const mockJobs = () => apps().list().map((j) => ({ id: j.id, company: j.company, title: j.title, site: j.site, url: j.url, status: j.status, requirements: j.requirements, skills: mockLib.jobSkills(j), stats: mock().jobStats(j) }));
 function jobsNotify(text, extra = {}) {
   mailQueue.unshift({ kind: 'job', text, ...extra });
   processMailQueue();
@@ -2629,6 +2634,27 @@ function registerIpc() {
   ipcMain.handle('jobs:remove', (_e, id) => { apps().remove(String(id)); send('jobs:changed'); return true; });
   ipcMain.handle('jobs:show', async () => { try { return { ok: true, text: await jobsApi.show() }; } catch (e) { return { ok: false, text: e.message }; } });
   ipcMain.handle('jobs:sync', async () => { await jobsBridgeTick(); return true; });
+  ipcMain.handle('mock:list', () => ({ items: mockJobs(), mail: mailConfigured(), career: careerOn() }));
+  ipcMain.handle('mock:sync', async () => { await jobsBridgeTick(); return { items: mockJobs(), mail: mailConfigured(), career: careerOn() }; });
+  ipcMain.handle('mock:start', (_e, id) => {
+    const job = apps().list().find((j) => j.id === String(id));
+    if (!job) return { ok: false, text: 'Отклик не найден — обновите таблицу.' };
+    const s = mock().session(job, 15);
+    return { ok: true, job: { id: job.id, company: job.company, title: job.title }, skills: s.skills, items: s.items, stats: mock().jobStats(job) };
+  });
+  ipcMain.handle('mock:mark', (_e, jobId, qid, ok) => {
+    const job = apps().list().find((j) => j.id === String(jobId));
+    mock().mark(String(qid), !!ok);
+    return job ? mock().jobStats(job) : null;
+  });
+  ipcMain.handle('mock:report', async () => {
+    if (!mailConfigured()) return { ok: false, text: 'Почта не настроена — письмо для таблицы не отправить.' };
+    const jobs = apps().list();
+    if (!jobs.length) return { ok: false, text: 'Откликов нет.' };
+    const m = mockLib.readinessMail(jobs, jobs.map((j) => mock().jobStats(j)));
+    try { const cfg = mailConfig(); await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text }); return { ok: true, text: 'Готовность отправлена — попросите Claude обновить таблицу.' }; }
+    catch (e) { return { ok: false, text: 'Не отправилось: ' + e.message }; }
+  });
   ipcMain.handle('jobs:import', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Отклики (JSON)', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json', 'txt'] }] });
     if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };

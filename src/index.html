@@ -483,6 +483,24 @@
   .mod-dlg ol { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; }
   .mod-dlg .ex { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
   .mod-dlg .muted { color:var(--muted); }
+  .mk-dlg { max-width:780px; width:100%; gap:8px; padding:14px 16px; }
+  .mk-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mk-head b { font-size:15px; flex:1; min-width:0; }
+  table.mk { width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.mk th { text-align:left; font-weight:500; color:var(--muted); padding:4px 6px; border-bottom:1px solid var(--line); }
+  table.mk td { padding:6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.mk tr.job { cursor:pointer; }
+  table.mk tr.job:hover td { background:var(--panel); }
+  table.mk tr.job.sel td { background:rgba(217,130,91,.12); }
+  .mk-sk { display:inline-block; font-size:11px; padding:1px 6px; margin:1px 2px 1px 0; border-radius:6px; background:var(--panel); border:1px solid var(--line); }
+  .mk-sk.ok { border-color:#3f8f5f; color:#8fd1a6; }
+  .mk-pct { display:inline-block; min-width:42px; text-align:center; font-size:12px; font-weight:600; padding:2px 6px; border-radius:6px; background:var(--panel); }
+  .mk-pct.l30 { color:#e0b25a; } .mk-pct.l50, .mk-pct.l70 { color:#d9c15a; } .mk-pct.l100 { color:#8fd1a6; } .mk-pct.l0 { color:var(--muted); }
+  .mk-q { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .mk-q .qt { font-size:15px; font-weight:600; line-height:1.45; }
+  .mk-q .qa { border-top:1px solid var(--line); padding-top:8px; color:var(--text); white-space:pre-line; }
+  .mk-bar { height:4px; background:var(--line); border-radius:2px; } .mk-bar > i { display:block; height:4px; border-radius:2px; background:var(--accent); }
+  button.ok { border-color:#3f8f5f; } button.no { border-color:#8f3f3f; }
   #tabs button { position:relative; }
   .tdot { width:8px; height:8px; border-radius:50%; background:#e5646b; flex:none; margin-left:auto; }
   .tdot[hidden] { display:none; }
@@ -600,6 +618,7 @@
     <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="modBadges"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
+      <button id="btnMock" title="Тестовое собеседование по отклику из таблицы">Собеседование</button>
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
@@ -1998,6 +2017,101 @@ function askText(title, value = '', hint = '') {
     inp.focus(); inp.select();
   });
 }
+// ---------- Тестовое собеседование (кнопка в шапке) ----------
+// Выбор отклика из таблицы → вопросы по навыкам из его требований → «Готов / Не готов» → процент готовности
+const mkLvl = (p) => 'l' + [0, 30, 50, 70, 100].filter((l) => p >= l).pop();
+async function openMock() {
+  if (document.querySelector('.mk-dlg')) return;
+  const veil = mk('div', 'mod-veil');
+  const dlg = mk('div', 'mod-dlg mk-dlg'); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Тестовое собеседование');
+  veil.appendChild(dlg); document.body.appendChild(veil);
+  const close = () => { veil.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  veil.addEventListener('mousedown', (e) => { if (e.target === veil) close(); });
+  let data = null, sel = null;
+  const head = (title, ...btns) => { const h = mk('div', 'mk-head'); h.append(mk('b', null, title), ...btns); const x = mk('button', null, '✕'); x.type = 'button'; x.title = 'Закрыть (Esc)'; x.onclick = close; h.appendChild(x); return h; };
+  const btn = (text, cls, fn) => { const b = mk('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+  const status = mk('div', 'muted'); status.setAttribute('aria-live', 'polite');
+
+  function renderList() {
+    dlg.innerHTML = '';
+    const sync = btn('↻ Обновить из таблицы', null, async () => {
+      sync.disabled = true; status.textContent = 'Проверяю письма от Claude с обновлениями таблицы…';
+      data = await window.api.mockSync(); renderList();
+      status.textContent = data.mail ? 'Таблица синхронизирована.' : 'Почта не настроена — новые отклики из таблицы не придут.';
+    });
+    dlg.appendChild(head('Тестовое собеседование', sync));
+    const items = (data && data.items) || [];
+    if (!items.length) {
+      dlg.appendChild(mk('div', 'muted', 'Откликов пока нет. Добавьте их в таблицу «Отклики на вакансии» через Claude и нажмите «Обновить из таблицы».'));
+      dlg.appendChild(status); return;
+    }
+    const tb = document.createElement('table'); tb.className = 'mk';
+    tb.innerHTML = '<thead><tr><th></th><th>Компания</th><th>Вакансия</th><th>Навыки → вопросы</th><th>Готовность</th></tr></thead>';
+    const body = document.createElement('tbody');
+    for (const j of items) {
+      const tr = document.createElement('tr'); tr.className = 'job' + (sel === j.id ? ' sel' : ''); tr.tabIndex = 0;
+      const r = document.createElement('input'); r.type = 'radio'; r.name = 'mkjob'; r.checked = sel === j.id; r.setAttribute('aria-label', j.company + ', ' + j.title);
+      const td = (el) => { const c = document.createElement('td'); if (typeof el === 'string') c.textContent = el; else if (el) c.appendChild(el); tr.appendChild(c); return c; };
+      td(r); td(j.company || '—'); td(j.title || '—');
+      const sk = mk('div');
+      if (j.skills.length) for (const st of j.stats.skills) { const c = mk('span', 'mk-sk' + (st.pct >= 70 ? ' ok' : ''), `${st.skill} ${st.pct}%`); c.title = `${st.ok} из ${st.total} вопросов — «Готов»`; sk.appendChild(c); }
+      else sk.appendChild(mk('span', 'muted', 'навыки не распознаны'));
+      td(sk);
+      td(mk('span', 'mk-pct ' + mkLvl(j.stats.pct), j.skills.length ? j.stats.pct + '%' : '—'));
+      const pick = () => { sel = j.id; renderList(); };
+      tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+      body.appendChild(tr);
+    }
+    tb.appendChild(body); dlg.appendChild(tb);
+    const job = items.find((j) => j.id === sel);
+    const row = mk('div', 'row'); row.style.margin = '0';
+    const go = btn('Начать собеседование', 'primary', () => start(job));
+    if (!job) { go.onclick = () => { status.textContent = 'Сначала выберите отклик в таблице.'; }; }
+    else if (!job.skills.length) { go.onclick = () => { status.textContent = 'В требованиях этой вакансии нет навыков, по которым есть вопросы.'; }; }
+    row.append(go, btn('Отправить готовность в таблицу', null, async () => { status.textContent = 'Отправляю…'; const r = await window.api.mockReport(); status.textContent = r.text; }));
+    dlg.append(row, status);
+  }
+
+  async function start(job) {
+    const s = await window.api.mockStart(job.id);
+    if (!s.ok) { status.textContent = s.text; return; }
+    let i = 0, ok = 0, stats = s.stats;
+    const show = () => {
+      dlg.innerHTML = '';
+      dlg.appendChild(head(`${s.job.company} — ${s.job.title}`, btn('← К списку', null, async () => { data = await window.api.mockList(); renderList(); })));
+      const info = mk('div', 'muted', `Навыки: ${s.skills.join(', ')}`);
+      const ready = mk('div'); ready.setAttribute('aria-live', 'polite');
+      const setReady = () => { ready.innerHTML = ''; ready.append('Готовность к этой работе: ', mk('span', 'mk-pct ' + mkLvl(stats.pct), stats.pct + '%'), mk('span', 'muted', `  (${stats.ok} из ${stats.total} вопросов банка)`)); };
+      setReady();
+      if (i >= s.items.length) {
+        dlg.append(info, mk('div', null, `Сессия окончена: «Готов» — ${ok} из ${s.items.length}.`), ready);
+        const row = mk('div', 'row'); row.style.margin = '0';
+        row.append(btn('Ещё вопросы', 'primary', () => start(job)), btn('Отправить готовность в таблицу', null, async () => { const r = await window.api.mockReport(); status.textContent = r.text; }));
+        dlg.append(row, status); return;
+      }
+      const q = s.items[i];
+      const bar = mk('div', 'mk-bar'); const fill = document.createElement('i'); fill.style.width = Math.round(i / s.items.length * 100) + '%'; bar.appendChild(fill);
+      const card = mk('div', 'mk-q');
+      card.append(mk('div', 'muted', `Вопрос ${i + 1} из ${s.items.length} · ${q.skill} · ${q.level === 1 ? 'Junior' : 'Strong Middle'}`), mk('div', 'qt', q.q));
+      const ans = mk('div', 'qa', q.a); ans.hidden = true;
+      const showA = btn('Показать ответ', null, () => { ans.hidden = false; showA.remove(); });
+      card.append(showA, ans);
+      const mark = async (good) => { stats = (await window.api.mockMark(s.job.id, q.id, good)) || stats; if (good) ok++; i++; show(); };
+      const row = mk('div', 'row'); row.style.margin = '0';
+      row.append(btn('✓ Готов', 'ok', () => mark(true)), btn('✗ Не готов', 'no', () => mark(false)));
+      dlg.append(bar, info, card, row, ready);
+      row.firstChild.focus();
+    };
+    show();
+  }
+
+  dlg.appendChild(mk('div', 'muted', 'Загружаю отклики…'));
+  data = await window.api.mockList();
+  renderList();
+}
+$('btnMock').onclick = openMock;
 // ---------- Карьера ----------
 let CR_META = null, crProfile = null;
 const crPend = { skill: [], lang: [] };

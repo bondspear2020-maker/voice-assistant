@@ -979,7 +979,8 @@ function mockPull() {
   })().finally(() => { mockPulling = null; });
   return mockPulling;
 }
-const mockJobs = () => apps().list().map((j) => ({ id: j.id, company: j.company, title: j.title, site: j.site, url: j.url, status: j.status, requirements: j.requirements, skills: mockLib.jobSkills(j), stats: mock().jobStats(j) }));
+// отклики с отказом в окне собеседования не показываем
+const mockJobs = () => apps().list().filter((j) => j.status !== 'reject').map((j) => ({ id: j.id, company: j.company, title: j.title, site: j.site, url: j.url, status: j.status, requirements: j.requirements, skills: mockLib.jobSkills(j), stats: mock().jobStats(j) }));
 function jobsNotify(text, extra = {}) {
   mailQueue.unshift({ kind: 'job', text, ...extra });
   processMailQueue();

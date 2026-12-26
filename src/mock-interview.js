@@ -25,13 +25,13 @@ class MockInterview {
   constructor(file, { now = () => Date.now(), random = Math.random } = {}) {
     this.file = file; this.now = now; this.random = random;
     this.data = { marks: {}, pulled: [] };
-    try {
+    if (file) try {
       const d = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (d && typeof d.marks === 'object') this.data.marks = d.marks;
       if (d && Array.isArray(d.pulled)) this.data.pulled = d.pulled;
     } catch {}
   }
-  save() { try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2)); } catch (e) { console.log('mock interview: ' + e.message); } }
+  save() { if (!this.file) return; try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2)); } catch (e) { console.log('mock interview: ' + e.message); } }
   ready(id) { const m = this.data.marks[id]; return !!(m && m.ok); }
   // Готовность: по навыку и по работе целиком. pct — от всех вопросов этих навыков в банке
   skillStats(skill) {
@@ -85,12 +85,16 @@ class MockInterview {
 
 // Письмо-мост обратно в таблицу: Claude по просьбе владельца переносит «Готовность» в артефакт
 function readinessMail(jobs, stats, marks = {}) {
+  // готовность по навыкам — по ней Claude заполняет «Готовность» и у новых строк таблицы
+  const tmp = new MockInterview(null); tmp.data.marks = marks || {};
+  const skills = {};
+  for (const sk of Object.keys(BANK)) { const st = tmp.skillStats(sk); if (st.seen) skills[sk] = st.pct; }
   const rows = jobs.map((j, i) => ({ company: j.company || '', title: j.title || '', url: j.url || '', readiness: stats[i].pct, level: stats[i].level + '%' }));
   return {
     subject: READY_SUBJECT,
     text: 'Готовность к собеседованиям (из голосового помощника):\n'
       + rows.map((r) => `• ${r.company} — ${r.title}: ${r.readiness}%`).join('\n')
-      + '\n\n```json\n' + JSON.stringify({ readiness: rows, marks }) + '\n```\n'
+      + '\n\n```json\n' + JSON.stringify({ readiness: rows, skills, marks }) + '\n```\n'
   };
 }
 

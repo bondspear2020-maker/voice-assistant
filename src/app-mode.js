@@ -959,6 +959,26 @@ const apps = () => appsObj || (appsObj = new appsLib.Applications(path.join(app.
 // «Тестовое собеседование» по отклику (кнопка в шапке): отметки «Готов / Не готов» — в mock-interview.json
 let mockObj = null;
 const mock = () => mockObj || (mockObj = new mockLib.MockInterview(path.join(app.getPath('userData'), 'mock-interview.json')));
+// Отметки с других компьютеров: письма «[VoiceAssistant] Готовность» в «Отправленных» (одна почта на всех устройствах)
+let mockPulling = null;
+function mockPull() {
+  if (mockPulling) return mockPulling;
+  mockPulling = (async () => {
+    if (!mailConfigured()) return 0;
+    const subj = mockLib.READY_SUBJECT;
+    const list = await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${subj}" newer_than:180d`, limit: 5 });
+    let merged = 0;
+    for (const it of [...list].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+      const key = `${it.uid}|${it.date}`;
+      if (mock().pulled(key) || !String(it.subject || '').includes(subj)) continue;
+      const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false, maxText: 2000000 });
+      merged += mock().merge(mockLib.parseMarks(full && full.text));
+      mock().markPulled(key);
+    }
+    return merged;
+  })().finally(() => { mockPulling = null; });
+  return mockPulling;
+}
 const mockJobs = () => apps().list().map((j) => ({ id: j.id, company: j.company, title: j.title, site: j.site, url: j.url, status: j.status, requirements: j.requirements, skills: mockLib.jobSkills(j), stats: mock().jobStats(j) }));
 function jobsNotify(text, extra = {}) {
   mailQueue.unshift({ kind: 'job', text, ...extra });
@@ -2641,7 +2661,9 @@ function registerIpc() {
     let error = '';
     if (mailConfigured()) { try { await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${appsLib.BRIDGE_SUBJECT}" newer_than:30d`, limit: 1 }); } catch (e) { error = e.message; } }
     await jobsBridgeTick(true);
-    return { items: mockJobs(), mail: mailConfigured(), career: careerOn(), error };
+    let merged = 0;
+    if (!error) { try { merged = await mockPull(); } catch (e) { error = e.message; } }
+    return { items: mockJobs(), mail: mailConfigured(), career: careerOn(), error, merged };
   });
   ipcMain.handle('mock:start', (_e, id) => {
     const job = apps().list().find((j) => j.id === String(id));
@@ -2658,8 +2680,8 @@ function registerIpc() {
     if (!mailConfigured()) return { ok: false, text: 'Почта не настроена — письмо для таблицы не отправить.' };
     const jobs = apps().list();
     if (!jobs.length) return { ok: false, text: 'Откликов нет.' };
-    const m = mockLib.readinessMail(jobs, jobs.map((j) => mock().jobStats(j)));
-    try { const cfg = mailConfig(); await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text }); return { ok: true, text: 'Готовность отправлена — попросите Claude обновить таблицу.' }; }
+    const m = mockLib.readinessMail(jobs, jobs.map((j) => mock().jobStats(j)), mock().data.marks);
+    try { const cfg = mailConfig(); await mail.sendEmail(cfg, { to: cfg.email, subject: m.subject, text: m.text }); return { ok: true, text: 'Готовность отправлена: другие компьютеры подтянут её сами, а таблицу обновит Claude по вашей просьбе.' }; }
     catch (e) { return { ok: false, text: 'Не отправилось: ' + e.message }; }
   });
   ipcMain.handle('jobs:import', async () => {

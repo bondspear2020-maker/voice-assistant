@@ -24,8 +24,12 @@ const levelOf = (pct) => LEVELS.filter((l) => pct >= l).pop();
 class MockInterview {
   constructor(file, { now = () => Date.now(), random = Math.random } = {}) {
     this.file = file; this.now = now; this.random = random;
-    this.data = { marks: {} };
-    try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && typeof d.marks === 'object') this.data.marks = d.marks; } catch {}
+    this.data = { marks: {}, pulled: [] };
+    try {
+      const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (d && typeof d.marks === 'object') this.data.marks = d.marks;
+      if (d && Array.isArray(d.pulled)) this.data.pulled = d.pulled;
+    } catch {}
   }
   save() { try { fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2)); } catch (e) { console.log('mock interview: ' + e.message); } }
   ready(id) { const m = this.data.marks[id]; return !!(m && m.ok); }
@@ -63,18 +67,38 @@ class MockInterview {
     this.save();
     return true;
   }
+  // Синхронизация между компьютерами: отметки приходят письмом «Готовность»; новее — побеждает
+  merge(marks) {
+    let n = 0;
+    for (const [id, m] of Object.entries(marks || {})) {
+      if (!/^[0-9a-f]{12}$/.test(id) || !m || typeof m !== 'object') continue;
+      const at = String(m.at || ''), cur = this.data.marks[id];
+      if (!cur || at > String(cur.at || '')) { this.data.marks[id] = { ok: !!m.ok, at }; n++; }
+    }
+    if (n) this.save();
+    return n;
+  }
+  pulled(key) { return this.data.pulled.includes(String(key)); }
+  markPulled(key) { this.data.pulled.push(String(key)); this.data.pulled = this.data.pulled.slice(-100); this.save(); }
   reset(job) { for (const s of jobSkills(job)) for (const q of questionsOf(s)) delete this.data.marks[q.id]; this.save(); }
 }
 
 // Письмо-мост обратно в таблицу: Claude по просьбе владельца переносит «Готовность» в артефакт
-function readinessMail(jobs, stats) {
+function readinessMail(jobs, stats, marks = {}) {
   const rows = jobs.map((j, i) => ({ company: j.company || '', title: j.title || '', url: j.url || '', readiness: stats[i].pct, level: stats[i].level + '%' }));
   return {
     subject: READY_SUBJECT,
     text: 'Готовность к собеседованиям (из голосового помощника):\n'
       + rows.map((r) => `• ${r.company} — ${r.title}: ${r.readiness}%`).join('\n')
-      + '\n\n```json\n' + JSON.stringify({ readiness: rows }, null, 2) + '\n```\n'
+      + '\n\n```json\n' + JSON.stringify({ readiness: rows, marks }) + '\n```\n'
   };
 }
 
-module.exports = { MockInterview, jobSkills, questionsOf, levelOf, readinessMail, LEVELS, READY_SUBJECT };
+// Отметки из письма «Готовность» (```json … ``` с полем marks) или {}
+function parseMarks(text) {
+  const m = String(text || '').match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (!m) return {};
+  try { const d = JSON.parse(m[1]); return d && typeof d.marks === 'object' && !Array.isArray(d.marks) ? d.marks : {}; } catch { return {}; }
+}
+
+module.exports = { parseMarks, MockInterview, jobSkills, questionsOf, levelOf, readinessMail, LEVELS, READY_SUBJECT };

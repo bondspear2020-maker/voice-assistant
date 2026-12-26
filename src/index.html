@@ -2028,11 +2028,13 @@ async function openMock() {
   const veil = mk('div', 'mod-veil');
   const dlg = mk('div', 'mod-dlg mk-dlg'); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Тестовое собеседование');
   veil.appendChild(dlg); document.body.appendChild(veil);
-  const close = () => { veil.remove(); document.removeEventListener('keydown', onKey, true); };
+  const close = () => { autoReport(); veil.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   document.addEventListener('keydown', onKey, true);
   veil.addEventListener('mousedown', (e) => { if (e.target === veil) close(); });
-  let data = null, sel = null;
+  let data = null, sel = null, inSession = false, marked = 0;
+  // отметки — сразу письмом, чтобы другие компьютеры их подтянули (без лишних писем, если ничего не отмечали)
+  const autoReport = async () => { if (!marked || !data || !data.mail) return; marked = 0; const r = await window.api.mockReport(); status.textContent = r.text; };
   const head = (title, ...btns) => { const h = mk('div', 'mk-head'); h.append(mk('b', null, title), ...btns); const x = mk('button', null, '✕'); x.type = 'button'; x.title = 'Закрыть (Esc)'; x.onclick = close; h.appendChild(x); return h; };
   const btn = (text, cls, fn) => { const b = mk('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
   const status = mk('div', 'muted'); status.setAttribute('aria-live', 'polite');
@@ -2085,17 +2087,19 @@ async function openMock() {
   }
 
   async function start(job) {
+    inSession = true;
     const s = await window.api.mockStart(job.id);
     if (!s.ok) { status.textContent = s.text; return; }
     let i = 0, ok = 0, stats = s.stats;
     const show = () => {
       dlg.innerHTML = '';
-      dlg.appendChild(head(`${s.job.company} — ${s.job.title}`, btn('← К списку', null, async () => { data = await window.api.mockList(); renderList(); })));
+      dlg.appendChild(head(`${s.job.company} — ${s.job.title}`, btn('← К списку', null, async () => { inSession = false; autoReport(); data = { ...(await window.api.mockList()), mail: data && data.mail }; renderList(); })));
       const info = mk('div', 'muted', `Навыки: ${s.skills.join(', ')}`);
       const ready = mk('div'); ready.setAttribute('aria-live', 'polite');
       const setReady = () => { ready.innerHTML = ''; ready.append('Готовность к этой работе: ', mk('span', 'mk-pct ' + mkLvl(stats.pct), stats.pct + '%'), mk('span', 'muted', `  (${stats.ok} из ${stats.total} вопросов банка)`)); };
       setReady();
       if (i >= s.items.length) {
+        autoReport();
         dlg.append(info, mk('div', null, `Сессия окончена: «Готов» — ${ok} из ${s.items.length}.`), ready);
         const row = mk('div', 'row'); row.style.margin = '0';
         row.append(btn('Ещё вопросы', 'primary', () => start(job)), btn('Отправить готовность в таблицу', null, async () => { const r = await window.api.mockReport(); status.textContent = r.text; }));
@@ -2108,7 +2112,7 @@ async function openMock() {
       const ans = mk('div', 'qa', q.a); ans.hidden = true;
       const showA = btn('Показать ответ', null, () => { ans.hidden = false; showA.remove(); });
       card.append(showA, ans);
-      const mark = async (good) => { stats = (await window.api.mockMark(s.job.id, q.id, good)) || stats; if (good) ok++; i++; show(); };
+      const mark = async (good) => { stats = (await window.api.mockMark(s.job.id, q.id, good)) || stats; marked++; if (good) ok++; i++; show(); };
       const row = mk('div', 'row'); row.style.margin = '0';
       row.append(btn('✓ Готов', 'ok', () => mark(true)), btn('✗ Не готов', 'no', () => mark(false)));
       dlg.append(bar, info, card, row, ready);
@@ -2119,8 +2123,16 @@ async function openMock() {
 
   dlg.appendChild(mk('div', 'muted', 'Загружаю отклики…'));
   data = await window.api.mockList();
-  if (!data.items.length && data.mail) { dlg.innerHTML = ''; dlg.appendChild(mk('div', 'muted', 'Забираю отклики из таблицы…')); data = await window.api.mockSync(); } // пусто — сразу пробуем мост
+  if (!data.items.length && data.mail) { dlg.innerHTML = ''; dlg.appendChild(mk('div', 'muted', 'Забираю отклики из таблицы…')); data = await window.api.mockSync(); renderList(); return; } // пусто — сразу пробуем мост
   renderList();
+  // в фоне — новые отклики и отметки «Готов» с других компьютеров
+  if (data.mail) {
+    status.textContent = 'Проверяю отметки с других компьютеров…';
+    const fresh = await window.api.mockSync();
+    if (inSession || !document.body.contains(dlg)) return;
+    data = fresh; renderList();
+    status.textContent = fresh.error ? 'Почта: ' + fresh.error : fresh.merged ? `Подтянуто отметок с других компьютеров: ${fresh.merged}.` : '';
+  }
 }
 $('btnMock').onclick = openMock;
 // ---------- Карьера ----------

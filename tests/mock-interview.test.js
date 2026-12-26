@@ -46,4 +46,19 @@ const m = M.readinessMail([job], [mi.jobStats(job)]);
 assert.strictEqual(m.subject, '[VoiceAssistant] Готовность');
 const j = JSON.parse(m.text.match(/```json\n([\s\S]*?)```/)[1]);
 assert.deepStrictEqual(j.readiness[0], { company: 'Dobrobut Digital', title: 'Backend Developer', url: '', readiness: 100, level: '100%' });
+// синхронизация между компьютерами: письмо несёт отметки, другой компьютер их подтягивает
+const marks = M.parseMarks(M.readinessMail([job], [mi.jobStats(job)], mi.data.marks).text);
+assert.strictEqual(Object.keys(marks).length, Object.keys(mi.data.marks).length, 'все отметки в письме');
+const other = new M.MockInterview(path.join(dir, 'other.json'));
+assert.strictEqual(other.jobStats(job).pct, 0);
+assert.strictEqual(other.merge(marks), Object.keys(marks).length);
+assert.strictEqual(other.jobStats(job).pct, 100, 'на другом компьютере та же готовность');
+assert.strictEqual(other.merge(marks), 0, 'повторно — ничего');
+const id0 = Object.keys(marks)[0];
+other.data.marks[id0] = { ok: false, at: '2027-01-01T00:00:00.000Z' };   // здесь отметили позже
+assert.strictEqual(other.merge({ [id0]: { ok: true, at: '2026-12-25T00:00:00.000Z' } }), 0, 'старая отметка не затирает новую');
+assert.strictEqual(other.ready(id0), false);
+assert.strictEqual(other.merge({ 'плохой id': { ok: true, at: 'z' } }), 0);
+assert.deepStrictEqual(M.parseMarks('без json'), {});
+other.markPulled('5|x'); assert.ok(new M.MockInterview(path.join(dir, 'other.json')).pulled('5|x'));
 console.log('Тестовое собеседование: всё в порядке.');

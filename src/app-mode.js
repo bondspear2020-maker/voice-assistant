@@ -968,7 +968,7 @@ function mockPull() {
     const subj = mockLib.READY_SUBJECT;
     const list = await mail.listEmails(mailConfig(), { folder: 'sent', query: `subject:"${subj}" newer_than:180d`, limit: 5 });
     let merged = 0;
-    for (const it of [...list].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+    for (const it of [...((list && list.items) || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
       const key = `${it.uid}|${it.date}`;
       if (mock().pulled(key) || !String(it.subject || '').includes(subj)) continue;
       const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false, maxText: 2000000 });

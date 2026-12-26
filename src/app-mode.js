@@ -960,7 +960,7 @@ const apps = () => appsObj || (appsObj = new appsLib.Applications(path.join(app.
 let mockObj = null;
 const mock = () => mockObj || (mockObj = new mockLib.MockInterview(path.join(app.getPath('userData'), 'mock-interview.json')));
 // Отметки с других компьютеров: письма «[VoiceAssistant] Готовность» в «Отправленных» (одна почта на всех устройствах)
-let mockPulling = null;
+let mockPulling = null, mockOldMail = '';
 function mockPull() {
   if (mockPulling) return mockPulling;
   mockPulling = (async () => {
@@ -972,7 +972,10 @@ function mockPull() {
       const key = `${it.uid}|${it.date}`;
       if (mock().pulled(key) || !String(it.subject || '').includes(subj)) continue;
       const full = await mail.readEmail(mailConfig(), { uid: it.uid, folder: 'sent', markRead: false, maxText: 2000000 });
-      merged += mock().merge(mockLib.parseMarks(full && full.text));
+      const marks = mockLib.parseMarks(full && full.text);
+      if (!Object.keys(marks).length) mockOldMail = it.date; // письмо из версии до 1.117 — отметок в нём нет
+      else mockOldMail = '';
+      merged += mock().merge(marks);
       mock().markPulled(key);
     }
     return merged;
@@ -2664,7 +2667,7 @@ function registerIpc() {
     await jobsBridgeTick(true);
     let merged = 0;
     if (!error) { try { merged = await mockPull(); } catch (e) { error = e.message; } }
-    return { items: mockJobs(), mail: mailConfigured(), career: careerOn(), error, merged };
+    return { items: mockJobs(), mail: mailConfigured(), career: careerOn(), error, merged, oldMail: mockOldMail };
   });
   ipcMain.handle('mock:start', (_e, id) => {
     const job = apps().list().find((j) => j.id === String(id));

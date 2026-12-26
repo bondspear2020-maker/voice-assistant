@@ -2022,6 +2022,14 @@ function askText(title, value = '', hint = '') {
 }
 // ---------- Тестовое собеседование (кнопка в шапке) ----------
 // Выбор отклика из таблицы → вопросы по навыкам из его требований → «Готов / Не готов» → процент готовности
+// Итог синхронизации — понятными словами, включая «на другом компьютере старая версия»
+function mockSyncText(d, quiet = false) {
+  if (!d.mail) return 'Почта не настроена — отклики и отметки с других компьютеров не придут.';
+  if (d.error) return 'Почта: ' + d.error;
+  if (d.merged) return `Подтянуто отметок «Готов / Не готов» с других компьютеров: ${d.merged}.`;
+  if (d.oldMail) return 'Последнее письмо «Готовность» отправлено старой версией программы — отметок в нём нет. Обновите программу на том компьютере и нажмите там «Отправить готовность в таблицу».';
+  return quiet ? '' : 'Таблица синхронизирована, новых отметок нет.';
+}
 const mkLvl = (p) => 'l' + [0, 30, 50, 70, 100].filter((l) => p >= l).pop();
 async function openMock() {
   if (document.querySelector('.mk-dlg')) return;
@@ -2045,7 +2053,7 @@ async function openMock() {
     const sync = btn('↻ Обновить из таблицы', null, async () => {
       sync.disabled = true; status.textContent = 'Проверяю письма от Claude с обновлениями таблицы…';
       data = await window.api.mockSync(); renderList();
-      status.textContent = data.mail ? 'Таблица синхронизирована.' : 'Почта не настроена — новые отклики из таблицы не придут.';
+      status.textContent = mockSyncText(data);
     });
     dlg.appendChild(head('Тестовое собеседование', sync));
     const items = (data && data.items) || [];
@@ -2131,7 +2139,7 @@ async function openMock() {
     const fresh = await window.api.mockSync();
     if (inSession || !document.body.contains(dlg)) return;
     data = fresh; renderList();
-    status.textContent = fresh.error ? 'Почта: ' + fresh.error : fresh.merged ? `Подтянуто отметок с других компьютеров: ${fresh.merged}.` : '';
+    status.textContent = mockSyncText(fresh, true);
   }
 }
 $('btnMock').onclick = openMock;

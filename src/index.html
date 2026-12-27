@@ -2353,7 +2353,7 @@ const isArch = () => o.sel.size === 1 && /\.(zip|jar|tar|tgz|tbz2?|txz|tar\.(gz|
     const showOut = (v) => { dlg.classList.toggle('tn-outon', v); if (v) out.scrollTop = out.scrollHeight; };
     const form = mk('form', 'tn-row'); const where = mk('span', 'tn-where', d.user + ' $'); const line = mk('input'); line.placeholder = `Терминал: команда для «${d.name}»`; line.style.flex = '1'; line.setAttribute('aria-label', 'Терминал: команда для ноутбука'); line.spellcheck = false; line.autocomplete = 'off';
     const runB = mk('button', 'primary', 'Выполнить'); runB.type = 'submit'; const past = []; let pos = 0;
-    const winB = btn('Окно терминала', null, async () => { const r = await call('terminal', d.id); if (!r.ok) say(r.text, true); }); winB.title = 'Настоящий терминал ноутбука — для sudo, nano, htop';
+    const winB = btn('Окно терминала', null, async () => { const r = await call('terminal', d.id, P.remote.path); if (!r.ok) say(r.text, true); }); winB.title = 'Настоящий терминал ноутбука — сразу в открытой папке; для sudo, nano, htop';
     form.append(where, line, runB); term.append(outBox, form); exit.before(winB);
     tnOutput = (p) => { if (p.job !== last) return; seen = (seen + p.text).slice(-20000); put(p.text, p.err ? 'err' : ''); }; let seen = '';
     line.onkeydown = (e) => { if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && past.length) { e.preventDefault(); pos = Math.max(0, Math.min(past.length, pos + (e.key === 'ArrowUp' ? -1 : 1))); line.value = past[pos] || ''; } };

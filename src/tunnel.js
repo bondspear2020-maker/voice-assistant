@@ -149,7 +149,13 @@ class Tunnel {
     this.disconnect(d.id);
     try { const t = await fsp.readFile(this.known, 'utf8'); await fsp.writeFile(this.known, t.split('\n').filter((l) => !l.startsWith('va-' + d.id + ' ') && !l.startsWith(`[va-${d.id}]`)).join('\n')); } catch (_) {}
   }
-  async terminalScript(d) { await this.ensureKey(); return this.script('term', d, ['-i', this.key, '-o', 'IdentitiesOnly=yes', '-t', d.host], `${d.name} (${d.host})`, 'Команды выполняются на том компьютере. Выход: exit'); }
+  // Окно терминала по SSH; cwd — папка на ноутбуке, куда сразу перейти (та, что открыта в файлах «Туннеля»)
+  async terminalScript(d, cwd = '') {
+    await this.ensureKey();
+    const go = remoteCd(d, cwd);
+    return this.script('term', d, ['-i', this.key, '-o', 'IdentitiesOnly=yes', '-t', d.host, ...(go ? [go] : [])], `${d.name} (${d.host})`,
+      (go ? `Папка: ${d.os === 'windows' ? toWin(cwd) : cwd}. ` : '') + 'Команды выполняются на том компьютере. Выход: exit');
+  }
 
   async script(kind, d, extra, title, hint) {
     const a = [tool('ssh'), ...this.args(d, extra)]; const file = path.join(this.dir, `${kind}-${d.id}.${WIN ? 'cmd' : 'sh'}`);
@@ -302,4 +308,16 @@ async function listLocal(dir) {
 }
 const localPath = (dir, name) => (WIN && dir === '/' ? name : path.join(dir, checkName(name)));
 
-module.exports = { Tunnel, TunnelError, normDevice, normMac, ownIp, probe, neighbours, listLocal, localPath, checkName, explain, winPair, toWin };
+// Команда для ssh: перейти в папку и остаться в обычной оболочке. '' — без перехода (домашняя папка)
+function remoteCd(d, cwd) {
+  const p = String(cwd || '').trim();
+  if (!p || p === '.' || p === '~' || /[\r\n\0]/.test(p)) return '';
+  if (d.os === 'windows') {
+    if (!/^\/[a-z]:/i.test(p) || p.includes('"')) return '';
+    const w = toWin(p); // «C:\» перед кавычкой сломал бы разбор аргументов — «C:\.» то же самое
+    return `cmd /k cd /d "${w.endsWith('\\') ? w + '.' : w}"`;
+  }
+  return `cd '${p.replace(/'/g, "'\\''")}' 2>/dev/null || echo 'Папки уже нет — открыта домашняя.'; exec "\${SHELL:-/bin/bash}" -l`;
+}
+
+module.exports = { remoteCd, Tunnel, TunnelError, normDevice, normMac, ownIp, probe, neighbours, listLocal, localPath, checkName, explain, winPair, toWin };

@@ -2735,7 +2735,7 @@ function registerIpc() {
   onTunnel('pair', async (id, again) => { const d = tnDevice(id); if (again) await tunnel().forgetHost(d); await tnOpen(await tunnel().pairScript(d)); });
   onTunnel('paired', async (id) => ({ done: await tunnel().paired(tnDevice(id)) }));
   onTunnel('clip', async (t) => clipboard.writeText(String(t || '')));
-  onTunnel('terminal', async (id) => tnOpen(await tunnel().terminalScript(tnDevice(id))));
+  onTunnel('terminal', async (id, cwd) => tnOpen(await tunnel().terminalScript(tnDevice(id), cwd)));
   onTunnel('list', async (id, side, dir) => (side === 'local' ? tunnelLib.listLocal(dir) : tunnel().listRemote(tnDevice(id), dir)));
   onTunnel('mkdir', async (id, side, dir, name) => { if (side === 'local') await fs.promises.mkdir(tunnelLib.localPath(dir, name)); else await tunnel().mkdirRemote(tnDevice(id), dir, name); });
   onTunnel('rename', async (id, side, dir, from, to) => {
@@ -2773,7 +2773,7 @@ function registerIpc() {
   onTunnel('target', async (id) => { const s = loadSettings(); s.termTarget = id ? tnDevice(id).id : ''; saveSettings(s); });
   onTunnel('window', async () => {
     const d = termTarget();
-    await tnOpen(d ? await tunnel().terminalScript(d) : process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : '/bin/bash');
+    await tnOpen(d ? await tunnel().terminalScript(d, terminal().st(d).cwd) : process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : '/bin/bash');
     setTimeout(() => { if (win && !win.isDestroyed()) win.once('focus', () => tnOnTop(true)); }, 1500);
   });
   onTunnel('exit', async () => { tunnel().closeAll(); tnOnTop(true); });

@@ -19,6 +19,7 @@ const vosk = require('./stt/vosk');
 const aliases = require('./aliases');
 const tts = require('./tts');
 const { TtsCache } = require('./tts-cache');
+const tunnelLib = require('./tunnel');
 const scribe = require('./stt/scribe');
 const mail = require('./mail');
 const invoice = require('./invoice');
@@ -1954,6 +1955,11 @@ const intentHandler = () => intentH || (intentH = new IntentHandler({
   },
   get invoiceApprove() { return loadSettings().localConfirm !== false ? approveInvoice : null; }
 }));
+// ---------- Туннель ----------
+const tunnelDevices = () => (Array.isArray(loadSettings().tunnel) ? loadSettings().tunnel : []);
+function saveTunnelDevice(d) { const s = loadSettings(); const l = tunnelDevices(); const i = l.findIndex((x) => x.id === d.id); if (i < 0) l.push(d); else l[i] = d; s.tunnel = l; saveSettings(s); }
+let tunnelObj = null;
+const tunnel = () => tunnelObj || (tunnelObj = new tunnelLib.Tunnel({ dir: path.join(app.getPath('userData'), 'tunnel'), onDevice: (d) => { if (tunnelDevices().some((x) => x.id === d.id)) saveTunnelDevice(d); } }));
 async function approveInvoice(p) {
   const opts = {
     type: 'question', buttons: ['Отправить', 'Отмена'], defaultId: 0, cancelId: 1,
@@ -2660,6 +2666,62 @@ function registerIpc() {
   ipcMain.handle('jobs:remove', (_e, id) => { apps().remove(String(id)); send('jobs:changed'); return true; });
   ipcMain.handle('jobs:show', async () => { try { return { ok: true, text: await jobsApi.show() }; } catch (e) { return { ok: false, text: e.message }; } });
   ipcMain.handle('jobs:sync', async () => { await jobsBridgeTick(); return true; });
+  // ---------- Туннель: файлы и команды других компьютеров домашней сети ----------
+  const fsText = { EACCES: 'нет прав доступа', EPERM: 'нет прав доступа', ENOSPC: 'на диске нет места', EEXIST: 'такое имя уже есть', EBUSY: 'файл занят другой программой', ENOENT: 'нет такого файла или папки', ENOTDIR: 'это не папка' };
+  const onTunnel = (name, fn) => ipcMain.handle('tunnel:' + name, async (_e, ...a) => {
+    try { return { ok: true, ...(await fn(...a)) }; } catch (e) { const t = fsText[e.code] || e.message; return { ok: false, kind: e.kind || '', text: t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?»]$/.test(t) ? '' : '.') }; }
+  });
+  const tnDevice = (id) => { const d = tunnelDevices().find((x) => x.id === id); if (!d) throw new Error('Устройство не найдено.'); return d; };
+  const tnNames = (l) => (Array.isArray(l) ? l : []).map(tunnelLib.checkName);
+  // Окно помощника держится поверх остальных и закрыло бы терминал — на время туннеля отпускаем
+  const tnOnTop = (v) => { if (win && !win.isDestroyed()) win.setAlwaysOnTop(v); };
+  const tnOpen = async (file) => {
+    tnOnTop(false);
+    if (process.platform === 'win32') { const err = await shell.openPath(file); if (err) throw new Error(err); return; }
+    const dirs = (process.env.PATH || '').split(':');
+    for (const [cmd, ...pre] of [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xfce4-terminal', '-x'], ['mate-terminal', '-x'], ['xterm', '-e']]) {
+      if (dirs.some((p) => fs.existsSync(path.join(p, cmd)))) { require('child_process').spawn(cmd, [...pre, file], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); return; }
+    }
+    throw new Error('Не найдена программа терминала.');
+  };
+  onTunnel('state', async () => ({ ip: await tunnelLib.ownIp(), devices: tunnelDevices() }));
+  onTunnel('online', async (search) => {
+    const st = await Promise.all(tunnelDevices().map(async (d) => ({ id: d.id, name: d.name, os: d.os, ...(await tunnel().status(d, { search: !!search })) })));
+    return { ip: await tunnelLib.ownIp(), devices: st.filter((d) => d.state === 'online') };
+  });
+  onTunnel('save', async (d) => {
+    const old = d && d.id ? tunnelDevices().find((x) => x.id === d.id) : null;
+    const n = tunnelLib.normDevice({ ...d, id: old ? old.id : '', mac: old && old.host === String(d.host || '').trim() ? old.mac : '' });
+    if (old) tunnel().disconnect(old.id);
+    saveTunnelDevice(n);
+    return { device: n, state: (await tunnel().status(n)).state };
+  });
+  onTunnel('remove', async (id) => { const d = tnDevice(id); await tunnel().forgetHost(d); const s = loadSettings(); s.tunnel = tunnelDevices().filter((x) => x.id !== id); saveSettings(s); });
+  onTunnel('pair', async (id, again) => { const d = tnDevice(id); if (again) await tunnel().forgetHost(d); await tnOpen(await tunnel().pairScript(d)); });
+  onTunnel('paired', async (id) => ({ done: await tunnel().paired(tnDevice(id)) }));
+  onTunnel('clip', async (t) => clipboard.writeText(String(t || '')));
+  onTunnel('terminal', async (id) => tnOpen(await tunnel().terminalScript(tnDevice(id))));
+  onTunnel('list', async (id, side, dir) => (side === 'local' ? tunnelLib.listLocal(dir) : tunnel().listRemote(tnDevice(id), dir)));
+  onTunnel('mkdir', async (id, side, dir, name) => { if (side === 'local') await fs.promises.mkdir(tunnelLib.localPath(dir, name)); else await tunnel().mkdirRemote(tnDevice(id), dir, name); });
+  onTunnel('rename', async (id, side, dir, from, to) => {
+    if (side !== 'local') return tunnel().renameRemote(tnDevice(id), dir, from, to);
+    const b = tunnelLib.localPath(dir, to); if (from.toLowerCase() !== to.toLowerCase() && fs.existsSync(b)) throw new Error(`«${to}» уже есть в этой папке.`);
+    await fs.promises.rename(tunnelLib.localPath(dir, from), b);
+  });
+  onTunnel('delete', async (id, side, dir, list) => {
+    const names = tnNames(list); if (!names.length) return { done: false };
+    const d = side === 'local' ? null : tnDevice(id); const what = names.length === 1 ? `«${names[0]}»` : `выбранное (${names.length})`;
+    const opts = { type: 'warning', buttons: [d ? 'Удалить навсегда' : 'В корзину', 'Отмена'], defaultId: 1, cancelId: 1, title: 'Удаление',
+      message: d ? `Удалить ${what} на «${d.name}»?` : `Переместить ${what} в корзину?`, detail: `${names.slice(0, 8).join('\n')}${names.length > 8 ? '\n…' : ''}\n\n${d ? 'На ноутбуке файлы удаляются сразу, минуя корзину. Вернуть их будет нельзя.' : 'Папка: ' + dir}` };
+    if ((await dialog.showMessageBox(win, opts)).response !== 0) return { done: false };
+    if (d) await tunnel().removeRemote(d, dir, names); else for (const n of names) await shell.trashItem(tunnelLib.localPath(dir, n));
+    return { done: true };
+  });
+  onTunnel('copy', (id, job) => tunnel().copy(tnDevice(id), { ...job, names: tnNames(job.names) }, (p) => send('tunnel:progress', p)));
+  onTunnel('cancel', async (job) => tunnel().cancel(job));
+  onTunnel('exec', (id, job) => tunnel().exec(tnDevice(id), job, (x) => send('tunnel:output', x)));
+  onTunnel('stop', async (job) => tunnel().stopExec(job));
+  onTunnel('exit', async () => { tunnel().closeAll(); tnOnTop(true); });
   ipcMain.handle('mock:list', () => ({ items: mockJobs(), mail: mailConfigured(), career: careerOn() }));
   ipcMain.handle('mock:sync', async () => {
     let error = '';
@@ -3245,7 +3307,7 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   // Повторный запуск ярлыка = «открыть окно»; флаг --quit = закрыть работающую копию.
   app.on('second-instance', (_e, argv) => (argv.includes('--quit') ? quitApp() : showWindow()));
-  app.on('before-quit', () => { quitting = true; hotkey.stop(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
+  app.on('before-quit', () => { quitting = true; hotkey.stop(); if (tunnelObj) tunnelObj.closeAll(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => {});
   app.whenReady().then(init).then(() => setTimeout(llmWarmup, 20000));

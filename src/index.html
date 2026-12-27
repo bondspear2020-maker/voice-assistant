@@ -487,6 +487,32 @@
   .mk-dlg { max-width:none; width:100%; max-height:calc(100vh - 20px); overflow-y:auto; gap:8px; padding:14px 16px; }
   table.mk thead th { position:sticky; top:-14px; background:var(--bg); z-index:1; }
   .mk-act { position:sticky; bottom:-14px; background:var(--bg); padding:10px 0 12px; margin:0 0 -14px !important; border-top:1px solid var(--line); z-index:1; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  /* Туннель: файлы и команды другого компьютера */
+  .tn-dlg { height:calc(100vh - 20px); overflow:hidden; }
+  .tn-dlg input, .tn-dlg select, .tn-dlg textarea { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; min-width:0; }
+  .tn-dlg :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .tn-dlg button:disabled { opacity:.45; cursor:default; border-color:var(--line); }
+  .tn-body { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+  .tn-to { display:flex; align-items:baseline; gap:12px; text-align:left; padding:13px 14px; font-size:15px; width:100%; }
+  .tn-to span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .tn-ip { font-variant-numeric:tabular-nums; color:var(--muted); }
+  .tn-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .tn-form { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 12px; align-items:center; max-width:520px; }
+  .tn-panes { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+  .tn-pane { display:flex; flex-direction:column; gap:6px; min-height:0; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .tn-pane.drop { border-color:var(--accent); }
+  .tn-pane > .tn-row { flex-wrap:nowrap; } .tn-pane .tn-row input { flex:1; } .tn-pane button { padding:4px 8px; }
+  .tn-list { flex:1; min-height:40px; overflow:auto; }
+  .tn-f { display:flex; align-items:center; gap:8px; padding:3px 4px; border-radius:6px; }
+  .tn-f:hover { background:var(--panel); } .tn-f.on { background:var(--user); }
+  .tn-f input { flex:none; width:16px; height:16px; margin:0; accent-color:var(--accent); }
+  .tn-f button { flex:1; min-width:0; border:0; background:none; text-align:left; padding:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tn-f.dir button { font-weight:600; } .tn-f small { color:var(--muted); flex:none; font-variant-numeric:tabular-nums; }
+  .tn-out { flex:1; min-height:60px; overflow:auto; margin:0; background:#0e1013; border:1px solid var(--line); border-radius:8px; padding:8px 10px; white-space:pre-wrap; overflow-wrap:anywhere; font:12.5px/1.45 ui-monospace, Consolas, monospace; user-select:text; }
+  .tn-out .cmd { color:var(--accent); } .tn-out .err { color:#e6a08f; }
+  .tn-st { min-height:18px; } .tn-st.bad { color:#ff9b8a; }
+  @media (max-width:640px) { .tn-f small { display:none; } }
+  @media (max-width:520px) { .tn-panes { grid-template-columns:minmax(0,1fr); overflow:auto; } .tn-pane { min-height:230px; } }
   .mk-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .mk-head b { font-size:15px; flex:1; min-width:0; }
   table.mk { width:100%; border-collapse:collapse; font-size:12.5px; }
@@ -621,6 +647,7 @@
     <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="modBadges"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
+      <button id="btnTunnel" title="Файлы и команды другого компьютера в домашней сети">Туннель</button>
       <button id="btnMock" title="Тестовое собеседование по отклику из таблицы">Собеседование</button>
       <button id="btnReset" title="Новый диалог">Новый</button>
       <button id="btnSettings" title="Настройки">⚙</button>
@@ -2142,6 +2169,173 @@ async function openMock() {
     status.textContent = mockSyncText(fresh, true);
   }
 }
+// ---------- Туннель: файлы и команды другого компьютера домашней сети ----------
+let tnProgress = () => {}, tnOutput = () => {};
+window.api.onTunnelProgress((p) => tnProgress(p)); window.api.onTunnelOutput((p) => tnOutput(p));
+const tnSize = (n) => (n < 1024 ? n + ' Б' : n < 1048576 ? Math.round(n / 1024) + ' КБ' : n < 1073741824 ? (n / 1048576).toFixed(1).replace('.', ',') + ' МБ' : (n / 1073741824).toFixed(2).replace('.', ',') + ' ГБ');
+const TN_SETUP = {
+  linux: 'sudo apt update && sudo apt install -y openssh-server && sudo systemctl enable --now ssh\nhostname -I\nwhoami',
+  windows: 'Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0\nSet-Service sshd -StartupType Automatic\nStart-Service sshd\nipconfig\nwhoami'
+};
+async function openTunnel() {
+  if (document.querySelector('.tn-dlg')) return;
+  const veil = mk('div', 'mod-veil'); const dlg = mk('div', 'mod-dlg mk-dlg tn-dlg');
+  dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Туннель');
+  veil.appendChild(dlg); document.body.appendChild(veil);
+  const call = window.api.tunnel; const btn = (text, cls, fn) => { const b = mk('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+  const status = mk('div', 'muted tn-st'); status.setAttribute('aria-live', 'polite');
+  const say = (t, bad) => { status.textContent = t || ''; status.classList.toggle('bad', !!bad); };
+  let view = 0, timer = 0, job = '', cmd = '', last = '', closed = false, ip = '', devices = [];
+  const busy = () => { if (!job && !cmd) return false; say(job ? 'Идёт копирование. Дождитесь конца или отмените его.' : 'Команда ещё выполняется. Сначала остановите её.', true); return true; };
+  const close = () => { if (busy()) return; closed = true; view++; clearTimeout(timer); tnProgress = tnOutput = () => {}; call('exit'); veil.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  const page = (title, ...btns) => { // новая страница окна; ответы от прежней отбрасываются по номеру view
+    clearTimeout(timer); dlg.innerHTML = ''; say('');
+    const h = mk('div', 'mk-head'); h.append(mk('b', null, title), ...btns); const x = btn('✕', null, close); x.title = 'Закрыть (Esc)'; x.setAttribute('aria-label', 'Закрыть'); h.appendChild(x);
+    const body = mk('div', 'tn-body'); dlg.append(h, body, status); return { body, me: ++view };
+  };
+
+  // --- Куда: только доступные сейчас ноутбуки ---
+  async function pickPage() {
+    const st = await call('state'); if (closed) return; ip = st.ip; devices = st.devices || [];
+    if (!devices.length) return formPage();
+    const { body, me } = page('Туннель от ' + ip, btn('Устройства', null, devicesPage)); const list = mk('div', 'tn-body'); body.appendChild(list); list.appendChild(mk('div', 'muted', 'Ищу ноутбуки в сети…'));
+    const load = async (search) => {
+      const r = await call('online', search); if (me !== view) return;
+      if (r.ip && r.ip !== ip) { ip = r.ip; dlg.querySelector('.mk-head b').textContent = 'Туннель от ' + ip; }
+      const key = JSON.stringify(r.devices); if (list.dataset.key !== key) {
+        list.dataset.key = key; list.innerHTML = '';
+        for (const d of r.devices || []) { const b = btn(null, 'tn-to', () => connect(d)); b.append(mk('span', null, 'к ' + d.name), mk('span', 'tn-ip', d.host)); b.lastChild.style.flex = 'none'; list.appendChild(b); }
+        if (!(r.devices || []).length) list.append(mk('div', null, 'Сейчас ни один ноутбук не отвечает.'), mk('div', 'muted', 'Он появится здесь сам, когда будет включён, не спит, подключён к той же сети и на нём работает SSH.'));
+      }
+      timer = setTimeout(() => load(false), 6000);
+    };
+    load(true);
+  }
+
+  // --- Настройка устройств ---
+  function devicesPage() {
+    const { body } = page('Устройства', btn('Добавить', 'primary', () => formPage()), btn('← Назад', null, pickPage));
+    for (const d of devices) {
+      const row = mk('div', 'tn-row'); const n = mk('span', null, d.name); n.style.flex = '1';
+      row.append(n, mk('span', 'tn-ip', d.host), btn('Изменить', null, () => formPage(d)), btn('Убрать', null, async (e) => {
+        const b = e.currentTarget; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Точно убрать?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Убрать'; }, 4000); return; }
+        const r = await call('remove', d.id); if (!r.ok) return say(r.text, true); devices = devices.filter((x) => x.id !== d.id); if (devices.length) devicesPage(); else pickPage();
+      })); body.appendChild(row);
+    }
+  }
+  function formPage(d) {
+    const { body, me } = page(d ? 'Изменить устройство' : 'Добавить ноутбук', ...(devices.length ? [btn('← Назад', null, devicesPage)] : []));
+    const f = mk('form', 'tn-form'); const add = (id, label, el) => { const l = mk('label', null, label); l.htmlFor = el.id = id; f.append(l, el); return el; };
+    const sel = mk('select'); for (const [v, t] of [['linux', 'Linux'], ['windows', 'Windows']]) { const o = mk('option', null, t); o.value = v; sel.appendChild(o); }
+    const inp = (ph, v) => { const i = mk('input'); i.placeholder = ph; i.value = v || ''; i.autocomplete = 'off'; i.spellcheck = false; return i; };
+    const os = add('tnOs', 'Система', sel); os.value = d ? d.os : 'linux';
+    const name = add('tnName', 'Название', inp('Ноутбук Linux', d && d.name)), host = add('tnHost', 'IP-адрес', inp('192.168.1.25', d && d.host)), user = add('tnUser', 'Имя пользователя', inp('как в команде whoami', d && d.user));
+    const ok = mk('button', 'primary', 'Сохранить'); ok.type = 'submit'; f.append(mk('span'), ok); body.appendChild(f);
+    const help = mk('details'); if (!d) help.open = true; const code = mk('pre', 'tn-out'); const lead = mk('div', 'muted'); lead.style.margin = '6px 0';
+    const copyB = btn('Скопировать', null, async () => { await call('clip', code.textContent); copyB.textContent = 'Скопировано'; setTimeout(() => { copyB.textContent = 'Скопировать'; }, 1500); });
+    help.append(mk('summary', null, 'Что один раз сделать на ноутбуке'), lead, code, copyB); body.appendChild(help); copyB.style.marginTop = '6px';
+    const sync = () => { name.placeholder = os.value === 'windows' ? 'Ноутбук Windows' : 'Ноутбук Linux'; code.textContent = TN_SETUP[os.value]; lead.textContent = os.value === 'windows' ? 'Выполните в PowerShell от имени администратора. Адрес — в строке «IPv4-адрес», имя — часть после «\\» в последней строке. Сеть должна быть отмечена как «Частная».' : 'Выполните в терминале. Предпоследняя строка — адрес (нужен первый), последняя — имя пользователя.'; }; os.onchange = sync; sync();
+    f.onsubmit = async (e) => {
+      e.preventDefault(); ok.disabled = true; say('Проверяю…');
+      const r = await call('save', { id: d && d.id, os: os.value, name: name.value, host: host.value, user: user.value }); if (me !== view) return; ok.disabled = false;
+      if (!r.ok) return say(r.text, true);
+      devices = (await call('state')).devices; d = r.device; if (r.state === 'online') return connect(r.device);
+      say(r.state === 'nossh' ? 'Сохранено. Ноутбук в сети, но SSH на нём не включён: выполните команды ниже.' : 'Сохранено, но по этому адресу никто не отвечает. Проверьте адрес и что ноутбук включён.', true);
+    };
+    host.focus();
+  }
+
+  // --- Подключение и привязка ---
+  async function connect(d) {
+    const { body, me } = page(`Туннель от ${ip} к ${d.name}`, btn('← Назад', null, pickPage)); say('Подключаюсь…');
+    const r = await call('list', d.id, 'remote', ''); if (me !== view) return;
+    if (r.ok) return sessionPage(d, r);
+    say('');
+    if (r.kind !== 'auth' && r.kind !== 'hostkey') { body.appendChild(mk('div', null, r.text)); body.appendChild(btn('Попробовать ещё раз', 'primary', () => connect(d))); return; }
+    const again = r.kind === 'hostkey';
+    body.append(mk('div', null, again ? r.text : `Осталось один раз привязать «${d.name}» к этому компьютеру.`), mk('div', 'muted', 'Откроется окно терминала. Введите в нём пароль от ноутбука, при вводе он не показывается. Программа пароль не видит и не хранит.'));
+    const go = btn(again ? 'Привязать заново' : 'Привязать', 'primary', async () => {
+      const p = await call('pair', d.id, again); if (me !== view) return; if (!p.ok) return say(p.text, true);
+      say('Жду, пока вы введёте пароль в окне терминала…'); clearTimeout(timer); const until = Date.now() + 5 * 60000;
+      const wait = async () => { const t = await call('paired', d.id); if (me !== view) return; if (t.done) return connect(d); if (Date.now() > until) return say('Привязка не завершена. Нажмите кнопку ещё раз.', true); timer = setTimeout(wait, 1000); }; timer = setTimeout(wait, 1000);
+    }); const row = mk('div', 'tn-row'); row.appendChild(go); body.appendChild(row); go.focus();
+  }
+
+  // --- Открытый туннель ---
+  function sessionPage(d, first) {
+    const exit = btn('Выйти из туннеля', null, () => { if (busy()) return; call('exit'); pickPage(); });
+    const { body, me } = page(`Туннель от ${ip} к ${d.name} ${d.host}`, exit);
+    const tabs = mk('div', 'tn-row'); const files = mk('div', 'tn-body'), term = mk('div', 'tn-body'); term.hidden = true; term.style.display = 'none';
+    const tF = btn('Файлы', 'primary', () => tab(true)), tC = btn('Команды', null, () => tab(false)); tabs.append(tF, tC); body.append(tabs, files, term); body.style.overflow = files.style.overflow = 'hidden';
+    const tab = (f) => { files.style.display = f ? '' : 'none'; term.style.display = f ? 'none' : ''; term.hidden = false; tF.className = f ? 'primary' : ''; tC.className = f ? '' : 'primary'; if (!f) line.focus(); };
+    const ask = (text, value, okText) => new Promise((res) => { // вопрос внутри окна: с полем (value — строка) или да/нет
+      const bar = mk('div', 'tn-row'); const i = value === undefined ? null : mk('input'); const end = (v) => { bar.remove(); res(v); };
+      bar.append(mk('span', null, text)); if (i) { i.value = value; i.style.flex = '1'; i.setAttribute('aria-label', text); i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); end(i.value.trim()); } }; bar.appendChild(i); }
+      const y = btn(okText || 'Готово', 'primary', () => end(i ? i.value.trim() : true)); bar.append(y, btn('Отмена', null, () => end(null))); files.prepend(bar); (i || y).focus(); if (i) i.select();
+    });
+    const P = {}; const panes = mk('div', 'tn-panes'); files.appendChild(panes);
+    const pane = (side, title) => {
+      const o = P[side] = { side, path: '', parent: '', items: [], sel: new Set() }; const el = mk('div', 'tn-pane'); const list = mk('div', 'tn-list');
+      const pathI = mk('input'); pathI.setAttribute('aria-label', 'Папка: ' + title); pathI.spellcheck = false; pathI.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); o.load(pathI.value.trim()); } };
+      const up = btn('↑', null, () => o.load(o.parent)); up.title = 'На уровень выше'; up.setAttribute('aria-label', up.title); const re = btn('↻', null, () => o.load(o.path)); re.title = 'Обновить'; re.setAttribute('aria-label', re.title);
+      const copyB = btn(side === 'local' ? 'Скопировать →' : '← Скопировать', 'primary', () => copy(o, P[side === 'local' ? 'remote' : 'local'], [...o.sel]));
+      const ren = btn('Переименовать', null, async () => { const a = [...o.sel][0]; const b = await ask('Новое имя:', a); if (b && b !== a) act('rename', a, b); }), del = btn('Удалить', null, () => act('delete', [...o.sel]));
+      const add = btn('Новая папка', null, async () => { const n = await ask('Название папки:', ''); if (n) act('mkdir', n); });
+      const act = async (name, ...a) => { const r = await call(name, d.id, side, o.path, ...a); if (me !== view) return; if (!r.ok) say(r.text, true); else say(''); o.load(o.path, true); };
+      const paint = () => { const root = o.path === '/' && o.items.some((i) => i.drive); copyB.disabled = !o.sel.size || !!job || root; ren.disabled = o.sel.size !== 1 || root; del.disabled = !o.sel.size || root; add.disabled = root; up.disabled = !o.parent; };
+      o.paint = paint;
+      o.show = (r) => {
+        const names = new Set(r.items.map((i) => i.name)); o.sel = new Set(r.path === o.path ? [...o.sel].filter((n) => names.has(n)) : []); const top = r.path === o.path ? list.scrollTop : 0;
+        o.path = r.path; o.parent = r.parent; o.items = r.items; pathI.value = side === 'remote' && d.os === 'windows' ? r.path.replace(/^\/(?=[A-Za-z]:)/, '') : r.path; list.innerHTML = '';
+        for (const i of r.items) {
+          const row = mk('div', 'tn-f' + (i.dir ? ' dir' : '') + (o.sel.has(i.name) ? ' on' : '')); const c = mk('input'); c.type = 'checkbox'; c.checked = o.sel.has(i.name); c.setAttribute('aria-label', 'Выбрать ' + i.name);
+          const set = (v) => { c.checked = v; if (v) o.sel.add(i.name); else o.sel.delete(i.name); row.classList.toggle('on', v); paint(); }; c.onchange = () => set(c.checked);
+          const b = btn((i.dir ? '📁 ' : '') + i.name, null, () => (i.dir ? o.load(child(o.path, i.name, side)) : set(!c.checked))); b.title = i.name;
+          row.append(c, b); if (!i.dir) row.appendChild(mk('small', null, i.broken ? 'недоступен' : tnSize(i.size))); if (i.mtime) row.appendChild(mk('small', null, new Date(i.mtime).toLocaleDateString('ru-RU')));
+          row.draggable = !i.drive; row.ondragstart = (e) => { if (!o.sel.has(i.name)) { o.sel.clear(); list.querySelectorAll('.tn-f').forEach((x) => { x.classList.remove('on'); x.firstChild.checked = false; }); set(true); } e.dataTransfer.setData('text/x-tunnel', side); e.dataTransfer.effectAllowed = 'copy'; };
+          list.appendChild(row);
+        }
+        if (!r.items.length) list.appendChild(mk('div', 'muted', 'Папка пуста.')); list.scrollTop = top; paint();
+      };
+      o.load = async (dir, keep) => { const n = o.n = (o.n || 0) + 1; if (side === 'remote' && d.os === 'windows') dir = dir.replace(/\\/g, '/').replace(/^(?=[A-Za-z]:)/, '/'); const r = await call('list', d.id, side, dir); if (me !== view || n !== o.n) return; if (!r.ok) { say(r.text, true); pathI.value = o.path; return; } if (!keep) say(''); o.show(r); };
+      el.ondragover = (e) => { if (e.dataTransfer.types.includes('text/x-tunnel')) { e.preventDefault(); el.classList.add('drop'); } }; el.ondragleave = (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop'); };
+      el.ondrop = (e) => { e.preventDefault(); el.classList.remove('drop'); const from = P[e.dataTransfer.getData('text/x-tunnel')]; if (from && from !== o) copy(from, o, [...from.sel]); };
+      const r1 = mk('div', 'tn-row'), r2 = mk('div', 'tn-row'); r1.append(up, pathI, re); r2.append(copyB, add, ren, del); r2.style.flexWrap = 'wrap'; el.append(mk('b', null, title), r1, list, r2); panes.appendChild(el); return o;
+    };
+    const child = (dir, name, side) => { if (side === 'local' && /\\$|^[A-Za-z]:/.test(name) && dir === '/') return name; const s = side === 'local' && /^[A-Za-z]:|\\/.test(dir) ? '\\' : '/'; return dir.endsWith(s) ? dir + name : dir + s + name; };
+    const prog = mk('div', 'tn-row'); prog.style.display = 'none'; const bar = mk('div', 'mk-bar'); bar.style.flex = '1'; const fill = mk('i'); bar.appendChild(fill); const pt = mk('span', 'muted'); prog.append(bar, pt, btn('Отменить', null, () => call('cancel', job))); files.appendChild(prog);
+    tnProgress = (p) => { if (p.job !== job) return; const k = p.total ? p.done / p.total : p.count ? p.files / p.count : 1; fill.style.width = Math.round(k * 100) + '%'; pt.textContent = `${Math.round(k * 100)}% · файлов ${p.files} из ${p.count} · ${tnSize(p.done)} из ${tnSize(p.total)}`; };
+    async function copy(from, to, names) {
+      if (job || !names.length) return; if (to.path === '/' && to.items.some((i) => i.drive)) return say('Сначала откройте диск и папку, куда копировать.', true);
+      const target = to.path; const spec = { direction: from.side === 'local' ? 'up' : 'down', from: from.path, to: target, names };
+      const go = async (overwrite) => { job = String(Date.now()); fill.style.width = '0'; pt.textContent = 'Считаю файлы…'; prog.style.display = ''; P.local.paint(); P.remote.paint(); say(''); const r = await call('copy', d.id, { ...spec, job, overwrite }); job = ''; prog.style.display = 'none'; return r; };
+      let r = await go(false); if (me !== view) return;
+      if (r.ok && r.conflicts) { P.local.paint(); P.remote.paint(); if (!(await ask(`Там уже есть: ${r.conflicts.slice(0, 3).map((n) => `«${n}»`).join(', ')}${r.conflicts.length > 3 ? ` и ещё ${r.conflicts.length - 3}` : ''}. Заменить? Папки объединятся.`, undefined, 'Заменить'))) return; r = await go(true); if (me !== view) return; }
+      say(r.ok ? `Скопировано файлов: ${r.files}.${r.skipped ? ` Пропущено ссылок и особых файлов: ${r.skipped}.` : ''}` : r.text, !r.ok); if (r.ok) from.sel.clear(); from.show({ path: from.path, parent: from.parent, items: from.items }); if (to.path === target) to.load(target, true);
+    }
+    pane('local', 'Этот компьютер ' + ip); pane('remote', `${d.name} ${d.host}`); P.remote.show(first); P.local.load('');
+
+    // --- Команды ---
+    const out = mk('pre', 'tn-out'); out.tabIndex = 0; const put = (t, cls) => { const stick = out.scrollTop + out.clientHeight > out.scrollHeight - 30; out.appendChild(mk('span', cls, t)); while (out.childNodes.length > 2000) out.firstChild.remove(); if (stick) out.scrollTop = out.scrollHeight; };
+    const form = mk('form', 'tn-row'); form.style.flexWrap = 'nowrap'; const line = mk('textarea'); line.rows = 2; line.style.flex = '1'; line.style.resize = 'none'; line.placeholder = 'Команда для ноутбука. Enter — выполнить, Shift+Enter — новая строка'; line.setAttribute('aria-label', 'Команда'); line.spellcheck = false;
+    const runB = mk('button', 'primary', 'Выполнить'); runB.type = 'submit'; form.append(line, runB); const past = []; let pos = 0;
+    const where = mk('div', 'muted'); const tip = mk('div', 'tn-row'); tip.append(where, btn('Окно терминала', null, async () => { const r = await call('terminal', d.id); if (!r.ok) say(r.text, true); })); tip.lastChild.title = 'Для команд, которые спрашивают пароль или ответ: sudo, nano, htop'; where.style.flex = '1';
+    where.textContent = 'Команды идут в папке, открытой на вкладке «Файлы». Для sudo откройте окно терминала.'; term.append(tip, out, form); term.style.overflow = 'hidden';
+    tnOutput = (p) => { if (p.job === last) put(p.text, p.err ? 'err' : ''); };
+    line.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !line.value.includes('\n') && past.length) { e.preventDefault(); pos = Math.max(0, Math.min(past.length, pos + (e.key === 'ArrowUp' ? -1 : 1))); line.value = past[pos] || ''; } };
+    form.onsubmit = async (e) => {
+      e.preventDefault(); if (cmd) { call('stop', cmd); return; } const text = line.value.trim(); if (!text) return;
+      past.push(text); pos = past.length; line.value = ''; last = cmd = String(Date.now()); runB.textContent = 'Стоп'; say(''); out.scrollTop = out.scrollHeight; put(`${P.remote.path}$ ${text}\n`, 'cmd');
+      const r = await call('exec', d.id, { job: cmd, cwd: P.remote.path, command: text }); cmd = ''; runB.textContent = 'Выполнить'; if (me !== view) return;
+      if (!r.ok) put(r.text + '\n', 'err'); else if (r.stopped) put('— остановлено —\n', 'err'); else if (r.code) put(`— код завершения ${r.code} —\n`, 'err'); P.remote.load(P.remote.path, true);
+    };
+  }
+  pickPage();
+}
+$('btnTunnel').onclick = openTunnel;
+
 $('btnMock').onclick = openMock;
 // ---------- Карьера ----------
 let CR_META = null, crProfile = null;

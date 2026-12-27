@@ -487,6 +487,11 @@
   .mk-dlg { max-width:none; width:100%; max-height:calc(100vh - 20px); overflow-y:auto; gap:8px; padding:14px 16px; }
   table.mk thead th { position:sticky; top:-14px; background:var(--bg); z-index:1; }
   .mk-act { position:sticky; bottom:-14px; background:var(--bg); padding:10px 0 12px; margin:0 0 -14px !important; border-top:1px solid var(--line); z-index:1; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  /* Терминал в чате */
+  .term { align-self:stretch; background:#0e1013; border:1px solid var(--line); border-radius:8px; font:12.5px/1.45 ui-monospace, Consolas, monospace; overflow:hidden; flex:none; }
+  .term > div { padding:5px 10px; color:var(--muted); border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  .term > pre { margin:0; padding:8px 10px; max-height:50vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; font:inherit; } .term > pre:empty { display:none; }
+  #termSel { max-width:150px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px; font:inherit; } #termSel.hide { display:none; }
   /* Туннель: файлы и команды другого компьютера */
   .tn-dlg { height:calc(100vh - 20px); overflow:hidden; }
   .tn-dlg input, .tn-dlg select, .tn-dlg textarea { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; min-width:0; }
@@ -660,7 +665,8 @@
   <div id="status"></div>
   <form id="chat">
     <button type="button" id="btnMic" title="Голосовой ввод (Ctrl+Alt)">🎤</button>
-    <input id="input" placeholder="Сообщение…" autocomplete="off">
+    <select id="termSel" class="hide" aria-label="Где выполнять команды" title="Где выполнять команды терминала"></select>
+    <input id="input" placeholder="Сообщение или команда…" autocomplete="off">
     <button class="primary" id="btnSend" type="submit">Отправить</button>
   </form>
 
@@ -2187,7 +2193,7 @@ async function openTunnel() {
   const say = (t, bad) => { status.textContent = t || ''; status.classList.toggle('bad', !!bad); };
   let view = 0, timer = 0, job = '', cmd = '', last = '', closed = false, ip = '', devices = [];
   const busy = () => { if (!job && !cmd) return false; say(job ? 'Идёт копирование. Дождитесь конца или отмените его.' : 'Команда ещё выполняется. Сначала остановите её.', true); return true; };
-  const close = () => { if (busy()) return; closed = true; view++; clearTimeout(timer); tnProgress = tnOutput = () => {}; call('exit'); veil.remove(); document.removeEventListener('keydown', onKey, true); };
+  const close = () => { if (busy()) return; closed = true; view++; clearTimeout(timer); tnProgress = tnOutput = () => {}; call('exit').then(termTargets); veil.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   document.addEventListener('keydown', onKey, true);
   const page = (title, ...btns) => { // новая страница окна; ответы от прежней отбрасываются по номеру view
@@ -4621,6 +4627,17 @@ $('pipe').ondblclick = () => { $('pipe').innerHTML = ''; pipeRun = null; pipeSav
 $('pipeOn').onchange = () => { pipeOn = $('pipeOn').checked; try { localStorage.setItem('va.pipe.on', pipeOn ? '1' : '0'); } catch (_) {} pipeApply(); };
 pipeApply();
 
+// Терминал в чате: где выполнять команды. Список виден, только если есть доступный ноутбук.
+let termEl = null, termBuf = '';
+async function termTargets() {
+  const sel = $('termSel'); if (document.activeElement === sel) return;
+  const r = await window.api.tunnel('targets'); if (!r || !r.ok) return;
+  sel.innerHTML = ''; for (const d of [{ id: '', name: 'Этот компьютер' }, ...r.devices]) { const o = document.createElement('option'); o.value = d.id; o.textContent = d.name; sel.appendChild(o); }
+  sel.value = r.target; sel.classList.toggle('hide', !r.devices.length);
+}
+$('termSel').onchange = async () => { await window.api.tunnel('target', $('termSel').value); $('input').focus(); };
+window.addEventListener('focus', termTargets); setInterval(termTargets, 60000); termTargets();
+$('log').addEventListener('click', async (e) => { if (!e.target.classList.contains('termwin')) return; const r = await window.api.tunnel('window'); if (!r.ok) add('err-msg', r.text); });
 window.api.onEvent((ev) => {
   if (ev.type === 'pipe') { onPipe(ev); return; }
   avEvent(ev);
@@ -4640,6 +4657,21 @@ window.api.onEvent((ev) => {
     botEl.textContent += ev.text;
     if (ev.cached) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = '⚡ из кэша'; botEl.appendChild(b); }
     log.scrollTop = log.scrollHeight;
+  } else if (ev.type === 'term') {
+    botEl = null;
+    if (ev.kind === 'screen') {
+      const el = add('msg bot', ev.text); const b = document.createElement('button'); b.type = 'button'; b.className = 'termwin'; b.textContent = 'Открыть терминал'; b.style.cssText = 'display:block;margin-top:8px'; el.appendChild(b);
+    } else if (ev.kind === 'start') {
+      const el = add('term', ''); const h = document.createElement('div'); h.textContent = ev.where; el.append(h, document.createElement('pre')); termEl = el; termBuf = '';
+    } else if (termEl) {
+      const pre = termEl.lastChild; const stick = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+      if (ev.kind === 'out') { // «\r» — программа перерисовывает строку (полоса загрузки): оставляем последнее
+        termBuf = (termBuf + ev.text).replace(/\r+\n/g, '\n').replace(/[^\n\r]*\r(?=[^\n\r])/g, '').slice(-60000); pre.textContent = termBuf;
+      } else {
+        termEl.firstChild.textContent = ev.where + (ev.stopped ? ' · остановлено' : ev.code ? ` · код ${ev.code}` : ''); if (!termBuf.trim() && !ev.stopped && !ev.code) pre.textContent = '(готово, вывода нет)';
+      }
+      if (stick) pre.scrollTop = pre.scrollHeight;
+    }
   } else if (ev.type === 'tool_start') {
     botEl = null;
     add('tool', (ev.cached ? '⚡ ' : '⚙ ') + ev.name + ' ' + JSON.stringify(ev.input));

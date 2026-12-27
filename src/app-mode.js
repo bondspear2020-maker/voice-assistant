@@ -20,6 +20,7 @@ const aliases = require('./aliases');
 const tts = require('./tts');
 const { TtsCache } = require('./tts-cache');
 const tunnelLib = require('./tunnel');
+const terminalLib = require('./terminal');
 const scribe = require('./stt/scribe');
 const mail = require('./mail');
 const invoice = require('./invoice');
@@ -1960,6 +1961,29 @@ const tunnelDevices = () => (Array.isArray(loadSettings().tunnel) ? loadSettings
 function saveTunnelDevice(d) { const s = loadSettings(); const l = tunnelDevices(); const i = l.findIndex((x) => x.id === d.id); if (i < 0) l.push(d); else l[i] = d; s.tunnel = l; saveSettings(s); }
 let tunnelObj = null;
 const tunnel = () => tunnelObj || (tunnelObj = new tunnelLib.Tunnel({ dir: path.join(app.getPath('userData'), 'tunnel'), onDevice: (d) => { if (tunnelDevices().some((x) => x.id === d.id)) saveTunnelDevice(d); } }));
+// ---------- Терминал в чате ----------
+let termObj = null;
+const terminal = () => termObj || (termObj = new terminalLib.Terminal({ tunnel }));
+const termTarget = () => tunnelDevices().find((d) => d.id === loadSettings().termTarget) || null; // null — этот компьютер
+// true — это была команда, ответ уже показан; false — не команда, запрос идёт дальше (Qwen, Claude)
+async function runTerminal(text) {
+  const p = terminalLib.parse(text); if (!p) return false;
+  const device = termTarget(); const t = terminal(); const where = device ? `${device.name} ${device.host}` : 'Этот компьютер';
+  const say = (type, x) => send('agent:event', { type: 'term', kind: type, ...x });
+  const finish = (cancelled) => { send('agent:event', { type: 'done', cost: 0, cancelled, term: true }); return true; };
+  if (terminalLib.needsScreen(p.command) && (p.forced || await t.exists(device, p.word))) {
+    say('screen', { where, text: `«${p.command.split(/\s+/)[0]}» нужен настоящий терминал: программа рисует экран или спрашивает ответ.` }); return finish();
+  }
+  if (!p.forced && !(await t.exists(device, p.word))) return false;
+  if (terminalLib.isDanger(p.command)) {
+    const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Выполнить', 'Отмена'], defaultId: 1, cancelId: 1, title: 'Терминал', message: `Выполнить на «${device ? device.name : 'Этот компьютер'}»?`, detail: p.command + '\n\nЭто нельзя будет отменить.' });
+    if (r.response !== 0) { send('agent:event', { type: 'info', text: 'Команда не выполнена.' }); return finish(); }
+  }
+  say('start', { where: where + (t.st(device).cwd ? ' · ' + t.st(device).cwd : '') });
+  const r = await t.run(device, p.command, (x) => say('out', { text: x }));
+  say('end', { code: r.code, stopped: r.stopped, where: `${where} · ${r.cwd || ''}` });
+  return finish();
+}
 async function approveInvoice(p) {
   const opts = {
     type: 'question', buttons: ['Отправить', 'Отмена'], defaultId: 0, cancelId: 1,
@@ -2088,6 +2112,16 @@ async function runRequest(text, source, heard) {
     updateTray();
     setTimeout(processMailQueue, 300);
     return;
+  }
+
+  // 0.3. Терминал: команда, набранная в чате, выполняется сразу. Только из чата — не голосом и не из писем.
+  if (source === 'chat' && terminalLib.parse(text)) {
+    let handled = false;
+    try { handled = await runTerminal(text); if (handled) pipe('pc', 'done', { note: text }); } catch (e) {
+      handled = true; pipe('pc', 'fail', { note: e.message });
+      send('agent:event', { type: 'error', message: e.kind === 'auth' ? e.message + ' Откройте «Туннель» и нажмите «Привязать».' : e.message });
+    }
+    if (handled) { agentBusy = false; updateTray(); setTimeout(processMailQueue, 300); return; }
   }
 
   // 0.5. Локальный обработчик команд (без Claude): «отправь письмо маме …» и его уточняющие вопросы.
@@ -2721,6 +2755,17 @@ function registerIpc() {
   onTunnel('cancel', async (job) => tunnel().cancel(job));
   onTunnel('exec', (id, job) => tunnel().exec(tnDevice(id), job, (x) => send('tunnel:output', x)));
   onTunnel('stop', async (job) => tunnel().stopExec(job));
+  // Терминал в чате: где выполнять (только доступные сейчас ноутбуки) и окно настоящего терминала
+  onTunnel('targets', async () => {
+    const cur = termTarget(); const st = await Promise.all(tunnelDevices().map(async (d) => ({ id: d.id, name: d.name, state: (await tunnel().status(d, {})).state })));
+    return { target: cur ? cur.id : '', devices: st.filter((d) => d.state === 'online' || (cur && d.id === cur.id)) };
+  });
+  onTunnel('target', async (id) => { const s = loadSettings(); s.termTarget = id ? tnDevice(id).id : ''; saveSettings(s); });
+  onTunnel('window', async () => {
+    const d = termTarget();
+    await tnOpen(d ? await tunnel().terminalScript(d) : process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : '/bin/bash');
+    setTimeout(() => { if (win && !win.isDestroyed()) win.once('focus', () => tnOnTop(true)); }, 1500);
+  });
   onTunnel('exit', async () => { tunnel().closeAll(); tnOnTop(true); });
   ipcMain.handle('mock:list', () => ({ items: mockJobs(), mail: mailConfigured(), career: careerOn() }));
   ipcMain.handle('mock:sync', async () => {
@@ -3076,7 +3121,7 @@ function registerIpc() {
     return aliases.save(aliasesPath(), list);
   });
   ipcMain.handle('agent:send', (_e, text) => { runRequest(String(text), 'chat'); });
-  ipcMain.handle('agent:cancel', () => { agent.cancel(); if (llmAbort) llmAbort.abort(); llmSpeakGen++; stopSpeaking(); });
+  ipcMain.handle('agent:cancel', () => { agent.cancel(); if (termObj) termObj.stop(); if (llmAbort) llmAbort.abort(); llmSpeakGen++; stopSpeaking(); });
   ipcMain.handle('tts:stop', () => { llmSpeakGen++; stopSpeaking(); });
   ipcMain.on('tts:ended', () => ttsEnded());
   // Проверка голоса из настроек: берём введённые (ещё не сохранённые) значения, пустые — из сохранённых.
@@ -3307,7 +3352,7 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   // Повторный запуск ярлыка = «открыть окно»; флаг --quit = закрыть работающую копию.
   app.on('second-instance', (_e, argv) => (argv.includes('--quit') ? quitApp() : showWindow()));
-  app.on('before-quit', () => { quitting = true; hotkey.stop(); if (tunnelObj) tunnelObj.closeAll(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
+  app.on('before-quit', () => { quitting = true; hotkey.stop(); if (termObj) termObj.stop(); if (tunnelObj) tunnelObj.closeAll(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => {});
   app.whenReady().then(init).then(() => setTimeout(llmWarmup, 20000));

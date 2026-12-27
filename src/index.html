@@ -515,9 +515,15 @@
   .tn-f.dir button { font-weight:600; } .tn-f small { color:var(--muted); flex:none; font-variant-numeric:tabular-nums; }
   .tn-out { flex:1; min-height:60px; overflow:auto; margin:0; background:#0e1013; border:1px solid var(--line); border-radius:8px; padding:8px 10px; white-space:pre-wrap; overflow-wrap:anywhere; font:12.5px/1.45 ui-monospace, Consolas, monospace; user-select:text; }
   .tn-out .cmd { color:var(--accent); } .tn-out .err { color:#e6a08f; }
+  .tn-term { display:flex; flex-direction:column; gap:8px; min-height:0; } .tn-outbox { display:none; position:relative; flex:1; min-height:60px; } .tn-outbox .tn-out { height:100%; box-sizing:border-box; padding-right:44px; } .tn-outbox button { position:absolute; top:6px; right:6px; padding:3px 9px; }
+  .tn-outon .tn-term { flex:1.2; } .tn-outon .tn-outbox { display:block; }
+  .tn-where { max-width:28%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font:12px ui-monospace, Consolas, monospace; }
+  .tn-term form button { white-space:nowrap; }
+  @media (max-height:640px) { .tn-outon .tn-body > .tn-body { display:none; } }
+  .tn-term form { flex-wrap:nowrap; } @media (max-width:640px) { .tn-where { display:none; } .tn-term form { flex-wrap:wrap; } .tn-term form input { flex:1 0 100% !important; } }
   .tn-st { min-height:18px; } .tn-st.bad { color:#ff9b8a; }
   @media (max-width:640px) { .tn-f small { display:none; } }
-  @media (max-width:520px) { .tn-panes { grid-template-columns:minmax(0,1fr); overflow:auto; } .tn-pane { min-height:230px; } }
+  @media (max-width:520px) { .tn-dlg .mk-head { flex-wrap:wrap; } .tn-dlg .mk-head b { flex:1 0 100%; } .tn-panes { grid-template-columns:minmax(0,1fr); overflow:auto; } .tn-pane { min-height:230px; } }
   .mk-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .mk-head b { font-size:15px; flex:1; min-width:0; }
   table.mk { width:100%; border-collapse:collapse; font-size:12.5px; }
@@ -2273,9 +2279,7 @@ async function openTunnel() {
   function sessionPage(d, first) {
     const exit = btn('Выйти из туннеля', null, () => { if (busy()) return; call('exit'); pickPage(); });
     const { body, me } = page(`Туннель от ${ip} к ${d.name} ${d.host}`, exit);
-    const tabs = mk('div', 'tn-row'); const files = mk('div', 'tn-body'), term = mk('div', 'tn-body'); term.hidden = true; term.style.display = 'none';
-    const tF = btn('Файлы', 'primary', () => tab(true)), tC = btn('Команды', null, () => tab(false)); tabs.append(tF, tC); body.append(tabs, files, term); body.style.overflow = files.style.overflow = 'hidden';
-    const tab = (f) => { files.style.display = f ? '' : 'none'; term.style.display = f ? 'none' : ''; term.hidden = false; tF.className = f ? 'primary' : ''; tC.className = f ? '' : 'primary'; if (!f) line.focus(); };
+    const files = mk('div', 'tn-body'), term = mk('div', 'tn-term'); body.append(files, term); body.style.overflow = files.style.overflow = 'hidden';
     const ask = (text, value, okText) => new Promise((res) => { // вопрос внутри окна: с полем (value — строка) или да/нет
       const bar = mk('div', 'tn-row'); const i = value === undefined ? null : mk('input'); const end = (v) => { bar.remove(); res(v); };
       bar.append(mk('span', null, text)); if (i) { i.value = value; i.style.flex = '1'; i.setAttribute('aria-label', text); i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); end(i.value.trim()); } }; bar.appendChild(i); }
@@ -2340,19 +2344,31 @@ const isArch = () => o.sel.size === 1 && /\.(zip|jar|tar|tgz|tbz2?|txz|tar\.(gz|
     pane('local', 'Этот компьютер ' + ip); pane('remote', `${d.name} ${d.host}`); P.remote.show(first); P.local.load('');
 
     // --- Команды ---
-    const out = mk('pre', 'tn-out'); out.tabIndex = 0; const put = (t, cls) => { const stick = out.scrollTop + out.clientHeight > out.scrollHeight - 30; out.appendChild(mk('span', cls, t)); while (out.childNodes.length > 2000) out.firstChild.remove(); if (stick) out.scrollTop = out.scrollHeight; };
-    const form = mk('form', 'tn-row'); form.style.flexWrap = 'nowrap'; const line = mk('textarea'); line.rows = 2; line.style.flex = '1'; line.style.resize = 'none'; line.placeholder = 'Команда для ноутбука. Enter — выполнить, Shift+Enter — новая строка'; line.setAttribute('aria-label', 'Команда'); line.spellcheck = false;
-    const runB = mk('button', 'primary', 'Выполнить'); runB.type = 'submit'; form.append(line, runB); const past = []; let pos = 0;
-    const where = mk('div', 'muted'); const tip = mk('div', 'tn-row'); tip.append(where, btn('Окно терминала', null, async () => { const r = await call('terminal', d.id); if (!r.ok) say(r.text, true); })); tip.lastChild.title = 'Для команд, которые спрашивают пароль или ответ: sudo, nano, htop'; where.style.flex = '1';
-    where.textContent = 'Команды идут в папке, открытой на вкладке «Файлы». Для sudo откройте окно терминала.'; term.append(tip, out, form); term.style.overflow = 'hidden';
-    tnOutput = (p) => { if (p.job === last) put(p.text, p.err ? 'err' : ''); };
-    line.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !line.value.includes('\n') && past.length) { e.preventDefault(); pos = Math.max(0, Math.min(past.length, pos + (e.key === 'ArrowUp' ? -1 : 1))); line.value = past[pos] || ''; } };
-    form.onsubmit = async (e) => {
-      e.preventDefault(); if (cmd) { call('stop', cmd); return; } const text = line.value.trim(); if (!text) return;
-      past.push(text); pos = past.length; line.value = ''; last = cmd = String(Date.now()); runB.textContent = 'Стоп'; say(''); out.scrollTop = out.scrollHeight; put(`${P.remote.path}$ ${text}\n`, 'cmd');
-      const r = await call('exec', d.id, { job: cmd, cwd: P.remote.path, command: text }); cmd = ''; runB.textContent = 'Выполнить'; if (me !== view) return;
-      if (!r.ok) put(r.text + '\n', 'err'); else if (r.stopped) put('— остановлено —\n', 'err'); else if (r.code) put(`— код завершения ${r.code} —\n`, 'err'); P.remote.load(P.remote.path, true);
-    };
+    // Строка терминала всегда под файлами. Ответ открывается над ней, ✕ его закрывает.
+    const out = mk('pre', 'tn-out'); out.tabIndex = 0; out.setAttribute('aria-label', 'Вывод команд');
+    const put = (t, cls) => { const stick = out.scrollTop + out.clientHeight > out.scrollHeight - 30; const parts = t.split(/\r(?!\n)/); // «\r» — программа перерисовывает строку
+      parts.forEach((x, k) => { if (k && out.lastChild && !out.lastChild.textContent.endsWith('\n')) { const v = out.lastChild.textContent; out.lastChild.textContent = v.slice(0, v.lastIndexOf('\n') + 1); } if (x) out.appendChild(mk('span', cls, x)); });
+      while (out.childNodes.length > 2000) out.firstChild.remove(); if (stick) out.scrollTop = out.scrollHeight; };
+    const outBox = mk('div', 'tn-outbox'); const outX = btn('✕', null, () => { showOut(false); line.focus(); }); outX.title = 'Закрыть вывод'; outX.setAttribute('aria-label', outX.title); outBox.append(out, outX);
+    const showOut = (v) => { dlg.classList.toggle('tn-outon', v); if (v) out.scrollTop = out.scrollHeight; };
+    const form = mk('form', 'tn-row'); const where = mk('span', 'tn-where', d.user + ' $'); const line = mk('input'); line.placeholder = `Терминал: команда для «${d.name}»`; line.style.flex = '1'; line.setAttribute('aria-label', 'Терминал: команда для ноутбука'); line.spellcheck = false; line.autocomplete = 'off';
+    const runB = mk('button', 'primary', 'Выполнить'); runB.type = 'submit'; const past = []; let pos = 0;
+    const winB = btn('Окно терминала', null, async () => { const r = await call('terminal', d.id); if (!r.ok) say(r.text, true); }); winB.title = 'Настоящий терминал ноутбука — для sudo, nano, htop';
+    form.append(where, line, runB); term.append(outBox, form); exit.before(winB);
+    tnOutput = (p) => { if (p.job !== last) return; seen = (seen + p.text).slice(-20000); put(p.text, p.err ? 'err' : ''); }; let seen = '';
+    line.onkeydown = (e) => { if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && past.length) { e.preventDefault(); pos = Math.max(0, Math.min(past.length, pos + (e.key === 'ArrowUp' ? -1 : 1))); line.value = past[pos] || ''; } };
+    async function run(text) {
+      if (cmd) return say('Команда ещё выполняется. Сначала остановите её.', true);
+      const cwd = P.remote.path; seen = ''; last = cmd = String(Date.now()); runB.textContent = 'Стоп'; say(''); put(`${d.user}:${cwd}$ ${text}\n`, 'cmd'); showOut(true);
+      const r = await call('exec', d.id, { job: cmd, cwd, command: text }); await new Promise((x) => setTimeout(x, 80)); cmd = ''; // хвост вывода мог прийти чуть позже ответа
+      runB.textContent = 'Выполнить'; if (me !== view) return;
+      if (!r.ok) put(r.text + '\n', 'err'); else if (r.stopped) put('— остановлено —\n', 'err'); else if (r.code) put(`— код завершения ${r.code} —\n`, 'err');
+      const hint = !/^\s*docker\b/.test(text) || (r.ok && !r.code) ? '' : /permission denied.*docker|docker\.sock.*permission denied/i.test(seen) ? 'Нет прав на Docker. В «Окне терминала» выполните: sudo usermod -aG docker $USER — и перезагрузите ноутбук.' : /not found|не найден|not recognized|не является внутренней/i.test(seen) && !/manifest|image/i.test(seen) ? 'На ноутбуке не установлен Docker.' : /not a docker command|unknown shorthand flag|unknown flag/i.test(seen) ? 'Нет плагина Docker Compose. В «Окне терминала» выполните: sudo apt install docker-compose-v2' : /Cannot connect to the Docker daemon|docker daemon is not running/i.test(seen) ? 'Docker на ноутбуке не запущен.' : '';
+      if (hint) say(hint, true);
+      P.remote.load(P.remote.path, true);
+    }
+    form.onsubmit = (e) => { e.preventDefault(); if (cmd) { call('stop', cmd); return; } const text = line.value.trim(); if (!text) return; past.push(text); pos = past.length; line.value = ''; run(text); };
+    showOut(false);
   }
   pickPage();
 }

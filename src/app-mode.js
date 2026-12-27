@@ -2721,7 +2721,7 @@ function registerIpc() {
   };
   onTunnel('state', async () => ({ ip: await tunnelLib.ownIp(), devices: tunnelDevices() }));
   onTunnel('online', async (search) => {
-    const st = await Promise.all(tunnelDevices().map(async (d) => ({ id: d.id, name: d.name, os: d.os, ...(await tunnel().status(d, { search: !!search })) })));
+    const st = await Promise.all(tunnelDevices().map(async (d) => ({ id: d.id, name: d.name, os: d.os, user: d.user, ...(await tunnel().status(d, { search: !!search })) })));
     return { ip: await tunnelLib.ownIp(), devices: st.filter((d) => d.state === 'online') };
   });
   onTunnel('save', async (d) => {

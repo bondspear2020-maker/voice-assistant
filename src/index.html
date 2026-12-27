@@ -2288,9 +2288,25 @@ async function openTunnel() {
       const up = btn('↑', null, () => o.load(o.parent)); up.title = 'На уровень выше'; up.setAttribute('aria-label', up.title); const re = btn('↻', null, () => o.load(o.path)); re.title = 'Обновить'; re.setAttribute('aria-label', re.title);
       const copyB = btn(side === 'local' ? 'Скопировать →' : '← Скопировать', 'primary', () => copy(o, P[side === 'local' ? 'remote' : 'local'], [...o.sel]));
       const ren = btn('Переименовать', null, async () => { const a = [...o.sel][0]; const b = await ask('Новое имя:', a); if (b && b !== a) act('rename', a, b); }), del = btn('Удалить', null, () => act('delete', [...o.sel]));
+const isArch = () => o.sel.size === 1 && /\.(zip|jar|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz|zst)|7z|rar)$/i.test([...o.sel][0]) && o.items.some((i) => o.sel.has(i.name) && !i.dir);
+      // одна кнопка: выбран один архив — «Разархивировать», иначе — «Заархивировать» выбранное
+      const arc = btn('Разархивировать', null, async () => {
+        if (job || !o.sel.size) return; const un = isArch(), names = [...o.sel], dir = o.path; let r;
+        const run = async (text, ...a) => { job = String(Date.now()); bar.style.display = 'none'; prog.style.display = ''; pt.textContent = text; P.local.paint(); P.remote.paint(); say(''); const x = await call(...a); job = ''; bar.style.display = ''; prog.style.display = 'none'; if (me === view) { P.local.paint(); P.remote.paint(); } return x; };
+        if (un) {
+          const go = (ow) => run(`Разархивирую «${names[0]}»…`, 'unpack', d.id, side, dir, names[0], ow); r = await go(false); if (me !== view) return;
+          if (r.ok && r.conflicts) { if (!(await ask(`Там уже есть файлов: ${r.count} (${r.conflicts.slice(0, 3).map((n) => `«${n}»`).join(', ')}${r.count > 3 ? '…' : ''}). Заменить их?`, undefined, 'Заменить'))) return; r = await go(true); }
+        } else {
+          const base = names.length === 1 ? names[0] : dir.split(/[\\/]/).filter(Boolean).pop() || ''; const name = await ask('Имя архива:', (/^[A-Za-z]:?$/.test(base) || !base ? 'Архив' : base) + '.zip', 'Заархивировать'); if (!name) return;
+          r = await run(`Архивирую: ${names.length}…`, 'pack', d.id, side, dir, names, name);
+        }
+        if (me !== view) return; if (!r.ok) return say(r.text, true);
+        say(un ? `Разархивировано: ${r.names.slice(0, 4).map((n) => `«${n}»`).join(', ')}${r.names.length > 4 ? ` и ещё ${r.names.length - 4}` : ''}.` : `Готово: «${r.names[0]}».`);
+        if (o.path === dir) { o.sel = new Set(un ? [] : r.names); o.load(dir, true); }
+      });
       const add = btn('Новая папка', null, async () => { const n = await ask('Название папки:', ''); if (n) act('mkdir', n); });
       const act = async (name, ...a) => { const r = await call(name, d.id, side, o.path, ...a); if (me !== view) return; if (!r.ok) say(r.text, true); else say(''); o.load(o.path, true); };
-      const paint = () => { const root = o.path === '/' && o.items.some((i) => i.drive); copyB.disabled = !o.sel.size || !!job || root; ren.disabled = o.sel.size !== 1 || root; del.disabled = !o.sel.size || root; add.disabled = root; up.disabled = !o.parent; };
+      const paint = () => { const root = o.path === '/' && o.items.some((i) => i.drive); copyB.disabled = !o.sel.size || !!job || root; ren.disabled = o.sel.size !== 1 || root; del.disabled = !o.sel.size || root; add.disabled = root; arc.textContent = !o.sel.size || isArch() ? 'Разархивировать' : 'Заархивировать'; arc.disabled = !o.sel.size || !!job || root; up.disabled = !o.parent; };
       o.paint = paint;
       o.show = (r) => {
         const names = new Set(r.items.map((i) => i.name)); o.sel = new Set(r.path === o.path ? [...o.sel].filter((n) => names.has(n)) : []); const top = r.path === o.path ? list.scrollTop : 0;
@@ -2308,7 +2324,7 @@ async function openTunnel() {
       o.load = async (dir, keep) => { const n = o.n = (o.n || 0) + 1; if (side === 'remote' && d.os === 'windows') dir = dir.replace(/\\/g, '/').replace(/^(?=[A-Za-z]:)/, '/'); const r = await call('list', d.id, side, dir); if (me !== view || n !== o.n) return; if (!r.ok) { say(r.text, true); pathI.value = o.path; return; } if (!keep) say(''); o.show(r); };
       el.ondragover = (e) => { if (e.dataTransfer.types.includes('text/x-tunnel')) { e.preventDefault(); el.classList.add('drop'); } }; el.ondragleave = (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop'); };
       el.ondrop = (e) => { e.preventDefault(); el.classList.remove('drop'); const from = P[e.dataTransfer.getData('text/x-tunnel')]; if (from && from !== o) copy(from, o, [...from.sel]); };
-      const r1 = mk('div', 'tn-row'), r2 = mk('div', 'tn-row'); r1.append(up, pathI, re); r2.append(copyB, add, ren, del); r2.style.flexWrap = 'wrap'; el.append(mk('b', null, title), r1, list, r2); panes.appendChild(el); return o;
+      const r1 = mk('div', 'tn-row'), r2 = mk('div', 'tn-row'); r1.append(up, pathI, re); r2.append(copyB, arc, add, ren, del); r2.style.flexWrap = 'wrap'; el.append(mk('b', null, title), r1, list, r2); panes.appendChild(el); return o;
     };
     const child = (dir, name, side) => { if (side === 'local' && /\\$|^[A-Za-z]:/.test(name) && dir === '/') return name; const s = side === 'local' && /^[A-Za-z]:|\\/.test(dir) ? '\\' : '/'; return dir.endsWith(s) ? dir + name : dir + s + name; };
     const prog = mk('div', 'tn-row'); prog.style.display = 'none'; const bar = mk('div', 'mk-bar'); bar.style.flex = '1'; const fill = mk('i'); bar.appendChild(fill); const pt = mk('span', 'muted'); prog.append(bar, pt, btn('Отменить', null, () => call('cancel', job))); files.appendChild(prog);
@@ -2319,7 +2335,7 @@ async function openTunnel() {
       const go = async (overwrite) => { job = String(Date.now()); fill.style.width = '0'; pt.textContent = 'Считаю файлы…'; prog.style.display = ''; P.local.paint(); P.remote.paint(); say(''); const r = await call('copy', d.id, { ...spec, job, overwrite }); job = ''; prog.style.display = 'none'; return r; };
       let r = await go(false); if (me !== view) return;
       if (r.ok && r.conflicts) { P.local.paint(); P.remote.paint(); if (!(await ask(`Там уже есть: ${r.conflicts.slice(0, 3).map((n) => `«${n}»`).join(', ')}${r.conflicts.length > 3 ? ` и ещё ${r.conflicts.length - 3}` : ''}. Заменить? Папки объединятся.`, undefined, 'Заменить'))) return; r = await go(true); if (me !== view) return; }
-      say(r.ok ? `Скопировано файлов: ${r.files}.${r.skipped ? ` Пропущено ссылок и особых файлов: ${r.skipped}.` : ''}` : r.text, !r.ok); if (r.ok) from.sel.clear(); from.show({ path: from.path, parent: from.parent, items: from.items }); if (to.path === target) to.load(target, true);
+      say(r.ok ? `Скопировано файлов: ${r.files}.${r.skipped ? ` Пропущено ссылок и особых файлов: ${r.skipped}.` : ''}` : r.text, !r.ok); if (r.ok) from.sel.clear(); from.show({ path: from.path, parent: from.parent, items: from.items }); if (to.path === target) { if (r.ok) to.sel = new Set(names); to.load(target, true); } // скопированное сразу выбрано — архив можно тут же разархивировать
     }
     pane('local', 'Этот компьютер ' + ip); pane('remote', `${d.name} ${d.host}`); P.remote.show(first); P.local.load('');
 

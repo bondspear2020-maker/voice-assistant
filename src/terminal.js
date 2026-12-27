@@ -108,4 +108,4 @@ class Terminal {
     else { try { process.kill(-c.pid, 'SIGINT'); } catch (_) {} setTimeout(() => { if (this.child === c) { try { process.kill(-c.pid, 'SIGKILL'); } catch (_) {} } }, 1500); }
   }
 }
-module.exports = { Terminal, parse, needsScreen, isDanger, shScript, psScript };
+module.exports = { sq, pq, Terminal, parse, needsScreen, isDanger, shScript, psScript };

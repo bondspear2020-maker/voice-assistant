@@ -21,6 +21,7 @@ const tts = require('./tts');
 const { TtsCache } = require('./tts-cache');
 const tunnelLib = require('./tunnel');
 const terminalLib = require('./terminal');
+const archiveLib = require('./archive');
 const scribe = require('./stt/scribe');
 const mail = require('./mail');
 const invoice = require('./invoice');
@@ -2752,7 +2753,16 @@ function registerIpc() {
     return { done: true };
   });
   onTunnel('copy', (id, job) => tunnel().copy(tnDevice(id), { ...job, names: tnNames(job.names) }, (p) => send('tunnel:progress', p)));
-  onTunnel('cancel', async (job) => tunnel().cancel(job));
+  let packing = null;
+  const tnArchive = async (id, side, dir, fn) => {
+    if (packing) throw new Error('Дождитесь конца прошлого архива.');
+    const d = side === 'local' ? null : tnDevice(id); const onWin = d ? d.os === 'windows' : process.platform === 'win32';
+    packing = new terminalLib.Terminal({ tunnel });
+    try { return await fn(packing, d, onWin, d && onWin ? tunnelLib.toWin(dir) : dir); } finally { packing = null; }
+  };
+  onTunnel('unpack', (id, side, dir, name, overwrite) => tnArchive(id, side, dir, (...a) => archiveLib.unpack(...a, tunnelLib.checkName(name), overwrite)));
+  onTunnel('pack', (id, side, dir, names, name) => tnArchive(id, side, dir, (...a) => archiveLib.pack(...a, tnNames(names), tunnelLib.checkName(name))));
+  onTunnel('cancel', async (job) => { if (packing) packing.stop(); tunnel().cancel(job); });
   onTunnel('exec', (id, job) => tunnel().exec(tnDevice(id), job, (x) => send('tunnel:output', x)));
   onTunnel('stop', async (job) => tunnel().stopExec(job));
   // Терминал в чате: где выполнять (только доступные сейчас ноутбуки) и окно настоящего терминала

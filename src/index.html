@@ -756,7 +756,6 @@
           <select id="sttEngine">
             <option value="vosk">Встроенное (Vosk, офлайн)</option>
             <option value="elevenlabs">ElevenLabs Scribe v2 Realtime (облако, точнее)</option>
-            <option value="whispaste">WhisPaste (внешняя программа)</option>
           </select>
           <small id="voskState"></small>
           <small id="scribeState">Распознаёт русский вперемешку с английским. Нужен интернет и ключ ElevenLabs с правом «Speech to Text». Значения «заменить на» из алиасов передаются как подсказки для трудных слов.</small>
@@ -770,7 +769,6 @@
           <div><button type="button" id="btnAliasAdd">+ Добавить</button></div>
           <div class="src" id="srcVosk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2 19h20"/></svg><span>Vosk · на компьютере, без интернета</span></div>
           <div class="src" data-acc="eleven" id="srcScribe"></div>
-          <div class="src" data-acc="whispaste" id="srcWp"></div>
         </div>
       </section>
       <section class="pane" id="pane-avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
@@ -1452,21 +1450,6 @@
             <small>Один раз создайте бесплатное приложение на <a href="https://dev.twitch.tv/console/apps" id="twLink">dev.twitch.tv/console</a> (OAuth Redirect URL — http://localhost, категория Application Integration) и скопируйте Client ID и Client Secret. Успешная проверка сразу сохраняет подключение.</small>
           </div>
         </article>
-        <article class="acc" id="acc-whispaste" data-acc="whispaste">
-          <button type="button" class="acc-row" aria-expanded="false" aria-controls="accBody-whispaste">
-            <span class="acc-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
-            <span class="acc-txt"><span class="acc-name">WhisPaste<em class="acc-who" id="accWho-whispaste"></em></span><span class="acc-uses">Нужен, только если в «Распознавании речи» выбран WhisPaste</span><small class="acc-when" id="accWhen-whispaste"></small></span>
-            <span class="acc-st"><span class="pill" id="accPill-whispaste"></span></span>
-            <span class="acc-cta">Подключить</span><svg class="acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </button>
-          <div class="acc-body" id="accBody-whispaste" hidden>
-            <div class="acc-msg" id="accMsg-whispaste"></div>
-            <label for="wpToken">Токен WhisPaste</label>
-            <input id="wpToken" type="password" placeholder="Bearer-токен из настроек WhisPaste" autocomplete="off">
-            <small id="wpState"></small>
-            <div class="row" style="margin-top:2px;align-items:center"><button type="button" id="btnWpTest">Проверить связь</button><small id="wpTestResult" style="flex:1"></small></div>
-          </div>
-        </article>
         </div>
         <div class="group acc-free">
           <div class="ghead"><b>Без ключа</b><span>Работает само: ни ключей, ни входа. Выключается вместе со своим модулем.</span></div>
@@ -1572,7 +1555,7 @@ function fillSecret(id, has) {
 }
 // '' — оставить сохранённое как есть (как и раньше: пустое поле — не менять)
 const readSecret = (id) => ($(id).value === SECRET_MASK ? '' : $(id).value);
-for (const id of ['apiKey', 'elevenKey', 'wpToken', 'mailPassword', 'twSecret']) {
+for (const id of ['apiKey', 'elevenKey', 'mailPassword', 'twSecret']) {
   const el = $(id);
   el.addEventListener('focus', () => { if (el.value === SECRET_MASK) el.select(); }); // начали печатать — заглушка заменится
   el.addEventListener('blur', () => { if (!el.value && el.dataset.saved) el.value = SECRET_MASK; }); // стёрли и ушли — значит «не менять»
@@ -1596,7 +1579,6 @@ async function openSettings(tab) {
   fillJobs().catch(() => {});
   { const want = { voice: 'eleven', ai: 'eleven' }[tabKey] || tabKey; // старые названия вкладок
     if (modTab(want) && !modOn.includes(modTab(want).id)) showTab('modules'); else if (modTab(want)) showTab(want); }
-  $('wpTestResult').textContent = '';
   $('model').value = s.model;
   $('language').value = s.language;
   $('sttEngine').value = s.sttEngine;
@@ -1604,9 +1586,8 @@ async function openSettings(tab) {
   $('voskState').textContent = 'Работает без интернета, распознаёт русскую речь. Модель ' + s.vosk.model + ': ' + vs;
   syncEngine();
   const saved = s.encrypted ? 'Ключ сохранён (зашифрован средствами Windows). Чтобы заменить — введите новый.' : 'Ключ сохранён. Чтобы заменить — введите новый.';
-  fillSecret('apiKey', s.hasKey); fillSecret('wpToken', s.hasWhispasteToken);
+  fillSecret('apiKey', s.hasKey);
   $('keyState').textContent = s.hasKey ? saved : 'Ключ ещё не задан.';
-  $('wpState').textContent = s.hasWhispasteToken ? saved.replace('Ключ', 'Токен') : 'Токен ещё не задан. Включите «Local Automation API» в настройках WhisPaste и скопируйте токен.';
   $('hotkeyInfo').textContent = (s.platform === 'win32'
     ? 'Голос: удерживайте Ctrl+Alt и говорите, отпустите — отправить (запасной: Ctrl+Alt+Пробел, нажать и нажать ещё раз). Окно: '
     : 'Голос: нажмите Ctrl+Alt+Пробел и говорите, нажмите ещё раз — отправить. Окно: ') + s.hotkey.replace('Control', 'Ctrl') + '.';
@@ -1665,7 +1646,6 @@ function syncEngine() {
   $('srcVosk').style.display = eng === 'vosk' ? '' : 'none';
   $('scribeState').style.display = eng === 'elevenlabs' ? '' : 'none';
   $('srcScribe').classList.toggle('hide', eng !== 'elevenlabs');
-  $('srcWp').classList.toggle('hide', eng !== 'whispaste');
   if (settingsLoaded) accRender();
 }
 $('sttEngine').onchange = syncEngine;
@@ -3643,26 +3623,24 @@ window.api.onScheduledChanged(() => { if ($('settings').classList.contains('open
 // ---------- Аккаунты: статус каждого сервиса, которому нужен ваш ключ или вход ----------
 // Статусы: none — не настроено, unused — не нужен сейчас, unk — не проверено, checking, ok, bad.
 // Результат проверки запоминается (localStorage) вместе со временем; ключ поменяли — статус сбрасывается.
-const ACC_KEYS = ['claude', 'eleven', 'gmail', 'zoho', 'twitch', 'whispaste'];
-const ACC_NAME = { claude: 'Claude', eleven: 'ElevenLabs', gmail: 'Gmail', zoho: 'Zoho MCP', twitch: 'Twitch', whispaste: 'WhisPaste' };
+const ACC_KEYS = ['claude', 'eleven', 'gmail', 'zoho', 'twitch'];
+const ACC_NAME = { claude: 'Claude', eleven: 'ElevenLabs', gmail: 'Gmail', zoho: 'Zoho MCP', twitch: 'Twitch' };
 const ACC_IMPACT = {
   claude: 'Пока ключ не исправлен, помощник не понимает команды.',
   eleven: 'Пока ключ не исправлен, не работают озвучка ответов и облачное распознавание.',
   gmail: 'Пока вход не исправлен, письма не читаются и не отправляются.',
   zoho: 'Инструменты Zoho в командах сейчас недоступны.',
-  twitch: 'Стримы и предложения Twitch сейчас не работают.',
-  whispaste: 'Распознавание через WhisPaste сейчас не работает.'
+  twitch: 'Стримы и предложения Twitch сейчас не работают.'
 };
-const ACC_SHORT = { claude: 'ключ Claude не подходит', eleven: 'ключ ElevenLabs не подходит', gmail: 'не удаётся войти в Gmail', zoho: 'Zoho MCP не подключён', twitch: 'Twitch не подключён', whispaste: 'нет связи с WhisPaste' };
-const ACC_FIELDS = { claude: ['apiKey'], eleven: ['elevenKey'], gmail: ['mailEmail', 'mailPassword'], twitch: ['twId', 'twSecret'], whispaste: ['wpToken'] };
-const ACC_BTN = { claude: 'btnClaudeCheck', eleven: 'btnElevenCheck', gmail: 'btnMailTest', twitch: 'btnTwTest', whispaste: 'btnWpTest' };
-const ACC_OUT = { claude: 'claudeResult', eleven: 'elevenResult', gmail: 'mailTestResult', twitch: 'twTestResult', whispaste: 'wpTestResult' };
+const ACC_SHORT = { claude: 'ключ Claude не подходит', eleven: 'ключ ElevenLabs не подходит', gmail: 'не удаётся войти в Gmail', zoho: 'Zoho MCP не подключён', twitch: 'Twitch не подключён' };
+const ACC_FIELDS = { claude: ['apiKey'], eleven: ['elevenKey'], gmail: ['mailEmail', 'mailPassword'], twitch: ['twId', 'twSecret'] };
+const ACC_BTN = { claude: 'btnClaudeCheck', eleven: 'btnElevenCheck', gmail: 'btnMailTest', twitch: 'btnTwTest' };
+const ACC_OUT = { claude: 'claudeResult', eleven: 'elevenResult', gmail: 'mailTestResult', twitch: 'twTestResult' };
 const ACC_TEST = {
   claude: () => window.api.testClaude(readSecret('apiKey')),
   eleven: () => window.api.testEleven(readSecret('elevenKey')),
   gmail: () => window.api.testMail({ mailEmail: $('mailEmail').value, mailPassword: readSecret('mailPassword') }),
-  twitch: async () => { const r = await window.api.twitchTest({ id: $('twId').value, secret: readSecret('twSecret') }); if (r.ok) fillSecret('twSecret', true); return r; },
-  whispaste: () => window.api.testWhispaste(readSecret('wpToken'))
+  twitch: async () => { const r = await window.api.twitchTest({ id: $('twId').value, secret: readSecret('twSecret') }); if (r.ok) fillSecret('twSecret', true); return r; }
 };
 let accState = {};
 try { accState = JSON.parse(localStorage.getItem('accState') || '{}') || {}; } catch (_) { accState = {}; }
@@ -3677,7 +3655,6 @@ function accHas(k) {
   if (k === 'eleven') return filled('elevenKey');
   if (k === 'gmail') return !!$('mailEmail').value.trim() && filled('mailPassword');
   if (k === 'twitch') return !!$('twId').value.trim() && filled('twSecret');
-  if (k === 'whispaste') return filled('wpToken');
   if (k === 'zoho') return !!zohoState.activeId;
   return false;
 }
@@ -3692,7 +3669,7 @@ function accView(k) {
     return { st: a.status.ok ? 'ok' : 'bad', text: a.status.text, at: a.status.at, who };
   }
   const who = k === 'gmail' ? $('mailEmail').value.trim() : '';
-  if (!accHas(k)) return { st: k === 'whispaste' && $('sttEngine').value !== 'whispaste' ? 'unused' : 'none', who };
+  if (!accHas(k)) return { st: 'none', who };
   return { ...(accState[k] || { st: 'unk' }), who };
 }
 function whenText(at) {
@@ -3808,8 +3785,7 @@ let accAutoDone = false;
 function accAuto() {
   if (accAutoDone) return;
   accAutoDone = true;
-  for (const k of ['claude', 'eleven', 'gmail', 'twitch', 'whispaste']) {
-    if (k === 'whispaste' && $('sttEngine').value !== 'whispaste') continue;
+  for (const k of ['claude', 'eleven', 'gmail', 'twitch']) {
     const st = accState[k];
     if (accHas(k) && (!st || !st.at || Date.now() - st.at > 6 * 3600e3)) accCheck(k);
   }
@@ -4043,7 +4019,7 @@ $('btnSave').onclick = async () => {
   const daily = readDaily();
   if (!daily) { showTab('reminders'); const b = $('dailyList').querySelector('.bad'); if (b) b.focus(); return; } // неверное время или пустое название
   await window.api.saveSettings({
-    apiKey: readSecret('apiKey'), whispasteToken: readSecret('wpToken'),
+    apiKey: readSecret('apiKey'),
     model: $('model').value, language: $('language').value, sttEngine: $('sttEngine').value,
     gender: $('gender').value, ttsEnabled: $('ttsEnabled').checked, elevenKey: readSecret('elevenKey'),
     ttsVoiceId: $('ttsVoiceId').value, ttsModel: $('ttsModel').value, ttsVolume: Number($('ttsVolume').value),
@@ -4437,7 +4413,7 @@ const PIPE_NAME = {
   cache: 'Кэш команд (без Claude)', claude: 'Claude', mail: 'Почта', tg: 'Telegram', llm: 'Локальная LLM', pc: 'Действие на компьютере'
 };
 const PIPE_STATE = { active: 'выполняется…', done: 'готово', miss: 'не распознал — дальше Claude', wait: 'ждёт вашего ответа', cancel: 'отменено', fail: 'ошибка' };
-const STT_ENGINE = { vosk: 'встроенное (Vosk)', elevenlabs: 'ElevenLabs', whispaste: 'WhisPaste' };
+const STT_ENGINE = { vosk: 'встроенное (Vosk)', elevenlabs: 'ElevenLabs' };
 let pipeOn = true;
 try { pipeOn = localStorage.getItem('va.pipe.on') !== '0'; } catch (_) {}
 let pipeRun = null, pipeSaveT;

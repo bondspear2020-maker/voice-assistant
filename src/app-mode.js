@@ -1505,7 +1505,7 @@ async function processMailQueue() {
 }
 
 const aliasesPath = () => path.join(app.getPath('userData'), 'aliases.json');
-const ENGINES = ['vosk', 'whispaste', 'elevenlabs'];
+const ENGINES = ['vosk', 'elevenlabs']; // WhisPaste убран из настроек (1.125.0): сохранённый выбор становится встроенным
 const getEngine = () => (ENGINES.includes(loadSettings().sttEngine) ? loadSettings().sttEngine : 'vosk');
 // Подсказки для ElevenLabs: на что заменяют алиасы — это и есть «трудные» слова (phpstorm, chrome…).
 const scribeKeyterms = () => scribe.keytermsFrom(aliases.load(aliasesPath()).map((a) => a.to));

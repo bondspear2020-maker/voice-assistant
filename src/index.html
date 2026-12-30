@@ -532,13 +532,6 @@
   table.mk tr.job { cursor:pointer; }
   table.mk tr.job:hover td { background:var(--panel); }
   table.mk tr.job.sel td { background:rgba(217,130,91,.12); }
-  .mk-sk { display:inline-block; font-size:11px; padding:1px 6px; margin:1px 2px 1px 0; border-radius:6px; background:var(--panel); border:1px solid var(--line); }
-  .mk-sk.ok { border-color:#3f8f5f; color:#8fd1a6; }
-  .mk-pct { display:inline-block; min-width:42px; text-align:center; font-size:12px; font-weight:600; padding:2px 6px; border-radius:6px; background:var(--panel); }
-  .mk-pct.l30 { color:#e0b25a; } .mk-pct.l50, .mk-pct.l70 { color:#d9c15a; } .mk-pct.l100 { color:#8fd1a6; } .mk-pct.l0 { color:var(--muted); }
-  .mk-q { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
-  .mk-q .qt { font-size:15px; font-weight:600; line-height:1.45; }
-  .mk-q .qa { border-top:1px solid var(--line); padding-top:8px; color:var(--text); white-space:pre-line; }
   .mk-bar { height:4px; background:var(--line); border-radius:2px; } .mk-bar > i { display:block; height:4px; border-radius:2px; background:var(--accent); }
   button.ok { border-color:#3f8f5f; } button.no { border-color:#8f3f3f; }
   #tabs button { position:relative; }
@@ -659,8 +652,7 @@
     <span class="btns">
       <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
       <button id="btnTunnel" title="Файлы и команды другого компьютера в домашней сети">Туннель</button>
-      <button id="btnMock" title="Тестовое собеседование по отклику из таблицы">Собеседование</button>
-      <button id="btnReset" title="Новый диалог">Новый</button>
+      <button id="btnReset" title="Очистить диалог">Очистить</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
   </header>
@@ -2059,128 +2051,6 @@ function askText(title, value = '', hint = '') {
     inp.focus(); inp.select();
   });
 }
-// ---------- Тестовое собеседование (кнопка в шапке) ----------
-// Выбор отклика из таблицы → вопросы по навыкам из его требований → «Готов / Не готов» → процент готовности
-// Итог синхронизации — понятными словами, включая «на другом компьютере старая версия»
-function mockSyncText(d, quiet = false) {
-  if (!d.mail) return 'Почта не настроена — отклики и отметки с других компьютеров не придут.';
-  if (d.error) return 'Почта: ' + d.error;
-  if (d.merged) return `Подтянуто отметок «Готов / Не готов» с других компьютеров: ${d.merged}.`;
-  if (d.oldMail) return 'Последнее письмо «Готовность» отправлено старой версией программы — отметок в нём нет. Обновите программу на том компьютере и нажмите там «Отправить готовность в таблицу».';
-  return quiet ? '' : 'Таблица синхронизирована, новых отметок нет.';
-}
-const mkLvl = (p) => 'l' + [0, 30, 50, 70, 100].filter((l) => p >= l).pop();
-async function openMock() {
-  if (document.querySelector('.mk-dlg')) return;
-  const veil = mk('div', 'mod-veil');
-  const dlg = mk('div', 'mod-dlg mk-dlg'); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', 'Тестовое собеседование');
-  veil.appendChild(dlg); document.body.appendChild(veil);
-  const close = () => { autoReport(); veil.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
-  document.addEventListener('keydown', onKey, true);
-  veil.addEventListener('mousedown', (e) => { if (e.target === veil) close(); });
-  let data = null, sel = null, inSession = false, marked = 0;
-  // отметки — сразу письмом, чтобы другие компьютеры их подтянули (без лишних писем, если ничего не отмечали)
-  const autoReport = async () => { if (!marked || !data || !data.mail) return; marked = 0; const r = await window.api.mockReport(); status.textContent = r.text; };
-  const head = (title, ...btns) => { const h = mk('div', 'mk-head'); h.append(mk('b', null, title), ...btns); const x = mk('button', null, '✕'); x.type = 'button'; x.title = 'Закрыть (Esc)'; x.onclick = close; h.appendChild(x); return h; };
-  const btn = (text, cls, fn) => { const b = mk('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
-  const status = mk('div', 'muted'); status.setAttribute('aria-live', 'polite');
-
-  function renderList() {
-    const keep = dlg.scrollTop; // выбор строки перерисовывает окно — прокрутка остаётся на месте
-    dlg.innerHTML = '';
-    const sync = btn('↻ Обновить из таблицы', null, async () => {
-      sync.disabled = true; status.textContent = 'Проверяю письма от Claude с обновлениями таблицы…';
-      data = await window.api.mockSync(); renderList();
-      status.textContent = mockSyncText(data);
-    });
-    dlg.appendChild(head('Тестовое собеседование', sync));
-    const items = (data && data.items) || [];
-    if (!items.length) {
-      // Отклики живут на каждом компьютере свои и приходят письмом-мостом от Claude — объясняем, чего не хватает
-      const why = !data || !data.mail ? 'На этом компьютере не настроена почта Gmail — без неё отклики из таблицы сюда не придут. Настройки → Почта: адрес и пароль приложения, затем «Обновить из таблицы».'
-        : data.error ? 'Не получилось проверить почту: ' + data.error
-        : 'Откликов пока нет. Нажмите «Обновить из таблицы»; если пусто и после этого — попросите Claude заново отправить таблицу откликов письмом.';
-      dlg.appendChild(mk('div', 'muted', why));
-      dlg.appendChild(status); dlg.scrollTop = keep; return;
-    }
-    const tb = document.createElement('table'); tb.className = 'mk';
-    tb.innerHTML = '<thead><tr><th></th><th>Компания</th><th>Вакансия</th><th>Навыки → вопросы</th><th>Готовность</th></tr></thead>';
-    const body = document.createElement('tbody');
-    for (const j of items) {
-      const tr = document.createElement('tr'); tr.className = 'job' + (sel === j.id ? ' sel' : ''); tr.tabIndex = 0;
-      const r = document.createElement('input'); r.type = 'radio'; r.name = 'mkjob'; r.checked = sel === j.id; r.setAttribute('aria-label', j.company + ', ' + j.title);
-      const td = (el) => { const c = document.createElement('td'); if (typeof el === 'string') c.textContent = el; else if (el) c.appendChild(el); tr.appendChild(c); return c; };
-      td(r); td(j.company || '—'); td(j.title || '—');
-      const sk = mk('div');
-      if (j.skills.length) for (const st of j.stats.skills) { const c = mk('span', 'mk-sk' + (st.pct >= 70 ? ' ok' : ''), `${st.skill} ${st.pct}%`); c.title = `${st.ok} из ${st.total} вопросов — «Готов»`; sk.appendChild(c); }
-      else sk.appendChild(mk('span', 'muted', 'навыки не распознаны'));
-      td(sk);
-      td(mk('span', 'mk-pct ' + mkLvl(j.stats.pct), j.skills.length ? j.stats.pct + '%' : '—'));
-      const pick = () => { sel = j.id; renderList(); };
-      tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
-      body.appendChild(tr);
-    }
-    tb.appendChild(body); dlg.appendChild(tb);
-    const job = items.find((j) => j.id === sel);
-    const row = mk('div', 'mk-act');
-    const go = btn(job ? `Начать: ${job.company}` : 'Начать собеседование', 'primary', () => start(job));
-    if (!job) { go.onclick = () => { status.textContent = 'Сначала выберите отклик в таблице.'; }; }
-    else if (!job.skills.length) { go.onclick = () => { status.textContent = 'В требованиях этой вакансии нет навыков, по которым есть вопросы.'; }; }
-    row.append(go, btn('Отправить готовность в таблицу', null, async () => { status.textContent = 'Отправляю…'; const r = await window.api.mockReport(); status.textContent = r.text; }), status);
-    status.style.flex = '1'; status.style.minWidth = '160px';
-    dlg.append(row);
-    dlg.scrollTop = keep;
-  }
-
-  async function start(job) {
-    inSession = true;
-    const s = await window.api.mockStart(job.id);
-    if (!s.ok) { status.textContent = s.text; return; }
-    let i = 0, ok = 0, stats = s.stats;
-    const show = () => {
-      dlg.innerHTML = '';
-      dlg.appendChild(head(`${s.job.company} — ${s.job.title}`, btn('← К списку', null, async () => { inSession = false; autoReport(); data = { ...(await window.api.mockList()), mail: data && data.mail }; renderList(); })));
-      const info = mk('div', 'muted', `Навыки: ${s.skills.join(', ')}`);
-      const ready = mk('div'); ready.setAttribute('aria-live', 'polite');
-      const setReady = () => { ready.innerHTML = ''; ready.append('Готовность к этой работе: ', mk('span', 'mk-pct ' + mkLvl(stats.pct), stats.pct + '%'), mk('span', 'muted', `  (${stats.ok} из ${stats.total} вопросов банка)`)); };
-      setReady();
-      if (i >= s.items.length) {
-        autoReport();
-        dlg.append(info, mk('div', null, `Сессия окончена: «Готов» — ${ok} из ${s.items.length}.`), ready);
-        const row = mk('div', 'row'); row.style.margin = '0';
-        row.append(btn('Ещё вопросы', 'primary', () => start(job)), btn('Отправить готовность в таблицу', null, async () => { const r = await window.api.mockReport(); status.textContent = r.text; }));
-        dlg.append(row, status); return;
-      }
-      const q = s.items[i];
-      const bar = mk('div', 'mk-bar'); const fill = document.createElement('i'); fill.style.width = Math.round(i / s.items.length * 100) + '%'; bar.appendChild(fill);
-      const card = mk('div', 'mk-q');
-      card.append(mk('div', 'muted', `Вопрос ${i + 1} из ${s.items.length} · ${q.skill} · ${q.level === 1 ? 'Junior' : 'Strong Middle'}`), mk('div', 'qt', q.q));
-      const ans = mk('div', 'qa', q.a); ans.hidden = true;
-      const showA = btn('Показать ответ', null, () => { ans.hidden = false; showA.remove(); });
-      card.append(showA, ans);
-      const mark = async (good) => { stats = (await window.api.mockMark(s.job.id, q.id, good)) || stats; marked++; if (good) ok++; i++; show(); };
-      const row = mk('div', 'row'); row.style.margin = '0';
-      row.append(btn('✓ Готов', 'ok', () => mark(true)), btn('✗ Не готов', 'no', () => mark(false)));
-      dlg.append(bar, info, card, row, ready);
-      row.firstChild.focus();
-    };
-    show();
-  }
-
-  dlg.appendChild(mk('div', 'muted', 'Загружаю отклики…'));
-  data = await window.api.mockList();
-  if (!data.items.length && data.mail) { dlg.innerHTML = ''; dlg.appendChild(mk('div', 'muted', 'Забираю отклики из таблицы…')); data = await window.api.mockSync(); renderList(); return; } // пусто — сразу пробуем мост
-  renderList();
-  // в фоне — новые отклики и отметки «Готов» с других компьютеров
-  if (data.mail) {
-    status.textContent = 'Проверяю отметки с других компьютеров…';
-    const fresh = await window.api.mockSync();
-    if (inSession || !document.body.contains(dlg)) return;
-    data = fresh; renderList();
-    status.textContent = mockSyncText(fresh, true);
-  }
-}
 // ---------- Туннель: файлы и команды другого компьютера домашней сети ----------
 let tnProgress = () => {}, tnOutput = () => {};
 window.api.onTunnelProgress((p) => tnProgress(p)); window.api.onTunnelOutput((p) => tnOutput(p));
@@ -2353,7 +2223,6 @@ const isArch = () => o.sel.size === 1 && /\.(zip|jar|tar|tgz|tbz2?|txz|tar\.(gz|
 }
 $('btnTunnel').onclick = openTunnel;
 
-$('btnMock').onclick = openMock;
 // ---------- Карьера ----------
 let CR_META = null, crProfile = null;
 const crPend = { skill: [], lang: [] };

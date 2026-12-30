@@ -2,4 +2,3 @@ node_modules/
 src/models/
 dist/
 __pycache__/
-android/build/

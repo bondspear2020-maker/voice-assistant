@@ -180,7 +180,7 @@ contextBridge.exposeInMainWorld('api', {
   onTtsPlay: (cb) => ipcRenderer.on('tts:play', (_e, bytes) => cb(bytes)),
   onTtsVolume: (cb) => ipcRenderer.on('tts:volume', (_e, v) => cb(v)),
   onTtsStop: (cb) => ipcRenderer.on('tts:stop', () => cb()),
-  listenStart: (title, opts) => ipcRenderer.invoke('listen:start', title, opts),
+  listenStart: (title) => ipcRenderer.invoke('listen:start', title),
   listenHistory: (op, id, arg) => ipcRenderer.invoke('listen:history', op, id, arg),
   listenStop: () => ipcRenderer.invoke('listen:stop'),
   listenGet: () => ipcRenderer.invoke('listen:get'),

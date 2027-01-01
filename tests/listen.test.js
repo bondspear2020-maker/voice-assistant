@@ -73,20 +73,18 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
   await assert.rejects(L.start({ title: 'в', apiKey: 'bad' }), /отклонил ключ/); assert.ok(!L.active); assert.strictEqual(of('stop').length, 0);
   capture.start = async () => { throw new Error('нет звука'); }; await assert.rejects(L.start({ title: 'г', apiKey: 'k' }), /нет звука/); assert.ok(!L.active);
 
-  // история: звук двух голосов в одной дорожке, место реплик, чтение после сбоя, имена и удаление
-  const S = require(APP + '/src/stt/listen-store.js'); const root = fs.mkdtempSync(path.join(os.tmpdir(), 'va-hist-')); const st2 = new S.ListenStore(root); const tone = (v, sec) => { const b = Buffer.alloc(32000 * sec); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(v, i); return b; };
+  // история чатов: только текст; чтение после сбоя, имена и удаление
+  const S = require(APP + '/src/stt/listen-store.js'); const root = fs.mkdtempSync(path.join(os.tmpdir(), 'va-hist-')); const st2 = new S.ListenStore(root);
   const H = new Listener({ capture, emit: (e) => ev.push(e), fallback: async () => 'перевод запасной', record: (o) => st2.begin(o) }); ev.length = 0; capture.start = async (c) => { cap = c; return {}; }; const sid = conns.length;
   await H.start({ title: 'Звонок: Zoho', apiKey: 'k' }); await wait(() => conns.length === sid + 2, 'история: связь'); const ht = conns.slice(sid).find((c) => c.q.has('transcript_edit'));
-  const live2 = (a, b, sec) => { for (let i = 0; i < sec * 10; i++) { cap.onChunk('them', tone(a, 0.1)); cap.onChunk('me', tone(b, 0.1)); } }; live2(1000, 500, 5); ht.say({ message_type: 'partial_transcript', text: 'Hello there my' }); await wait(() => of('partial').length, 'черновик');
-  live2(30000, 30000, 2); ht.say({ message_type: 'committed_transcript', text: 'Hello there my friend.' }); ht.say({ message_type: 'edited_transcript', text: 'Hello there my friend.', edited_text: 'Привет, друг.' }); await wait(() => of('tr').length, 'перевод в историю');
-  assert.strictEqual(st2.list().length, 1); await H.stop(); const saved = of('stop')[0].saved; const g = st2.get(saved); assert.strictEqual(g.seconds, 7); assert.deepStrictEqual(g.lines.map((l) => [l.who, l.text, l.tr, l.t]), [['them', 'Hello there my friend.', 'Привет, друг.', 3.8]]);
-  const wav = fs.readFileSync(g.file); assert.strictEqual(wav.length, 44 + 7 * 32000); assert.strictEqual(wav.readUInt32LE(40), 7 * 32000); assert.strictEqual(wav.readInt16LE(44), 1500); assert.strictEqual(wav.readInt16LE(wav.length - 2), 32767); assert.ok(/Собеседник: Hello there my friend\.\r\n {4}Привет, друг\./.test(st2.text(saved)));
+  cap.onChunk('them', Buffer.alloc(3200)); cap.onChunk('me', Buffer.alloc(3200));
+  ht.say({ message_type: 'committed_transcript', text: 'Hello there my friend.' }); ht.say({ message_type: 'edited_transcript', text: 'Hello there my friend.', edited_text: 'Привет, друг.' }); await wait(() => of('tr').length, 'перевод в историю');
+  await H.stop(); const saved = of('stop')[0].saved; const g = st2.get(saved); assert.strictEqual(g.title, 'Звонок: Zoho'); assert.deepStrictEqual(g.lines.map((l) => [l.who, l.text, l.tr]), [['them', 'Hello there my friend.', 'Привет, друг.']]);
+  assert.deepStrictEqual(fs.readdirSync(path.join(root, saved)), ['meta.json']); // звука на диске нет
+  assert.ok(/Собеседник: Hello there my friend\.\r\n {4}Привет, друг\./.test(st2.text(saved)));
   assert.strictEqual(st2.rename(saved, '  Новое   имя '), 'Новое имя'); assert.strictEqual(st2.rename(saved, ''), 'Новое имя');
-  // только текст; пустой разговор не хранится; микрофона нет — звук всё равно пишется
-  const n3 = conns.length; await H.start({ title: 'т', apiKey: 'k', audio: false }); await wait(() => conns.length === n3 + 2 && live(true) && conns.indexOf(live(true)) >= n3, 'связь'); live(true).say({ message_type: 'committed_transcript', text: 'Привет, коллега' }); await wait(() => st2.list().length === 2 && of('line').length === 2, 'текст'); await H.stop(); assert.strictEqual(st2.list().filter((x) => !x.audio).length, 1);
-  await H.start({ title: 'п', apiKey: 'k' }); await H.stop(); assert.strictEqual(st2.list().length, 2); assert.strictEqual(of('stop').at(-1).saved, '');
-  const solo = st2.begin({ title: 'сбой' }); for (let i = 0; i < 50; i++) solo.push('them', tone(700, 0.1)); solo.line({ id: 1, who: 'them', text: 'x', at: 1, t: 1 }); solo.save(); fs.closeSync(solo.fd); // «программа закрылась»
-  const crash = st2.get(solo.id); assert.ok(crash.seconds >= 2 && crash.seconds <= 3); assert.ok(fs.readFileSync(crash.file).readUInt32LE(40) > 32000 * 2);
+  await H.start({ title: 'п', apiKey: 'k' }); await H.stop(); assert.strictEqual(st2.list().length, 1); assert.strictEqual(of('stop').at(-1).saved, ''); // ни слова — не храним
+  const solo = st2.begin({ title: 'сбой' }); solo.line({ id: 1, who: 'them', text: 'x', at: solo.meta.startedAt + 5000 }); solo.save(); assert.strictEqual(st2.get(solo.id).seconds, 5); // «программа закрылась»
   for (const bad of ['..', '../x', '', '20270101-120000/..']) { assert.throws(() => st2.get(bad)); assert.throws(() => st2.remove(bad)); } st2.remove(saved); assert.ok(!st2.list().some((x) => x.id === saved)); fs.rmSync(root, { recursive: true });
 
   // захват на Linux: parec из заглушки; разрешения — только своему окну

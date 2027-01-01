@@ -209,14 +209,14 @@ class LiveStream {
 
 // Весь сеанс: два голоса + события для чата.
 class Listener {
-  // o: { capture, emit(ev), record({ title, audio }) -> Session истории | null, fallback(text) -> Promise<перевод | ''>, onEditOff(), onStopped() }
+  // o: { capture, emit(ev), record({ title }) -> Session истории | null, fallback(text) -> Promise<перевод | ''>, onEditOff(), onStopped() }
   constructor(o) { this.o = o; this.cur = null; this.seq = 0; }
   get active() { return !!this.cur; }
   state() { const c = this.cur; return c ? { active: true, title: c.title, startedAt: c.startedAt } : { active: false }; }
 
-  async start({ title, apiKey, keyterms = [], audio = true }) {
+  async start({ title, apiKey, keyterms = [] }) {
     if (this.cur) throw new Error('Прослушивание уже идёт.');
-    const c = { title, startedAt: Date.now(), streams: {}, texts: new Map(), chain: Promise.resolve(), heard: [], now: '', themAt: 0, open: {}, cont: new Set(), begin: {} };
+    const c = { title, startedAt: Date.now(), streams: {}, texts: new Map(), chain: Promise.resolve(), heard: [], now: '', themAt: 0, open: {}, cont: new Set() };
     this.cur = c;
     for (const who of ['them', 'me']) {
       c.streams[who] = new LiveStream({
@@ -232,10 +232,10 @@ class Listener {
     }
     let r;
     try {
-      c.rec = this.o.record ? this.o.record({ title, audio }) : null;
+      c.rec = this.o.record ? this.o.record({ title }) : null;
       if (c.rec) c.id = c.rec.id;
       r = await this.o.capture.start({
-        onChunk: (who, buf) => { if (this.cur !== c) return; c.streams[who].push(buf); if (c.rec) c.rec.push(who, buf); },
+        onChunk: (who, buf) => { if (this.cur === c) c.streams[who].push(buf); },
         onEnded: (who) => { if (this.cur !== c) return; if (who === 'them') this.stop('Звук компьютера больше не приходит.'); else this.o.emit({ kind: 'note', text: 'Микрофон отключился: дальше слышно только собеседника.' }); }
       });
     } catch (e) {
@@ -253,12 +253,8 @@ class Listener {
   // Что собеседник говорил за последние секунды — с этим сравниваем микрофон.
   recent(c) { const from = Date.now() - 20000; c.heard = c.heard.filter((h) => h.at > from); return c.heard.map((h) => h.text).join(' ') + ' ' + c.now; }
 
-  // Где в записи началась фраза: первый черновик приходит примерно через секунду после первых слов.
-  startOf(c, who, text) { const p = c.rec ? c.rec.pos() : 0, b = c.begin[who]; c.begin[who] = null; return Math.max(0, b != null ? b : p - 1 - wordsOf(text).length * 0.4); }
-
   partial(c, who, text) {
     text = cleanText(text);
-    if (text && c.rec && c.begin[who] == null) c.begin[who] = c.rec.pos() - 1.2;
     if (who === 'them') { c.now = text; if (text) c.themAt = Date.now(); } else if (text && (wordsOf(text).length < 3 || isEcho(text, this.recent(c)))) return; // похоже на эхо или рано судить
     this.o.emit({ kind: 'partial', who, text });
   }
@@ -266,11 +262,10 @@ class Listener {
   final(c, who, text) {
     const id = ++this.seq, raw = text;
     text = cleanText(text);
-    const t = this.startOf(c, who, text);
     if (!text) return id;
     // прошлый кусок оборвался без точки — этот его продолжает
     if (c.open[who]) { text = continued(text); c.cont.add(id); }
-    const line = () => { if (who === 'me') c.open.me = !/[.?!…]["»”']?$/.test(text); const l = { id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) }; if (c.rec) c.rec.line({ ...l, t }); this.o.emit({ kind: 'line', ...l }); };
+    const line = () => { if (who === 'me') c.open.me = !/[.?!…]["»”']?$/.test(text); const l = { id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) }; if (c.rec) c.rec.line(l); this.o.emit({ kind: 'line', ...l }); };
     if (who === 'them') { c.now = ''; c.themAt = Date.now(); c.heard.push({ text, at: Date.now() }); c.texts.set(id, raw); c.open.them = !/[.?!…]["»”']?$/.test(text); line(); return id; }
     const drop = () => { if (!isEcho(text, this.recent(c))) return false; this.o.emit({ kind: 'partial', who, text: '' }); if (!c.echo) { c.echo = true; this.o.emit({ kind: 'note', text: 'Микрофон слышит собеседника из колонок: эти повторы убираю. В наушниках будет точнее.' }); } return true; };
     if (drop()) return id;

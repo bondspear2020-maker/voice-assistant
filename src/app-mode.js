@@ -10,7 +10,6 @@ const { Proactive } = require('./proactive');
 const { AvatarPacks } = require('./avatars');
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL } = require('url');
 const { Agent } = require('./agent');
 const { ZohoProjects } = require('./zoho');
 const zohoAuth = require('./zoho-auth');
@@ -1747,7 +1746,7 @@ function listenNote(text) { if (listenNoted) return; listenNoted = true; send('a
 let listenStoreObj = null;
 const listenStore = () => listenStoreObj || (listenStoreObj = new ListenStore(path.join(app.getPath('userData'), 'listen')));
 const listener = new Listener({
-  record: ({ title, audio }) => listenStore().begin({ title, audio, onError: (e) => send('agent:event', { type: 'listen', kind: 'note', text: 'Запись на диск не идёт: ' + e.message }) }),
+  record: ({ title }) => listenStore().begin({ title, onError: (e) => send('agent:event', { type: 'listen', kind: 'note', text: 'Чат не сохраняется на диск: ' + e.message }) }),
   capture: listenCapture,
   emit: (ev) => send('agent:event', { type: 'listen', ...ev }),
   onEditOff: () => { const m = llmConfig().model; listenNote(m ? 'ElevenLabs не вернул перевод — дальше переводит локальная модель ' + m + '.' : LISTEN_NO_TR); },
@@ -1759,21 +1758,21 @@ const listener = new Listener({
   onStopped: () => send('listen:state', listener.state())
 });
 const LISTEN_NO_TR = 'ElevenLabs не вернул перевод, а локальной модели нет — показываю только оригинал. Модель ставится в Настройках (⚙) → «Распознавание текста».';
-// Название не спрашиваем: дата и время, переименовать можно в истории.
-const listenTitle = (d = new Date()) => 'Разговор ' + d.toLocaleDateString('ru', { day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
 // До 1.125.6 прослушивание было частью ElevenLabs: у кого он подключён, Messaging подключаем сам — один раз.
 function migrateMessaging() {
   const s = loadSettings(); if (s.msgModule) return;
   s.msgModule = true; if (Array.isArray(s.modules) && s.modules.includes('eleven') && !s.modules.includes('messaging')) s.modules = [...s.modules, 'messaging'];
   saveSettings(s);
 }
-async function listenStart(title, { audio = true } = {}) {
+async function listenStart(name) {
+  const title = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!title) return { ok: false, text: 'Сначала назовите чат.' };
   if (!modulesOn().includes('messaging')) return { ok: false, text: 'Подключите модуль Messaging: Настройки (⚙) → «Модули» → «Шаблоны».' };
   if (!getSecret('elevenKey')) { needSettings('Для прослушивания нужен ключ ElevenLabs. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:eleven'); return { ok: false, text: 'Нужен ключ ElevenLabs.' }; }
   stopSpeaking();
   listenNoted = false;
   try {
-    const st = await listener.start({ title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || listenTitle(), apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms(), audio: audio !== false });
+    const st = await listener.start({ title, apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms() });
     send('listen:state', st);
     return { ok: true, ...st };
   } catch (e) {
@@ -3184,23 +3183,21 @@ function registerIpc() {
   ipcMain.handle('tts:stop', () => { llmSpeakGen++; stopSpeaking(); });
   ipcMain.on('tts:ended', () => ttsEnded());
   // Проверка голоса из настроек: берём введённые (ещё не сохранённые) значения, пустые — из сохранённых.
-  ipcMain.handle('listen:start', (_e, title, opts) => listenStart(title, opts || {}));
+  ipcMain.handle('listen:start', (_e, title) => listenStart(title));
   // История разговоров. Текущий разговор удалить или переименовать нельзя, пока он идёт.
   ipcMain.handle('listen:history', async (_e, op, id, arg) => {
     const st = listenStore(), busy = listener.active && listener.cur.id === id;
     try {
       if (op === 'list') return { ok: true, items: st.list().filter((x) => !(listener.active && listener.cur.id === x.id)) };
       if (busy) return { ok: false, text: 'Этот разговор ещё записывается.' };
-      if (op === 'get') { const r = st.get(id); return { ok: true, ...r, file: undefined, url: r.file ? pathToFileURL(r.file).href : '' }; }
+      if (op === 'get') { const r = st.get(id); return { ok: true, ...r }; }
       if (op === 'rename') return { ok: true, title: st.rename(id, arg) };
       if (op === 'remove') { st.remove(id); return { ok: true }; }
-      if (op === 'audio' || op === 'text') {
-        const r = st.get(id), ext = op === 'audio' ? 'wav' : 'txt';
-        if (op === 'audio' && !r.file) return { ok: false, text: 'У этого разговора нет звука.' };
-        const name = r.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Разговор';
-        const d = await dialog.showSaveDialog(win, { title: op === 'audio' ? 'Сохранить звук' : 'Сохранить текст', defaultPath: path.join(app.getPath('documents'), `${name}.${ext}`), filters: [{ name: op === 'audio' ? 'Звук WAV' : 'Текст', extensions: [ext] }] });
+      if (op === 'text') {
+        const name = st.get(id).title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Чат';
+        const d = await dialog.showSaveDialog(win, { title: 'Сохранить текст', defaultPath: path.join(app.getPath('documents'), name + '.txt'), filters: [{ name: 'Текст', extensions: ['txt'] }] });
         if (d.canceled || !d.filePath) return { ok: true, canceled: true };
-        if (op === 'audio') await fs.promises.copyFile(r.file, d.filePath); else await fs.promises.writeFile(d.filePath, '\ufeff' + st.text(id));
+        await fs.promises.writeFile(d.filePath, '\ufeff' + st.text(id));
         return { ok: true, path: d.filePath };
       }
       return { ok: false, text: 'Неизвестное действие.' };

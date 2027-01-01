@@ -209,14 +209,14 @@ class LiveStream {
 
 // Весь сеанс: два голоса + события для чата.
 class Listener {
-  // o: { capture, emit(ev), fallback(text) -> Promise<перевод | ''>, onEditOff(), onStopped() }
+  // o: { capture, emit(ev), record({ title, audio }) -> Session истории | null, fallback(text) -> Promise<перевод | ''>, onEditOff(), onStopped() }
   constructor(o) { this.o = o; this.cur = null; this.seq = 0; }
   get active() { return !!this.cur; }
   state() { const c = this.cur; return c ? { active: true, title: c.title, startedAt: c.startedAt } : { active: false }; }
 
-  async start({ title, apiKey, keyterms = [] }) {
+  async start({ title, apiKey, keyterms = [], audio = true }) {
     if (this.cur) throw new Error('Прослушивание уже идёт.');
-    const c = { title, startedAt: Date.now(), streams: {}, texts: new Map(), chain: Promise.resolve(), heard: [], now: '', themAt: 0, open: {}, cont: new Set() };
+    const c = { title, startedAt: Date.now(), streams: {}, texts: new Map(), chain: Promise.resolve(), heard: [], now: '', themAt: 0, open: {}, cont: new Set(), begin: {} };
     this.cur = c;
     for (const who of ['them', 'me']) {
       c.streams[who] = new LiveStream({
@@ -232,16 +232,19 @@ class Listener {
     }
     let r;
     try {
+      c.rec = this.o.record ? this.o.record({ title, audio }) : null;
+      if (c.rec) c.id = c.rec.id;
       r = await this.o.capture.start({
-        onChunk: (who, buf) => { if (this.cur === c) c.streams[who].push(buf); },
+        onChunk: (who, buf) => { if (this.cur !== c) return; c.streams[who].push(buf); if (c.rec) c.rec.push(who, buf); },
         onEnded: (who) => { if (this.cur !== c) return; if (who === 'them') this.stop('Звук компьютера больше не приходит.'); else this.o.emit({ kind: 'note', text: 'Микрофон отключился: дальше слышно только собеседника.' }); }
       });
     } catch (e) {
       if (this.cur === c) this.cur = null;
       for (const s of Object.values(c.streams)) s.kill();
+      if (c.rec) c.rec.discard();
       throw c.reason ? new Error(c.reason) : e; // ключ отклонён, пока открывался звук, — это и есть причина
     }
-    if (this.cur !== c) { await this.o.capture.stop(); throw new Error(c.reason || 'Прослушивание остановлено.'); } // остановили или отказал ключ, пока запускалось
+    if (this.cur !== c) { await this.o.capture.stop(); if (c.rec) c.rec.discard(); throw new Error(c.reason || 'Прослушивание остановлено.'); } // остановили или отказал ключ, пока запускалось
     if (r && r.micError) { c.streams.me.kill(); this.o.emit({ kind: 'note', text: 'Ваш голос не записывается: ' + r.micError + '.' }); }
     c.ready = true;
     return this.state();
@@ -250,8 +253,12 @@ class Listener {
   // Что собеседник говорил за последние секунды — с этим сравниваем микрофон.
   recent(c) { const from = Date.now() - 20000; c.heard = c.heard.filter((h) => h.at > from); return c.heard.map((h) => h.text).join(' ') + ' ' + c.now; }
 
+  // Где в записи началась фраза: первый черновик приходит примерно через секунду после первых слов.
+  startOf(c, who, text) { const p = c.rec ? c.rec.pos() : 0, b = c.begin[who]; c.begin[who] = null; return Math.max(0, b != null ? b : p - 1 - wordsOf(text).length * 0.4); }
+
   partial(c, who, text) {
     text = cleanText(text);
+    if (text && c.rec && c.begin[who] == null) c.begin[who] = c.rec.pos() - 1.2;
     if (who === 'them') { c.now = text; if (text) c.themAt = Date.now(); } else if (text && (wordsOf(text).length < 3 || isEcho(text, this.recent(c)))) return; // похоже на эхо или рано судить
     this.o.emit({ kind: 'partial', who, text });
   }
@@ -259,10 +266,11 @@ class Listener {
   final(c, who, text) {
     const id = ++this.seq, raw = text;
     text = cleanText(text);
+    const t = this.startOf(c, who, text);
     if (!text) return id;
     // прошлый кусок оборвался без точки — этот его продолжает
     if (c.open[who]) { text = continued(text); c.cont.add(id); }
-    const line = () => { if (who === 'me') c.open.me = !/[.?!…]["»”']?$/.test(text); this.o.emit({ kind: 'line', id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) }); };
+    const line = () => { if (who === 'me') c.open.me = !/[.?!…]["»”']?$/.test(text); const l = { id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) }; if (c.rec) c.rec.line({ ...l, t }); this.o.emit({ kind: 'line', ...l }); };
     if (who === 'them') { c.now = ''; c.themAt = Date.now(); c.heard.push({ text, at: Date.now() }); c.texts.set(id, raw); c.open.them = !/[.?!…]["»”']?$/.test(text); line(); return id; }
     const drop = () => { if (!isEcho(text, this.recent(c))) return false; this.o.emit({ kind: 'partial', who, text: '' }); if (!c.echo) { c.echo = true; this.o.emit({ kind: 'note', text: 'Микрофон слышит собеседника из колонок: эти повторы убираю. В наушниках будет точнее.' }); } return true; };
     if (drop()) return id;
@@ -274,9 +282,10 @@ class Listener {
   translated(c, id, text) {
     const src = c.texts.get(id); c.texts.delete(id);
     const nice = (t) => { const x = tidy(cleanText(t)); return c.cont.has(id) ? continued(x) : x; };
-    if (text) { this.o.emit({ kind: 'tr', id, text: nice(text), how: 'eleven' }); return; }
+    const put = (x, how) => { if (c.rec && x) c.rec.translate(id, x); this.o.emit({ kind: 'tr', id, text: x, how }); };
+    if (text) { put(nice(text), 'eleven'); return; }
     // Запасной переводчик работает по очереди: локальная модель не считает две фразы сразу.
-    c.chain = c.chain.then(() => this.o.fallback(src)).then((t) => this.o.emit({ kind: 'tr', id, text: t ? nice(t) : '', how: 'local' })).catch(() => this.o.emit({ kind: 'tr', id, text: '', how: 'none' }));
+    c.chain = c.chain.then(() => this.o.fallback(src)).then((t) => put(t ? nice(t) : '', 'local')).catch(() => put('', 'none'));
   }
 
   async stop(reason = '') {
@@ -288,7 +297,8 @@ class Listener {
     await Promise.all(Object.values(c.streams).map((s) => s.finish()));
     await Promise.all(c.holds || []);
     if (!c.ready) return true; // ещё не началось: причину вернёт start()
-    this.o.emit({ kind: 'stop', title: c.title, seconds: Math.round((Date.now() - c.startedAt) / 1000), reason });
+    const saved = c.rec ? c.rec.finish() : false;
+    this.o.emit({ kind: 'stop', title: c.title, seconds: Math.round((Date.now() - c.startedAt) / 1000), reason, saved: saved ? c.rec.id : '' });
     if (this.o.onStopped) this.o.onStopped();
     return true;
   }

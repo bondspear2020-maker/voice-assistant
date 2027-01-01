@@ -10,6 +10,7 @@ const { Proactive } = require('./proactive');
 const { AvatarPacks } = require('./avatars');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { Agent } = require('./agent');
 const { ZohoProjects } = require('./zoho');
 const zohoAuth = require('./zoho-auth');
@@ -25,6 +26,7 @@ const archiveLib = require('./archive');
 const scribe = require('./stt/scribe');
 const { Listener } = require('./stt/listen');
 const listenCapture = require('./stt/listen-capture');
+const { ListenStore } = require('./stt/listen-store');
 const { translateLocal } = require('./stt/translate');
 const mail = require('./mail');
 const invoice = require('./invoice');
@@ -1742,7 +1744,10 @@ async function speak(text, { cache = true } = {}) {
 // Звук компьютера (собеседник) и микрофон (вы) -> ElevenLabs Scribe -> текст в чат; под репликой собеседника — перевод.
 let listenNoted = false; // о запасном переводе говорим один раз за прослушивание
 function listenNote(text) { if (listenNoted) return; listenNoted = true; send('agent:event', { type: 'listen', kind: 'note', text }); }
+let listenStoreObj = null;
+const listenStore = () => listenStoreObj || (listenStoreObj = new ListenStore(path.join(app.getPath('userData'), 'listen')));
 const listener = new Listener({
+  record: ({ title, audio }) => listenStore().begin({ title, audio, onError: (e) => send('agent:event', { type: 'listen', kind: 'note', text: 'Запись на диск не идёт: ' + e.message }) }),
   capture: listenCapture,
   emit: (ev) => send('agent:event', { type: 'listen', ...ev }),
   onEditOff: () => { const m = llmConfig().model; listenNote(m ? 'ElevenLabs не вернул перевод — дальше переводит локальная модель ' + m + '.' : LISTEN_NO_TR); },
@@ -1754,13 +1759,13 @@ const listener = new Listener({
   onStopped: () => send('listen:state', listener.state())
 });
 const LISTEN_NO_TR = 'ElevenLabs не вернул перевод, а локальной модели нет — показываю только оригинал. Модель ставится в Настройках (⚙) → «Распознавание текста».';
-async function listenStart(title) {
+async function listenStart(title, { audio = true } = {}) {
   if (!modulesOn().includes('eleven')) return { ok: false, text: 'Подключите модуль ElevenLabs: Настройки (⚙) → «Модули».' };
   if (!getSecret('elevenKey')) { needSettings('Для прослушивания нужен ключ ElevenLabs. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:eleven'); return { ok: false, text: 'Нужен ключ ElevenLabs.' }; }
   stopSpeaking();
   listenNoted = false;
   try {
-    const st = await listener.start({ title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Без названия', apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms() });
+    const st = await listener.start({ title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Без названия', apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms(), audio: audio !== false });
     send('listen:state', st);
     return { ok: true, ...st };
   } catch (e) {
@@ -3170,7 +3175,28 @@ function registerIpc() {
   ipcMain.handle('tts:stop', () => { llmSpeakGen++; stopSpeaking(); });
   ipcMain.on('tts:ended', () => ttsEnded());
   // Проверка голоса из настроек: берём введённые (ещё не сохранённые) значения, пустые — из сохранённых.
-  ipcMain.handle('listen:start', (_e, title) => listenStart(title));
+  ipcMain.handle('listen:start', (_e, title, opts) => listenStart(title, opts || {}));
+  // История разговоров. Текущий разговор удалить или переименовать нельзя, пока он идёт.
+  ipcMain.handle('listen:history', async (_e, op, id, arg) => {
+    const st = listenStore(), busy = listener.active && listener.cur.id === id;
+    try {
+      if (op === 'list') return { ok: true, items: st.list().filter((x) => !(listener.active && listener.cur.id === x.id)) };
+      if (busy) return { ok: false, text: 'Этот разговор ещё записывается.' };
+      if (op === 'get') { const r = st.get(id); return { ok: true, ...r, file: undefined, url: r.file ? pathToFileURL(r.file).href : '' }; }
+      if (op === 'rename') return { ok: true, title: st.rename(id, arg) };
+      if (op === 'remove') { st.remove(id); return { ok: true }; }
+      if (op === 'audio' || op === 'text') {
+        const r = st.get(id), ext = op === 'audio' ? 'wav' : 'txt';
+        if (op === 'audio' && !r.file) return { ok: false, text: 'У этого разговора нет звука.' };
+        const name = r.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Разговор';
+        const d = await dialog.showSaveDialog(win, { title: op === 'audio' ? 'Сохранить звук' : 'Сохранить текст', defaultPath: path.join(app.getPath('documents'), `${name}.${ext}`), filters: [{ name: op === 'audio' ? 'Звук WAV' : 'Текст', extensions: [ext] }] });
+        if (d.canceled || !d.filePath) return { ok: true, canceled: true };
+        if (op === 'audio') await fs.promises.copyFile(r.file, d.filePath); else await fs.promises.writeFile(d.filePath, '\ufeff' + st.text(id));
+        return { ok: true, path: d.filePath };
+      }
+      return { ok: false, text: 'Неизвестное действие.' };
+    } catch (e) { return { ok: false, text: e.message }; }
+  });
   ipcMain.handle('listen:stop', () => listener.stop());
   ipcMain.handle('listen:get', () => listener.state());
   ipcMain.handle('tts:test', async (_e, { elevenKey, ttsVoiceId, ttsModel, gender } = {}) => {

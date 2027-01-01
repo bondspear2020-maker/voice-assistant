@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src blob:; img-src data: https://m.media-amazon.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src blob: file:; img-src data: https://m.media-amazon.com">
 <title>Голосовой помощник</title>
 <style>
   :root { --bg:#14161a; --panel:#1c1f26; --line:#2a2e38; --text:#e8eaf0; --muted:#8b93a7; --accent:#d9825b; --user:#2b3140; --rec:#de4040; }
@@ -86,6 +86,26 @@
   /* одна речь — одно сообщение; внутри части: перевод сверху и крупно, под ним оригинал мельче */
   .lis .lpart + .lpart { margin-top:10px; }
   .lis .ltr { font-size:20px; line-height:1.35; font-weight:600; margin:2px 0 4px; }
+  #listenBar label { display:flex; align-items:center; gap:5px; color:var(--muted); white-space:nowrap; margin:0; cursor:pointer; }
+  #listenBar input[type=checkbox] { flex:none; margin:0; }
+  /* История разговоров */
+  #hist { position:absolute !important; inset:0; z-index:9 !important; background:var(--bg); display:flex; flex-direction:column; }
+  #hist .hbar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); }
+  #hist .hbar b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  #hist .hbar input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--accent); border-radius:8px; padding:5px 10px; font:inherit; outline:none; }
+  #hist .hbody { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  #hist .hrow { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:10px 12px; }
+  #hist .hrow span { flex:1; min-width:0; }
+  #hist .hrow small { display:block; color:var(--muted); font-size:12px; }
+  #hist .hsub { padding:6px 14px; font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  #hist .hsub span { flex:1; min-width:120px; }
+  #hist .hplay { display:flex; align-items:center; gap:8px; padding:8px 14px; border-top:1px solid var(--line); }
+  #hist .hplay audio { flex:1; min-width:0; height:36px; }
+  #hist .hplay select { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px; font:inherit; }
+  #hist.sound .lpart { cursor:pointer; border-radius:6px; padding:3px 8px; margin-left:-8px; margin-right:-8px; }
+  #hist.sound .lis.them .lpart.on { background:#fff6bf; box-shadow:inset 3px 0 0 #a8870c; }
+  #hist.sound .lis.me .lpart.on { background:rgba(255,255,255,.1); box-shadow:inset 3px 0 0 var(--accent); }
+  #hist .lpart:focus-visible { outline:2px solid var(--accent); }
   .lis .ltr:empty, .lis .lsrc:empty { display:none; }
   .lis.them .lsrc { font-size:13px; line-height:1.4; color:#5a4f1e; }
   .lis .lsrc .now { opacity:.8; }
@@ -672,6 +692,7 @@
     <span class="btns">
       <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
       <button id="btnListen" class="hide" title="Записать разговор текстом в чат: звук компьютера и ваш микрофон">Прослушивание</button>
+      <button id="btnHist" class="hide" title="Сохранённые разговоры: послушать и прочитать">История</button>
       <button id="btnTunnel" title="Файлы и команды другого компьютера в домашней сети">Туннель</button>
       <button id="btnReset" title="Очистить диалог">Очистить</button>
       <button id="btnSettings" title="Настройки">⚙</button>
@@ -1071,7 +1092,7 @@
           <div class="ghead"><b>Прослушивание</b><span>Разговор текстом в главный чат, с переводом</span></div>
           <div class="row" style="margin-top:0"><button type="button" class="primary" id="btnListenPane">Начать прослушивание</button></div>
           <small>Слышно всё, что звучит на компьютере (Zoom, Telegram, браузер), и ваш микрофон. Собеседник — на жёлтом фоне: крупно перевод, под ним мельче оригинал. Пользуйтесь наушниками, иначе микрофон запишет собеседника второй раз.</small>
-          <small>Звук уходит в ElevenLabs и оплачивается по времени, даже когда все молчат: примерно 0,5–0,6 $ за час. Ключу нужно право «Speech to Text». Предупредите собеседника, что разговор записывается текстом.</small>
+          <small>Звук уходит в ElevenLabs и оплачивается по времени, даже когда все молчат: примерно 0,5–0,6 $ за час. Разговоры сохраняются в «Историю» только на этом компьютере (около 115 МБ за час звука). Ключу нужно право «Speech to Text». Предупредите собеседника о записи: во многих странах на запись голоса нужно его согласие.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Модуль</b><span>ElevenLabs подключён как модуль из шаблона</span></div>
@@ -4529,6 +4550,7 @@ const listenDur = (s) => { const p = (n) => String(n).padStart(2, '0'); const h 
 function listenPaint() {
   const bar = $('listenBar'), on = listenSt.active;
   $('btnListen').classList.toggle('hide', !modOn.includes('eleven') && !on);
+  $('btnHist').classList.toggle('hide', !modOn.includes('eleven') && !on);
   bar.classList.toggle('hide', !on && !listenForm);
   clearInterval(listenTick); bar.textContent = '';
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
@@ -4545,11 +4567,13 @@ function listenPaint() {
     bar.onsubmit = async (e) => {
       e.preventDefault(); if (listenBusy || listenSt.active) return;
       listenBusy = true; go.textContent = 'Запускаю…'; inp.disabled = true;
-      let r; try { r = await window.api.listenStart(inp.value); } catch (x) { r = { ok: false, text: x.message }; }
+      let r; try { try { localStorage.setItem('va.listen.audio', snd.checked ? '1' : '0'); } catch (_) {} r = await window.api.listenStart(inp.value, { audio: snd.checked }); } catch (x) { r = { ok: false, text: x.message }; }
       listenBusy = false;
-      if (r.ok) { listenForm = false; listenSt = r; listenPaint(); } else { add('err-msg', r.text); go.textContent = 'Начать'; inp.disabled = false; inp.focus(); }
+      if (r.ok) { histClose(); listenForm = false; listenSt = r; listenPaint(); } else { add('err-msg', r.text); go.textContent = 'Начать'; inp.disabled = false; inp.focus(); }
     };
-    bar.append(inp, go, no); inp.focus();
+    const lb = el('label'), snd = el('input'); snd.type = 'checkbox'; try { snd.checked = localStorage.getItem('va.listen.audio') !== '0'; } catch (_) { snd.checked = true; }
+    lb.title = 'Без галочки в «Истории» останется только текст'; lb.append(snd, 'Сохранять звук');
+    bar.append(inp, lb, go, no); inp.focus();
   }
 }
 const listenOpen = () => { if (listenSt.active) return; listenForm = true; listenPaint(); };
@@ -4619,9 +4643,56 @@ function onListen(ev) {
   else if (ev.kind === 'stop') {
     for (const who of ['them', 'me']) listenDropLive(who);
     if (ev.reason) add('err-msg', ev.reason);
-    add('tool', `🎧 Прослушивание закончено: ${ev.title} · ${listenDur(ev.seconds)}`); saveChat();
+    add('tool', `🎧 Прослушивание закончено: ${ev.title} · ${listenDur(ev.seconds)}` + (ev.saved ? ' · сохранено в «Историю»' : '')); saveChat();
   }
 }
+// История: список разговоров -> разговор с плеером. Реплика подсвечивается по ходу звука, нажатие на неё включает звук с этого места.
+let histEl = null;
+function histClose() { if (!histEl) return; const a = histEl.querySelector('audio'); if (a) { a.pause(); a.removeAttribute('src'); a.load(); } histEl.remove(); histEl = null; }
+const histBtn = (text, fn, cls) => { const b = mkEl('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+const histWhen = (at) => new Date(at).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function histOpen() { histClose(); histEl = mkEl('div'); histEl.id = 'hist'; histEl.setAttribute('role', 'dialog'); histEl.setAttribute('aria-label', 'История разговоров'); $('app').appendChild(histEl); }
+async function histList() {
+  const r = await window.api.listenHistory('list'); histOpen(); const h = histEl;
+  const bar = mkEl('div', 'hbar'), body = mkEl('div', 'hbody'); bar.append(mkEl('b', '', 'История разговоров'), histBtn('Закрыть', histClose)); h.append(bar, body);
+  if (!r.ok) body.append(mkEl('div', 'err-msg', r.text));
+  else if (!r.items.length) body.append(mkEl('div', 'hint', 'Здесь появятся разговоры после «Прослушивания».'));
+  for (const it of r.items || []) {
+    const b = histBtn('', () => histShow(it.id), 'hrow'), t = mkEl('span', '', it.title); t.append(mkEl('small', '', histWhen(it.startedAt) + (it.audio ? '' : ' · только текст')));
+    b.append(t, mkEl('small', '', listenDur(it.seconds))); body.append(b);
+  }
+}
+async function histShow(id) {
+  const r = await window.api.listenHistory('get', id); if (!r.ok) { if (histEl) histEl.querySelector('.hbody').prepend(mkEl('div', 'err-msg', r.text)); return; }
+  histOpen(); const h = histEl, bar = mkEl('div', 'hbar'), sub = mkEl('div', 'hsub'), body = mkEl('div', 'hbody'), name = mkEl('b', '', r.title), info = mkEl('span', '', histWhen(r.startedAt) + ' · ' + listenDur(r.seconds));
+  const act = async (op, done) => { const x = await window.api.listenHistory(op, id); if (!x.ok) info.textContent = '✗ ' + x.text; else if (!x.canceled) info.textContent = done; };
+  const ren = histBtn('Переименовать', () => {
+    if (bar.querySelector('input')) return; const i = mkEl('input'); i.value = name.textContent; i.maxLength = 120; i.setAttribute('aria-label', 'Название'); name.replaceWith(i); i.focus(); i.select(); let ended = false;
+    const end = async (save) => { if (ended) return; ended = true; if (save && i.value.trim()) { const x = await window.api.listenHistory('rename', id, i.value); if (x.ok) name.textContent = x.title; else info.textContent = '✗ ' + x.text; } i.replaceWith(name); };
+    i.onkeydown = (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') { e.stopPropagation(); end(false); } }; i.onblur = () => end(true);
+  });
+  const del = histBtn('Удалить', async () => { if (!confirm(`Удалить разговор «${name.textContent}» вместе со звуком? Вернуть его будет нельзя.`)) return; const a = h.querySelector('audio'); if (a) { a.pause(); a.removeAttribute('src'); a.load(); } const x = await window.api.listenHistory('remove', id); if (x.ok) histList(); else info.textContent = '✗ ' + x.text; });
+  bar.append(histBtn('←', histList), name, ren, histBtn('Закрыть', histClose)); bar.firstChild.setAttribute('aria-label', 'К списку');
+  sub.append(info); if (r.url) sub.append(histBtn('Сохранить звук', () => act('audio', 'Звук сохранён.'))); sub.append(histBtn('Сохранить текст', () => act('text', 'Текст сохранён.')), del);
+  h.append(bar, sub, body);
+  const parts = []; let msg = null, who = '';
+  for (const l of r.lines) {
+    if (l.who !== who) { who = l.who; msg = mkEl('div', 'lis ' + who); msg.append(mkEl('small', '', (who === 'them' ? 'Собеседник' : 'Вы') + ' · ' + listenDur(Math.floor(l.t)))); body.append(msg); }
+    const p = mkEl('div', 'lpart'), [main, ...notes] = (l.tr || '').split('💬').map((x) => x.trim()), ru = who === 'them' && l.tr === undefined;
+    p.append(mkEl('div', 'ltr', main || (ru ? l.text : '')), mkEl('div', 'lsrc', ru ? '' : l.text)); for (const n of notes) if (n) p.append(mkEl('div', 'lsl', '💬 ' + n));
+    msg.append(p); parts.push({ t: l.t, p });
+  }
+  if (!r.lines.length) body.append(mkEl('div', 'hint', 'В этом разговоре нет распознанных слов.'));
+  if (!r.url) return;
+  h.classList.add('sound'); const a = mkEl('audio'), sp = mkEl('select'), foot = mkEl('div', 'hplay'); a.controls = true; a.preload = 'metadata'; a.src = r.url; a.setAttribute('controlslist', 'nodownload noplaybackrate'); sp.setAttribute('aria-label', 'Скорость');
+  for (const v of [0.5, 0.75, 1, 1.25, 1.5, 2]) { const o = mkEl('option', '', String(v).replace('.', ',') + '×'); o.value = v; o.selected = v === 1; sp.append(o); } sp.onchange = () => { a.playbackRate = +sp.value; };
+  foot.append(a, sp); h.append(foot); a.onerror = () => { if (a.getAttribute('src')) info.textContent = '✗ Звук не открывается.'; };
+  const order = [...parts].sort((x, y) => x.t - y.t); let on = null;
+  a.ontimeupdate = () => { let c = null; for (const x of order) { if (x.t <= a.currentTime + 0.05) c = x; else break; } if (c === on) return; if (on) on.p.classList.remove('on'); on = c; if (c) { c.p.classList.add('on'); if (!a.paused) c.p.scrollIntoView({ block: 'nearest' }); } };
+  for (const { t, p } of parts) { const go = () => { a.currentTime = t; a.play().catch(() => {}); }; p.tabIndex = 0; p.setAttribute('role', 'button'); p.title = 'Слушать с ' + listenDur(Math.floor(t)); p.onclick = () => { if (!String(getSelection())) go(); }; p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
+}
+$('btnHist').onclick = () => { if (histEl) histClose(); else histList(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && histEl && !$('settings').classList.contains('open')) { e.stopPropagation(); histClose(); } }, true);
 window.api.onEvent((ev) => {
   if (ev.type === 'pipe') { onPipe(ev); return; }
   if (ev.type === 'listen') { onListen(ev); return; }

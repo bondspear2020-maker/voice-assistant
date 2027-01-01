@@ -190,4 +190,4 @@ async function abort() {
   try { await mic.stop(); } catch (_) {}
 }
 
-module.exports = { init, start, stop, abort, buildUrl, keytermsFrom };
+module.exports = { init, start, stop, abort, buildUrl, keytermsFrom, ERRORS };

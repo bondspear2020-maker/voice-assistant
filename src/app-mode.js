@@ -23,6 +23,9 @@ const tunnelLib = require('./tunnel');
 const terminalLib = require('./terminal');
 const archiveLib = require('./archive');
 const scribe = require('./stt/scribe');
+const { Listener } = require('./stt/listen');
+const listenCapture = require('./stt/listen-capture');
+const { translateLocal } = require('./stt/translate');
 const mail = require('./mail');
 const invoice = require('./invoice');
 const { MailScheduler } = require('./mail-scheduler');
@@ -478,7 +481,7 @@ function proContext() {
 function initProactive() {
   proactive = new Proactive({
     getConfig: proConfig,
-    canTalk: () => !agentBusy && micState === 'idle' && !mailBusy && powerMonitor.getSystemIdleTime() < 300,
+    canTalk: () => !listener.active && !agentBusy && micState === 'idle' && !mailBusy && powerMonitor.getSystemIdleTime() < 300,
     context: proContext,
     apiKey: () => getSecret('apiKey'),
     model: MAIL_MODEL,
@@ -571,7 +574,7 @@ function initSuggest() {
     file: path.join(app.getPath('userData'), 'suggest.json'),
     // YouTube-предложения — часть модуля YouTube: без модуля источник выключен
     getConfig: () => { const c = sugConfig(); c.yt = !!c.yt && modulesOn().includes('youtube'); c.tw = !!c.tw && modulesOn().includes('twitch'); return c; },
-    canTalk: () => !agentBusy && micState === 'idle' && !mailBusy && powerMonitor.getSystemIdleTime() < 300,
+    canTalk: () => !listener.active && !agentBusy && micState === 'idle' && !mailBusy && powerMonitor.getSystemIdleTime() < 300,
     apiKey: () => getSecret('apiKey'),
     twitchAuth: () => ({ id: sugConfig().twId, secret: getSecret('twitchSecret') }),
     model: MAIL_MODEL,
@@ -757,6 +760,7 @@ function applyWhenIdle(now = false) {
   if (applyTimer) { if (now) setImmediate(() => applyTick()); return; }
   applySince = Date.now();
   const tryNow = () => {
+    if (listener.active) return; // не перезапускаемся посреди разговора
     if (!updater().last || updater().last.status !== 'ready') { clearInterval(applyTimer); applyTimer = null; applyForceAt = 0; return; }
     const forced = applyForceAt && Date.now() >= applyForceAt;
     const urgent = devWaiting() || !!applyForceAt || Date.now() - applySince > 5 * 60 * 1000;
@@ -1708,6 +1712,7 @@ async function speak(text, { cache = true } = {}) {
   const cfg = ttsConfig();
   // Озвучивание — модуль ElevenLabs: без него молчим
   if (!cfg.enabled || !modulesOn().includes('eleven') || !text.trim()) return false;
+  if (listener.active) return false; // идёт прослушивание разговора — помощник молчит, чтобы не говорить поверх и не попасть в текст
   stopSpeaking();
   const model = cfg.model || tts.DEFAULT_MODEL;
   const useCache = cache && ttsCacheEnabled() && TtsCache.cacheable(text) && cfg.voiceId;
@@ -1731,6 +1736,36 @@ async function speak(text, { cache = true } = {}) {
     if (ttsAbort === ac) ttsAbort = null;
   }
   return false;
+}
+
+// ---------- Прослушивание разговора (модуль ElevenLabs, src/stt/listen.js) ----------
+// Звук компьютера (собеседник) и микрофон (вы) -> ElevenLabs Scribe -> текст в чат; под репликой собеседника — перевод.
+let listenNoted = false; // о запасном переводе говорим один раз за прослушивание
+function listenNote(text) { if (listenNoted) return; listenNoted = true; send('agent:event', { type: 'listen', kind: 'note', text }); }
+const listener = new Listener({
+  capture: listenCapture,
+  emit: (ev) => send('agent:event', { type: 'listen', ...ev }),
+  onEditOff: () => { const m = llmConfig().model; listenNote(m ? 'ElevenLabs не вернул перевод — дальше переводит локальная модель ' + m + '.' : LISTEN_NO_TR); },
+  fallback: async (text) => {
+    const model = llmConfig().model;
+    if (!model) { listenNote(LISTEN_NO_TR); return ''; }
+    try { llmApplyCpu(); return await translateLocal({ ollama, model, text }); } catch (e) { listenNote('Локальная модель не перевела: ' + e.message); return ''; }
+  },
+  onStopped: () => send('listen:state', listener.state())
+});
+const LISTEN_NO_TR = 'ElevenLabs не вернул перевод, а локальной модели нет — показываю только оригинал. Модель ставится в Настройках (⚙) → «Распознавание текста».';
+async function listenStart(title) {
+  if (!modulesOn().includes('eleven')) return { ok: false, text: 'Подключите модуль ElevenLabs: Настройки (⚙) → «Модули».' };
+  if (!getSecret('elevenKey')) { needSettings('Для прослушивания нужен ключ ElevenLabs. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:eleven'); return { ok: false, text: 'Нужен ключ ElevenLabs.' }; }
+  stopSpeaking();
+  listenNoted = false;
+  try {
+    const st = await listener.start({ title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Без названия', apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms() });
+    send('listen:state', st);
+    return { ok: true, ...st };
+  } catch (e) {
+    return { ok: false, text: 'Прослушивание не началось: ' + e.message };
+  }
 }
 
 // ---------- Локальная LLM (Ollama, src/localllm.js) ----------
@@ -3071,7 +3106,7 @@ function registerIpc() {
     if (was.includes('youtube') !== on.includes('youtube')) restartYouTube();
     if (was.includes('twitch') !== on.includes('twitch')) restartTwitchWatch();
     if (was.includes('cliq') !== on.includes('cliq')) restartCliq();
-    if (!on.includes('eleven')) stopSpeaking();
+    if (!on.includes('eleven')) { stopSpeaking(); listener.stop().catch(() => {}); }
     if (was.includes('telegram') !== on.includes('telegram')) {
       if (on.includes('telegram')) restartTgWatch();
       else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }
@@ -3135,6 +3170,9 @@ function registerIpc() {
   ipcMain.handle('tts:stop', () => { llmSpeakGen++; stopSpeaking(); });
   ipcMain.on('tts:ended', () => ttsEnded());
   // Проверка голоса из настроек: берём введённые (ещё не сохранённые) значения, пустые — из сохранённых.
+  ipcMain.handle('listen:start', (_e, title) => listenStart(title));
+  ipcMain.handle('listen:stop', () => listener.stop());
+  ipcMain.handle('listen:get', () => listener.state());
   ipcMain.handle('tts:test', async (_e, { elevenKey, ttsVoiceId, ttsModel, gender } = {}) => {
     const cfg = ttsConfig();
     const g = gender === 'female' ? 'female' : gender === 'male' ? 'male' : getGender();
@@ -3279,9 +3317,9 @@ function init() {
   if (process.argv.includes('--quit')) { quitApp(); return; }
   app.setAppUserModelId('com.voiceassistant.app'); // нужно для уведомлений Windows
 
-  // Микрофон разрешаем только нашему окну.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+  // Микрофон разрешаем только нашему окну; системный звук — только скрытому окну прослушивания.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' || (permission === 'display-capture' && listenCapture.owns(wc))));
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' || (permission === 'display-capture' && listenCapture.owns(wc)));
 
   migratePendingKey();
   vosk.setup();
@@ -3362,7 +3400,7 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
   // Повторный запуск ярлыка = «открыть окно»; флаг --quit = закрыть работающую копию.
   app.on('second-instance', (_e, argv) => (argv.includes('--quit') ? quitApp() : showWindow()));
-  app.on('before-quit', () => { quitting = true; hotkey.stop(); if (termObj) termObj.stop(); if (tunnelObj) tunnelObj.closeAll(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
+  app.on('before-quit', () => { quitting = true; hotkey.stop(); listenCapture.stop().catch(() => {}); if (termObj) termObj.stop(); if (tunnelObj) tunnelObj.closeAll(); if (watcher) watcher.stop(); if (scheduler) scheduler.stop(); if (reminders) reminders.stop(); if (daily) daily.stop(); if (youtube) youtube.stop(); if (twitchW) twitchW.stop(); if (proactive) proactive.stop(); if (suggester) suggester.stop(); tg.stopWatch(); tg.disconnect(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => {});
   app.whenReady().then(init).then(() => setTimeout(llmWarmup, 20000));

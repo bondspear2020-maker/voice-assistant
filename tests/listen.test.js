@@ -1,0 +1,68 @@
+// «Прослушивание»: поток на весь разговор, перевод от ElevenLabs и запасной, обрывы связи. Сервер ElevenLabs — местная заглушка.
+const assert = require('assert'); const path = require('path'); const fs = require('fs'); const os = require('os'); const Module = require('module');
+const APP = process.argv[2]; const { WebSocketServer } = require(path.join(APP, 'node_modules', 'ws'));
+const electron = {}; const orig = Module._load; Module._load = function (r, ...a) { return r === 'electron' ? electron : orig.call(this, r, ...a); };
+const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error('не дождались: ' + what); };
+(async () => {
+  const conns = []; let gate = () => null;
+  const srv = new WebSocketServer({ port: 0, verifyClient: (i, cb) => cb(i.req.headers['xi-api-key'] !== 'bad', 401) }); await new Promise((r) => srv.on('listening', r));
+  process.env.VA_STT_WS_URL = 'ws://127.0.0.1:' + srv.address().port;
+  srv.on('connection', (ws, req) => {
+    const q = new URL(req.url, 'http://x').searchParams; const c = { ws, q, bytes: 0, commits: 0, say: (o) => ws.send(JSON.stringify(o)) }; conns.push(c);
+    ws.on('message', (m) => { const j = JSON.parse(m); assert.strictEqual(j.sample_rate, 16000); c.bytes += Buffer.from(j.audio_base_64, 'base64').length; if (j.commit) { c.commits++; if (c.onCommit) c.onCommit(); } });
+    const bad = gate(q); if (bad) { c.say({ message_type: 'invalid_request', error: bad }); ws.close(); } else c.say({ message_type: 'session_started' });
+  });
+  const { Listener, buildUrl } = require(APP + '/src/stt/listen.js'); const T = require(APP + '/src/stt/translate.js');
+  assert.ok(T.needsTranslation("Let's touch base") && !T.needsTranslation('Давай созвонимся по Zoho') && !T.needsTranslation('5 10') && !T.needsTranslation(''));
+  assert.ok(T.isTranslated('Мне нужен доступ к Zoho CRM') && !T.isTranslated('I need access') && !T.isTranslated(''));
+  assert.ok(T.INSTRUCTION.length <= 2000); assert.ok(!/transcript_edit/.test(buildUrl({})));
+
+  const ev = []; let cap, stops = 0, offs = 0; const asked = [];
+  const capture = { start: async (c) => { cap = c; return { micError: capture.mic || '' }; }, stop: async () => { stops++; } };
+  const L = new Listener({ capture, emit: (e) => ev.push(e), onEditOff: () => offs++, fallback: async (t) => { asked.push(t); return 'запасной: ' + t.length; } });
+  const of = (k) => ev.filter((e) => e.kind === k); const live = (edit) => conns.filter((c) => c.ws.readyState === 1 && c.q.has('transcript_edit') === edit).at(-1);
+  const st = await L.start({ title: 'Звонок', apiKey: 'k', keyterms: ['Zoho'] }); assert.ok(st.active && st.title === 'Звонок'); await assert.rejects(L.start({ title: 'x', apiKey: 'k' }), /уже идёт/);
+  cap.onChunk('them', Buffer.alloc(3200)); cap.onChunk('me', Buffer.alloc(1600));
+  await wait(() => conns.length === 2 && conns.every((c) => c.bytes), 'звук'); let them = live(true), me = live(false);
+  assert.deepStrictEqual([them.bytes, me.bytes], [3200, 1600]); assert.strictEqual(them.q.get('commit_strategy'), 'vad'); assert.strictEqual(them.q.get('model_id'), 'scribe_v3_live'); assert.deepStrictEqual(them.q.getAll('keyterms'), ['Zoho']);
+  // текст по ходу речи, фраза, перевод; переводы приходят не по порядку
+  them.say({ message_type: 'partial_transcript', text: "Let's touch" }); them.say({ message_type: 'committed_transcript', text: "Let's touch base." }); them.say({ message_type: 'committed_transcript', text: 'Send me the access.' });
+  them.say({ message_type: 'edited_transcript', text: 'Send me the access.', edited_text: 'Пришли мне доступ.' }); them.say({ message_type: 'edited_transcript', text: "Let's touch base.", edited_text: 'Давай созвонимся. 💬 touch base — связаться' });
+  me.say({ message_type: 'committed_transcript', text: 'Okay, sounds good.' });
+  await wait(() => of('tr').length === 2 && of('line').length === 3, 'перевод');
+  const id = (t) => of('line').find((l) => l.text === t).id; assert.strictEqual(of('tr').find((t) => t.id === id("Let's touch base.")).text, 'Давай созвонимся. 💬 touch base — связаться'); assert.strictEqual(of('tr').find((t) => t.id === id('Send me the access.')).text, 'Пришли мне доступ.');
+  assert.strictEqual(of('line').find((l) => l.who === 'me').text, 'Okay, sounds good.'); assert.strictEqual(of('partial')[0].text, "Let's touch"); assert.strictEqual(asked.length, 0);
+  // русская фраза собеседника не переводится
+  them.say({ message_type: 'committed_transcript', text: 'Привет, как дела?' }); await wait(() => of('line').length === 4, 'русская фраза');
+  // обрыв: незаконченное не теряется, звук копится и уходит после подключения
+  them.say({ message_type: 'partial_transcript', text: 'We are almost' }); await wait(() => of('partial').some((p) => p.text === 'We are almost'), 'черновик'); const before = conns.length; them.ws.terminate();
+  await wait(() => of('line').some((l) => l.text === 'We are almost'), 'фраза при обрыве'); cap.onChunk('them', Buffer.alloc(6400)); await wait(() => conns.length > before && live(true) && live(true).bytes === 6400, 'подключение заново'); them = live(true);
+  assert.deepStrictEqual(of('note').map((n) => /пропала|восстановлена/.exec(n.text)[0]), ['пропала', 'восстановлена']);
+  // ElevenLabs трижды вернул английский: переводит запасной, дальше подключение без инструкции
+  for (const t of ['First phrase here.', 'Second phrase here.', 'Third phrase here.']) { them.say({ message_type: 'committed_transcript', text: t }); them.say({ message_type: 'edited_transcript', text: t, edited_text: t }); }
+  await wait(() => asked.length === 3 && offs === 1, 'запасной перевод'); await wait(() => conns.filter((c) => c.ws.readyState === 1 && !c.q.has('transcript_edit')).length === 2, 'без инструкции'); them = conns.at(-1); assert.ok(!them.q.has('transcript_edit'));
+  them.say({ message_type: 'committed_transcript', text: 'Fourth phrase here.' }); await wait(() => asked.length === 4, 'сразу запасной');
+  // остановка дописывает последнюю фразу
+  them.say({ message_type: 'partial_transcript', text: 'Talk to you' }); await wait(() => of('partial').some((p) => p.text === 'Talk to you'), 'последний черновик'); them.onCommit = () => them.say({ message_type: 'committed_transcript', text: 'Talk to you soon.' });
+  await L.stop(); assert.ok(of('line').some((l) => l.text === 'Talk to you soon.')); assert.strictEqual(them.commits, 1); assert.strictEqual(ev.filter((e) => e.kind === 'stop').length, 1); assert.ok(!L.active && stops >= 1); assert.strictEqual(await L.stop(), false);
+  // старая модель, если новой нет; подсказки и инструкция отвергаются по отдельности
+  ev.length = 0; gate = (q) => q.has('keyterms') ? 'keyterms not allowed' : q.has('transcript_edit') ? 'transcript_edit is not available' : q.get('model_id') === 'scribe_v3_live' ? 'unknown model' : null;
+  capture.mic = 'микрофон не найден'; await L.start({ title: 'б', apiKey: 'k', keyterms: ['Zoho'] }); await wait(() => live(false) && live(false).q.get('model_id') === 'scribe_v2_realtime', 'старая модель'); assert.ok(/микрофон не найден/.test(of('note')[0].text)); await L.stop(); gate = () => null; capture.mic = '';
+  // плохой ключ: понятная причина и чистое состояние
+  ev.length = 0; capture.start = async (c) => { cap = c; await new Promise((r) => setTimeout(r, 200)); return {}; };
+  await assert.rejects(L.start({ title: 'в', apiKey: 'bad' }), /отклонил ключ/); assert.ok(!L.active); assert.strictEqual(of('stop').length, 0);
+  capture.start = async () => { throw new Error('нет звука'); }; await assert.rejects(L.start({ title: 'г', apiKey: 'k' }), /нет звука/); assert.ok(!L.active);
+
+  // захват на Linux: parec из заглушки; разрешения — только своему окну
+  if (process.platform === 'linux') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'va-parec-')); fs.writeFileSync(dir + '/parec', '#!/bin/sh\necho $$ > "' + dir + '/pid"\nhead -c 6400 /dev/zero\nexec sleep 60\n', { mode: 0o755 });
+    let calls = []; class BW { constructor() { this.webContents = { on() {}, executeJavaScript: async (js, g) => { calls.push([js, g]); return ''; } }; } isDestroyed() { return !!this.d; } async loadURL() {} destroy() { this.d = true; } }
+    const stub = { BrowserWindow: BW, ipcMain: { on() {} }, session: { defaultSession: { setDisplayMediaRequestHandler() {} } }, desktopCapturer: { getSources: async () => [] } };
+    Object.assign(electron, stub);
+    const C = require(APP + '/src/stt/listen-capture.js'); const PATH = process.env.PATH; process.env.PATH = dir + ':' + PATH; let got = 0;
+    assert.deepStrictEqual(await C.start({ onChunk: (w, b) => { assert.strictEqual(w, 'them'); got += b.length; }, onEnded: () => { throw new Error('не должно'); } }), { micError: '' });
+    assert.strictEqual(got, 6400); assert.ok(calls.length === 1 && calls[0][0].includes('"mic"') && calls[0][1] === true); assert.ok(!C.owns({})); const pid = +fs.readFileSync(dir + '/pid', 'utf8'); await C.stop(); await new Promise((r) => setTimeout(r, 100)); assert.throws(() => process.kill(pid, 0));
+    process.env.PATH = '/nonexistent'; await assert.rejects(C.start({ onChunk() {}, onEnded() {} }), /pulseaudio-utils/); process.env.PATH = PATH;
+  }
+  console.log('listen ok'); process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

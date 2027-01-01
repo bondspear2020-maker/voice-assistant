@@ -70,6 +70,21 @@
   .msg { max-width:90%; padding:8px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
   .user { align-self:flex-end; background:var(--user); }
   .bot { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
+  /* Прослушивание: реплика собеседника — на тусклом жёлтом фоне, ваша — без фона */
+  #listenBar { display:flex; align-items:center; gap:8px; padding:8px 14px; border-bottom:1px solid var(--line); font-size:13px; }
+  #listenBar input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; outline:none; }
+  #listenBar input:focus { border-color:var(--accent); }
+  #listenBar b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  #listenBar .dot { width:9px; height:9px; border-radius:50%; background:var(--rec); flex:none; animation:piBlink 1.6s ease-in-out infinite; }
+  #listenBar time { color:var(--muted); font-variant-numeric:tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { #listenBar .dot { animation:none; } }
+  .lis { align-self:stretch; padding:2px 12px; white-space:pre-wrap; word-wrap:break-word; }
+  .lis small { display:block; font-size:11px; color:var(--muted); }
+  .lis.them { background:rgba(230,195,92,.15); border-radius:8px; padding:8px 12px; }
+  .lis.them small { color:#e6c35c; }
+  .lis .ltr { font-weight:600; margin-top:2px; }
+  .lis .lsl { font-size:12px; color:var(--muted); margin-top:3px; }
+  .lis.live .lsrc { opacity:.75; }
   .tool { align-self:flex-start; font-size:12px; color:var(--muted); font-family:Consolas, monospace; }
   .tool.err { color:#e07a7a; }
   .cost { align-self:flex-start; font-size:11px; color:var(--muted); opacity:.7; margin-top:-6px; }
@@ -651,11 +666,13 @@
     <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="modBadges"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
+      <button id="btnListen" class="hide" title="Записать разговор текстом в чат: звук компьютера и ваш микрофон">Прослушивание</button>
       <button id="btnTunnel" title="Файлы и команды другого компьютера в домашней сети">Туннель</button>
       <button id="btnReset" title="Очистить диалог">Очистить</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
   </header>
+  <form id="listenBar" class="hide" autocomplete="off"></form>
   <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span><canvas id="tree" aria-hidden="true"></canvas></div>
   <div id="log"><div class="hint" id="hint">Напишите или скажите (удерживайте Ctrl+Alt) задачу, например:<br>«открой проводник» или «открой загрузки».</div></div>
   <canvas id="tinsel" aria-hidden="true"></canvas>
@@ -1044,6 +1061,12 @@
             <small id="ttsTestResult"></small>
           </div>
           <div class="src" data-acc="eleven"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Прослушивание</b><span>Разговор текстом в главный чат, с переводом</span></div>
+          <div class="row" style="margin-top:0"><button type="button" class="primary" id="btnListenPane">Начать прослушивание</button></div>
+          <small>Слышно всё, что звучит на компьютере (Zoom, Telegram, браузер), и ваш микрофон. Собеседник — на жёлтом фоне: оригинал, под ним перевод. Пользуйтесь наушниками, иначе микрофон запишет собеседника второй раз.</small>
+          <small>Звук уходит в ElevenLabs и оплачивается по времени, даже когда все молчат: примерно 0,5–0,6 $ за час. Ключу нужно право «Speech to Text». Предупредите собеседника, что разговор записывается текстом.</small>
         </div>
         <div class="group">
           <div class="ghead"><b>Модуль</b><span>ElevenLabs подключён как модуль из шаблона</span></div>
@@ -3843,7 +3866,7 @@ let modOn = [];
 let modCur = 'home';
 const modEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const modTab = (tab) => MOD_TPL.find((t) => t.tab === tab);
-function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); modBadges(); }
+function modSetOn(list) { modOn = (list || []).filter((id) => MOD_TPL.some((t) => t.id === id)); modSubs(); modBadges(); listenPaint(); }
 // Ярлыки подключённых модулей в шапке окна; клик — настройки модуля
 function modBadges() {
   const box = $('modBadges');
@@ -4494,8 +4517,79 @@ async function termTargets() {
 $('termSel').onchange = async () => { await window.api.tunnel('target', $('termSel').value); $('input').focus(); };
 window.addEventListener('focus', termTargets); setInterval(termTargets, 60000); termTargets();
 $('log').addEventListener('click', async (e) => { if (!e.target.classList.contains('termwin')) return; const r = await window.api.tunnel('window'); if (!r.ok) add('err-msg', r.text); });
+// ---------- Прослушивание (модуль ElevenLabs) ----------
+let listenSt = { active: false }, listenForm = false, listenBusy = false, listenTick = null;
+const listenLive = { them: null, me: null };
+const listenDur = (s) => { const p = (n) => String(n).padStart(2, '0'); const h = Math.floor(s / 3600); return (h ? h + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60); };
+function listenPaint() {
+  const bar = $('listenBar'), on = listenSt.active;
+  $('btnListen').classList.toggle('hide', !modOn.includes('eleven') && !on);
+  bar.classList.toggle('hide', !on && !listenForm);
+  clearInterval(listenTick); bar.textContent = '';
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
+  const btn = (text, cls, type) => { const b = el('button', cls, text); b.type = type || 'button'; return b; };
+  if (on) {
+    const t = el('time'), stop = btn(listenBusy ? 'Дописываю…' : 'Остановить', 'rec');
+    const tick = () => { t.textContent = listenDur(Math.max(0, Math.round((Date.now() - listenSt.startedAt) / 1000))); }; tick(); listenTick = setInterval(tick, 1000);
+    stop.onclick = async () => { if (listenBusy) return; listenBusy = true; stop.textContent = 'Дописываю…'; try { await window.api.listenStop(); } finally { listenBusy = false; listenSt = { active: false }; listenPaint(); } };
+    bar.append(el('span', 'dot'), el('b', '', listenSt.title), t, stop);
+  } else if (listenForm) {
+    const inp = el('input'); inp.placeholder = 'Название, например: Звонок по поводу Zoho'; inp.maxLength = 120; inp.setAttribute('aria-label', 'Название прослушивания');
+    const go = btn('Начать', 'primary', 'submit'), no = btn('Отмена');
+    no.onclick = () => { listenForm = false; listenPaint(); };
+    bar.onsubmit = async (e) => {
+      e.preventDefault(); if (listenBusy || listenSt.active) return;
+      listenBusy = true; go.textContent = 'Запускаю…'; inp.disabled = true;
+      let r; try { r = await window.api.listenStart(inp.value); } catch (x) { r = { ok: false, text: x.message }; }
+      listenBusy = false;
+      if (r.ok) { listenForm = false; listenSt = r; listenPaint(); } else { add('err-msg', r.text); go.textContent = 'Начать'; inp.disabled = false; inp.focus(); }
+    };
+    bar.append(inp, go, no); inp.focus();
+  }
+}
+const listenOpen = () => { if (listenSt.active) return; listenForm = true; listenPaint(); };
+$('btnListen').onclick = () => { if (listenForm && !listenBusy) { listenForm = false; listenPaint(); } else listenOpen(); };
+$('btnListenPane').onclick = () => { $('settings').classList.remove('open'); listenOpen(); };
+window.api.onListenState((st) => {
+  const began = st.active && !listenSt.active; listenSt = st; if (st.active) listenForm = false;
+  if (began) { botEl = null; add('tool', '🎧 Прослушивание: ' + st.title); }
+  listenPaint();
+});
+window.api.listenGet().then((st) => { if (st.active) { listenSt = st; listenPaint(); } });
+function listenRow(who, when) {
+  const el = add('lis ' + who, ''); const h = document.createElement('small'); h.textContent = (who === 'them' ? 'Собеседник' : 'Вы') + (when ? ' · ' + when : '');
+  const src = document.createElement('div'); src.className = 'lsrc'; el.append(h, src); return el;
+}
+function onListen(ev) {
+  if (ev.kind === 'partial') {
+    let el = listenLive[ev.who];
+    if (!ev.text) { if (el) el.remove(); listenLive[ev.who] = null; return; }
+    if (!el || !el.isConnected) { el = listenLive[ev.who] = listenRow(ev.who, 'говорит сейчас'); el.classList.add('live'); }
+    el.querySelector('.lsrc').textContent = ev.text;
+  } else if (ev.kind === 'line') {
+    botEl = null;
+    let el = listenLive[ev.who]; listenLive[ev.who] = null;
+    if (!el || !el.isConnected) el = listenRow(ev.who);
+    el.classList.remove('live'); el.dataset.lid = ev.id;
+    el.querySelector('small').textContent = (ev.who === 'them' ? 'Собеседник' : 'Вы') + ' · ' + new Date(ev.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+    el.querySelector('.lsrc').textContent = ev.text; saveChat();
+  } else if (ev.kind === 'tr') {
+    if (!ev.text) return;
+    const all = log.querySelectorAll(`.lis[data-lid="${ev.id}"]`), el = all[all.length - 1]; if (!el) return;
+    const [main, ...notes] = ev.text.split('💬').map((x) => x.trim()).filter(Boolean);
+    const t = document.createElement('div'); t.className = 'ltr'; t.textContent = main || ''; el.appendChild(t);
+    for (const n of notes) { const d = document.createElement('div'); d.className = 'lsl'; d.textContent = '💬 ' + n; el.appendChild(d); }
+    saveChat();
+  } else if (ev.kind === 'note') add('tool', ev.text);
+  else if (ev.kind === 'stop') {
+    for (const who of ['them', 'me']) { if (listenLive[who]) listenLive[who].remove(); listenLive[who] = null; }
+    if (ev.reason) add('err-msg', ev.reason);
+    add('tool', `🎧 Прослушивание закончено: ${ev.title} · ${listenDur(ev.seconds)}`); saveChat();
+  }
+}
 window.api.onEvent((ev) => {
   if (ev.type === 'pipe') { onPipe(ev); return; }
+  if (ev.type === 'listen') { onListen(ev); return; }
   avEvent(ev);
   saveChat();
   if (ev.type === 'user') {

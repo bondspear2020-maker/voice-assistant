@@ -12,14 +12,18 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
     ws.on('message', (m) => { const j = JSON.parse(m); assert.strictEqual(j.sample_rate, 16000); c.bytes += Buffer.from(j.audio_base_64, 'base64').length; if (j.commit) { c.commits++; if (c.onCommit) c.onCommit(); } });
     const bad = gate(q); if (bad) { c.say({ message_type: 'invalid_request', error: bad }); ws.close(); } else c.say({ message_type: 'session_started' });
   });
-  const { Listener, buildUrl, shouldCut, isEcho } = require(APP + '/src/stt/listen.js'); const T = require(APP + '/src/stt/translate.js');
+  const { Listener, buildUrl, shouldCut, isEcho, cleanText, continued } = require(APP + '/src/stt/listen.js'); const T = require(APP + '/src/stt/translate.js');
   assert.ok(T.needsTranslation("Let's touch base") && !T.needsTranslation('Давай созвонимся по Zoho') && !T.needsTranslation('5 10') && !T.needsTranslation(''));
   assert.ok(T.isTranslated('Мне нужен доступ к Zoho CRM') && !T.isTranslated('I need access') && !T.isTranslated(''));
   assert.ok(T.INSTRUCTION.length <= 2000); assert.ok(!/transcript_edit/.test(buildUrl({})));
 
   // где резать речь: конец предложения, запятая, предел; короткое и неустоявшееся не режем
   assert.ok(!shouldCut('Okay, sure.', 999) && shouldCut('We need to connect the store to Zoho.', 300) && !shouldCut('We need to connect the store to Zoho.', 100) && !shouldCut('We need to connect the store to', 999));
-  assert.ok(shouldCut('When a new order comes in from the store,', 300) && shouldCut('one two three four five six seven eight nine ten eleven twelve thirteen fourteen', 0));
+  assert.ok(shouldCut('When a new order comes in from the online store on our site,', 300) && !shouldCut('You get the big picture, but one native word', 999) && shouldCut('слово '.repeat(22), 0));
+  // стыки кусков и знаки — примеры с экрана владельца
+  assert.strictEqual(cleanText("It's January 1st，New Year's Day。Happy New Year，Dmitry。"), "It's January 1st, New Year's Day. Happy New Year, Dmitry."); assert.strictEqual(cleanText('You get the big picture, but-'), 'You get the big picture, but'); assert.strictEqual(cleanText('well-known AI-native'), 'well-known AI-native');
+  assert.strictEqual(continued('On the screen?'), 'on the screen?'); assert.strictEqual(continued('Zoho is fine'), 'Zoho is fine'); assert.strictEqual(continued('I see'), 'I see'); assert.strictEqual(continued('На экране?'), 'на экране?');
+  assert.ok(T.needsTranslation('«собеседник» is the other person') && !T.needsTranslation('Подключим Zoho CRM и OpenCart')); assert.strictEqual(T.tidy('что говорит другой человек с-'), 'что говорит другой человек с');
   // эхо из колонок — пример владельца; своя речь на ту же тему — не эхо
   const them0 = "It's a prank, bro, because she's not real. And this is a boaster. In fact, this whole room is fake.";
   assert.ok(isEcho("It's a prank, bro, because she's not real. And this is a boaster. Okay. This whole room is fake.", them0)); assert.ok(!isEcho('I think this room is real, but the prank is fake', them0)); assert.ok(!isEcho('Okay', them0) && isEcho('is fake', them0) && !isEcho('', them0) && !isEcho('Could you repeat that please', ''));
@@ -51,8 +55,9 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
   await wait(() => asked.length === 3 && offs === 1, 'запасной перевод'); await wait(() => conns.filter((c) => c.ws.readyState === 1 && !c.q.has('transcript_edit')).length === 2, 'без инструкции'); them = conns.at(-1); assert.ok(!them.q.has('transcript_edit'));
   them.say({ message_type: 'committed_transcript', text: 'Fourth phrase here.' }); await wait(() => asked.length === 4, 'сразу запасной');
   // говорит без пауз: просим закончить фразу; ответа нет дважды — больше не просим
-  const long = 'we have an online store on OpenCart and we want to connect it with Zoho'; const say = () => cap.onChunk('them', Buffer.alloc(320));
+  const long = 'we have an online store on OpenCart and we want to connect it with Zoho CRM so every new order goes there at once'; const say = () => cap.onChunk('them', Buffer.alloc(320));
   them.onCommit = () => them.say({ message_type: 'committed_transcript', text: long }); await new Promise((r) => setTimeout(r, 1600)); them.say({ message_type: 'partial_transcript', text: long }); await wait(() => { say(); return of('line').some((l) => l.text === long); }, 'разрез'); assert.strictEqual(them.commits, 1); them.commits = 0;
+  them.say({ message_type: 'committed_transcript', text: 'But one word can change it。' }); them.say({ message_type: 'edited_transcript', text: 'x', edited_text: 'x' }); await wait(() => of('line').some((l) => l.text === 'but one word can change it.'), 'стык');
   // эхо в микрофоне не показывается, своё — показывается
   me = conns.filter((c) => c.ws.readyState === 1).find((c) => c !== them); const mine = () => of('line').filter((l) => l.who === 'me').map((l) => l.text); const was = mine().length;
   me.say({ message_type: 'partial_transcript', text: 'we want to connect it with Zoho' }); me.say({ message_type: 'committed_transcript', text: 'We want to connect it with Zoho' }); me.say({ message_type: 'committed_transcript', text: 'Wait, could you repeat that?' });

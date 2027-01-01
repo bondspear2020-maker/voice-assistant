@@ -4,7 +4,8 @@
 const INSTRUCTION =
   'Translate the whole transcript into natural Russian, by meaning, not word for word. ' +
   'Output only the Russian translation, never the original text. Keep names of products and technologies as they are (Zoho, OpenCart, webhook). ' +
-  'The transcript may be a fragment of a longer speech: translate just what is there, do not complete it and do not add a colon at the end. ' +
+  'The transcript may be a fragment of a longer speech: translate just what is there, do not complete it and do not add a colon at the end. Do not add facts that are not there: "to say it" does not mean "in Russian". ' +
+  'If it mixes English with Russian words, still translate the English part. ' +
   'Only if it contains real slang or an idiom that a literal translation would hide, append a note, for example: 💬 touch base — связаться, созвониться. ' +
   'Most transcripts need no note; never explain ordinary words. ' +
   'If the transcript is already in Russian or Ukrainian, leave it unchanged. ' +
@@ -18,7 +19,8 @@ const LOCAL_SYSTEM =
 const letters = (t) => (String(t).match(/\p{L}/gu) || []).length;
 const cyrShare = (t) => (String(t).match(/[а-яёіїєґ]/gi) || []).length / (letters(t) || 1);
 // Русскую и украинскую речь переводить не нужно, цифры и «mm» — тоже.
-const needsTranslation = (text) => letters(text) > 2 && cyrShare(text) < 0.5;
+// Фраза вперемешку («собеседник» is the other person) — переводим: два и больше английских слова, кроме названий с большой буквы.
+const needsTranslation = (text) => letters(text) > 2 && (cyrShare(text) < 0.2 || (String(text).match(/(^|[^\p{L}])[a-z]{2,}(?!\p{L})/gu) || []).length >= 2);
 // Ответ похож на перевод: есть и непустой, и по-русски (названия программ латиницей допустимы).
 const isTranslated = (text) => letters(text) > 0 && cyrShare(text) >= 0.3;
 
@@ -35,7 +37,7 @@ async function translateLocal({ ollama, model, text }) {
 function tidy(text) {
   const [main, ...notes] = String(text).split('💬').map((x) => x.trim());
   const ok = notes.map((n) => n.replace(/^(the expression|выражение)\s*[—:-]\s*/i, '').trim()).filter((n) => /[a-z]/i.test(n) && /[а-яё]/i.test(n));
-  return [main.replace(/\s*:$/, '.'), ...ok.map((n) => '💬 ' + n)].join(' ').trim();
+  return [main.replace(/\s*:$/, '.').replace(/\s*[-–—]+\s*$/, ''), ...ok.map((n) => '💬 ' + n)].join(' ').trim();
 }
 
 module.exports = { tidy, INSTRUCTION, needsTranslation, isTranslated, translateLocal };

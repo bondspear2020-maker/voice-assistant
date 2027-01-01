@@ -4,7 +4,7 @@
 const INSTRUCTION =
   'Translate the whole transcript into natural Russian, by meaning, not word for word. ' +
   'Output only the Russian translation, never the original text. Keep names of products and technologies as they are (Zoho, OpenCart, webhook). ' +
-  'The transcript may be a fragment of a longer speech: translate just what is there, do not complete it and do not add a colon at the end. Do not add facts that are not there: "to say it" does not mean "in Russian". ' +
+  'The transcript is usually a fragment of about five words cut from the middle of live speech; its translation is shown right after the translation of the previous fragment. Translate just these words, in the same order, so that it reads on; do not complete the sentence, do not guess what comes next, do not add a period or a colon at the end. Do not add facts that are not there: "to say it" does not mean "in Russian". ' +
   'If it mixes English with Russian words, still translate the English part. ' +
   'Only if it contains real slang or an idiom that a literal translation would hide, append a note, for example: 💬 touch base — связаться, созвониться. ' +
   'Most transcripts need no note; never explain ordinary words. ' +

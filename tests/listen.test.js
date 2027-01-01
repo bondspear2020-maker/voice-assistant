@@ -18,8 +18,13 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
   assert.ok(T.INSTRUCTION.length <= 2000); assert.ok(!/transcript_edit/.test(buildUrl({})));
 
   // где резать речь: конец предложения, запятая, предел; короткое и неустоявшееся не режем
-  assert.ok(!shouldCut('Okay, sure.', 999) && shouldCut('We need to connect the store to Zoho.', 300) && !shouldCut('We need to connect the store to Zoho.', 100) && !shouldCut('We need to connect the store to', 999));
-  assert.ok(shouldCut('When a new order comes in from the online store on our site,', 300) && !shouldCut('You get the big picture, but one native word', 999) && shouldCut('слово '.repeat(22), 0));
+  assert.ok(!shouldCut('Okay, sure.', 999) && shouldCut('Can you help?', 300) && !shouldCut('Can you help?', 100) && shouldCut('Our sales team uses Zoho', 0) && !shouldCut('Our sales team uses', 999));
+  assert.ok(!shouldCut('I will send you the', 999) && !shouldCut('I need some access to', 999) && shouldCut('I will send you the access', 0) && shouldCut('and it is in the of the', 0)); // на предлоге не рвём, но не дольше 7 слов
+  { const { joinTr, unDot } = require(APP + '/src/stt/listen.js'), { joined } = require(APP + '/src/stt/listen-store.js');
+    assert.strictEqual(unDot('our sales team uses Zoho.', 'our sales team uses Zoho'), 'our sales team uses Zoho'); assert.strictEqual(unDot('Uses Zoho today.', 'Uses Zoho'), 'Uses Zoho today.'); assert.strictEqual(unDot('Help us.', 'Help us.'), 'Help us.');
+    assert.strictEqual(joinTr('Тратит много времени.', 'wastes a lot of time', true), 'тратит много времени'); assert.strictEqual(joinTr('Дмитрий придёт.', 'Dmitriy', true), 'Дмитрий придёт'); assert.strictEqual(joinTr('Мы готовы.', 'We are ready.', false), 'Мы готовы.'); assert.strictEqual(joinTr('CRM готова', 'the system is ready', true), 'CRM готова');
+    assert.deepStrictEqual(joined([{ who: 'them', at: 1, text: 'Our team wastes', tr: 'Наша команда тратит' }, { who: 'them', at: 2, text: 'a lot of time.', tr: 'много времени. 💬 waste — тратить зря' }, { who: 'me', at: 3, text: 'Okay.' }, { who: 'them', at: 4, text: 'Привет.' }, { who: 'them', at: 5, text: 'Bye.', tr: '' }]),
+      [{ who: 'them', at: 1, text: 'Our team wastes a lot of time.', tr: 'Наша команда тратит много времени. 💬 waste — тратить зря' }, { who: 'me', at: 3, text: 'Okay.' }, { who: 'them', at: 4, text: 'Привет. Bye.', tr: 'Привет.' }]); }
   // стыки кусков и знаки — примеры с экрана владельца
   assert.strictEqual(cleanText("It's January 1st，New Year's Day。Happy New Year，Dmitry。"), "It's January 1st, New Year's Day. Happy New Year, Dmitry."); assert.strictEqual(cleanText('You get the big picture, but-'), 'You get the big picture, but'); assert.strictEqual(cleanText('well-known AI-native'), 'well-known AI-native');
   assert.strictEqual(continued('On the screen?'), 'on the screen?'); assert.strictEqual(continued('Zoho is fine'), 'Zoho is fine'); assert.strictEqual(continued('I see'), 'I see'); assert.strictEqual(continued('На экране?'), 'на экране?');
@@ -50,10 +55,10 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
   them.say({ message_type: 'partial_transcript', text: 'We are almost' }); await wait(() => of('partial').some((p) => p.text === 'We are almost'), 'черновик'); const before = conns.length; them.ws.terminate();
   await wait(() => of('line').some((l) => l.text === 'We are almost'), 'фраза при обрыве'); cap.onChunk('them', Buffer.alloc(6400)); await wait(() => conns.length > before && live(true) && live(true).bytes === 6400, 'подключение заново'); them = live(true);
   assert.deepStrictEqual(of('note').map((n) => /пропала|восстановлена/.exec(n.text)[0]), ['пропала', 'восстановлена']);
-  // ElevenLabs трижды вернул английский: переводит запасной, дальше подключение без инструкции
-  for (const t of ['First phrase here.', 'Second phrase here.', 'Third phrase here.']) { them.say({ message_type: 'committed_transcript', text: t }); them.say({ message_type: 'edited_transcript', text: t, edited_text: t }); }
-  await wait(() => asked.length === 3 && offs === 1, 'запасной перевод'); await wait(() => conns.filter((c) => c.ws.readyState === 1 && !c.q.has('transcript_edit')).length === 2, 'без инструкции'); them = conns.at(-1); assert.ok(!them.q.has('transcript_edit'));
-  them.say({ message_type: 'committed_transcript', text: 'Fourth phrase here.' }); await wait(() => asked.length === 4, 'сразу запасной');
+  // ElevenLabs пять раз вернул английский: переводит запасной, дальше подключение без инструкции
+  for (const t of ['First phrase here.', 'Second phrase here.', 'Third phrase here.', 'Another phrase here.', 'One more phrase.']) { them.say({ message_type: 'committed_transcript', text: t }); them.say({ message_type: 'edited_transcript', text: t, edited_text: t }); }
+  await wait(() => asked.length === 5 && offs === 1, 'запасной перевод'); await wait(() => conns.filter((c) => c.ws.readyState === 1 && !c.q.has('transcript_edit')).length === 2, 'без инструкции'); them = conns.at(-1); assert.ok(!them.q.has('transcript_edit'));
+  them.say({ message_type: 'committed_transcript', text: 'Fourth phrase here.' }); await wait(() => asked.length === 6, 'сразу запасной');
   // говорит без пауз: просим закончить фразу; ответа нет дважды — больше не просим
   const long = 'we have an online store on OpenCart and we want to connect it with Zoho CRM so every new order goes there at once'; const say = () => cap.onChunk('them', Buffer.alloc(320));
   them.onCommit = () => them.say({ message_type: 'committed_transcript', text: long }); await new Promise((r) => setTimeout(r, 1600)); them.say({ message_type: 'partial_transcript', text: long }); await wait(() => { say(); return of('line').some((l) => l.text === long); }, 'разрез'); assert.strictEqual(them.commits, 1); them.commits = 0;

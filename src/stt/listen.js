@@ -11,11 +11,14 @@ const MODEL = 'scribe_v3_live';
 const MODEL_OLD = 'scribe_v2_realtime'; // если v3 для ключа недоступна
 const RATE = 16000;
 const QUEUE_MAX = RATE * 2 * 30; // без связи храним последние 30 секунд звука
-// Человек говорит без пауз: режем речь сами, чтобы перевод шёл следом, а не после всей тирады.
-const CUT = { sentence: 7, comma: 12, hard: 22, gapMs: 1500, steadyMs: 250, answerMs: 3000 }; // слов до конца предложения / до запятой / в любом случае
+// Перевод должен идти следом за речью: отдаём её кусками примерно по 5 слов, не дожидаясь конца фразы.
+const CUT = { sentence: 3, comma: 4, words: 5, hard: 7, gapMs: 900, steadyMs: 250, answerMs: 3000 }; // слов: до конца предложения / до запятой / обычный кусок / в любом случае
+// На этих словах кусок не обрываем — ждём ещё одно-два: «I need access to | Zoho» перевести нельзя.
+const HANG = new Set("a an the to of in on at for with from by and or but so if that which who i you we he she it they my your our his her their its this these is are was were be been am do does did have has had will would can could should not don't very more i'm it's we're you're they're i'll we'll и в на с к по за из от для не что а но".split(' '));
 function shouldCut(text, steadyMs) {
-  const n = text.split(/\s+/).filter(Boolean).length;
+  const w = text.split(/\s+/).filter(Boolean), n = w.length;
   if (n >= CUT.hard) return true;
+  if (n >= CUT.words && !HANG.has(w[n - 1].toLowerCase().replace(/’/g, "'"))) return true;
   if (steadyMs < CUT.steadyMs) return false; // знак в конце черновика часто временный — ждём, пока устоится
   return (/[.?!…]["»”']?$/.test(text) && n >= CUT.sentence) || (/[,;:—]$/.test(text) && n >= CUT.comma);
 }
@@ -28,6 +31,14 @@ const SMALL = new Set('a an the and but or so on in at to of for with from by as
 const continued = (t) => t.replace(/^\p{Lu}[\p{L}’']*/u, (w) => (SMALL.has(w.toLowerCase()) ? w.toLowerCase() : w));
 
 // Эхо: без наушников микрофон слышит собеседника из колонок. Сравниваем пары соседних слов.
+// Перевод куска — часть общей фразы: без своей большой буквы в начале и без лишней точки в конце. Имена (есть в оригинале с большой буквы) не трогаем.
+function joinTr(t, src, cont) {
+  let [main, ...notes] = t.split('💬').map((x) => x.trim());
+  if (!/[.?!…]["»”']?$/.test(src)) main = main.replace(/([^.])\.$/, '$1');
+  const names = String(src).split(/\s+/).slice(1).some((w) => /^\p{Lu}/u.test(w) && !/^I\b/.test(w)) || /^(?!I\b)\p{Lu}[^\s]*\s*$/u.test(src);
+  if (cont) main = names ? continued(main) : main.replace(/^[А-ЯЁ](?=[а-яё\s])/, (x) => x.toLowerCase());
+  return [main, ...notes.map((n) => '💬 ' + n)].join(' ').trim();
+}
 const wordsOf = (t) => String(t).toLowerCase().replace(/[’']/g, '').match(/[\p{L}\p{N}]+/gu) || [];
 function isEcho(mine, heard) {
   const a = wordsOf(mine), b = wordsOf(heard);
@@ -39,6 +50,9 @@ function isEcho(mine, heard) {
 }
 const RETRY_MS = [500, 1000, 2000, 4000, 8000];
 // Повторять бесполезно: нужно действие человека.
+// Оборвали речь на полуслове мысли, а распознавание поставило точку само — убираем её: дальше идёт продолжение.
+const bare = (t) => wordsOf(t).join(' ');
+const unDot = (text, draft) => (draft && !/[.?!…]$/.test(draft) && /[^.]\.$/.test(text) && bare(text) === bare(draft) ? text.slice(0, -1) : text);
 const EDIT_WAIT_MS = 7000; // столько ждём перевод от ElevenLabs, потом — запасной
 const FATAL = new Set(['auth_error', 'quota_exceeded', 'unaccepted_terms']);
 
@@ -79,7 +93,7 @@ class LiveStream {
   maybeCut(now = Date.now()) {
     if (this.cutting) { if (now - this.cutAt > CUT.answerMs) { this.cutting = false; this.cutFails++; } return; }
     if (this.o.cut === false || this.cutFails >= 2 || !this.partial || now - this.cutAt < CUT.gapMs || !shouldCut(this.partial, now - this.changedAt)) return;
-    this.cutting = true; this.cutAt = now;
+    this.cutting = true; this.cutAt = now; this.cutText = this.partial;
     this.ws.send(msg(null, true));
   }
 
@@ -117,9 +131,10 @@ class LiveStream {
         return;
       }
       case 'committed_transcript':
-        if (this.cutting) { this.cutting = false; this.cutFails = 0; }
-        this.cutAt = Date.now();
-        this.flush((m.text || '').trim());
+        { const text = (m.text || '').trim(), draft = this.cutting ? this.cutText : '';
+          if (this.cutting) { this.cutting = false; this.cutFails = 0; }
+          this.cutAt = Date.now();
+          this.flush(text, unDot(text, draft)); }
         if (this.onCommit) this.onCommit();
         return;
       case 'edited_transcript': {
@@ -144,10 +159,10 @@ class LiveStream {
   }
 
   // Фраза закончена. Незаконченная при обрыве связи тоже не теряется.
-  flush(text) {
+  flush(text, shown = text) {
     this.partial = '';
     if (!text) { if (!this.done) this.o.onPartial(''); return; }
-    const id = this.o.onFinal(text);
+    const id = this.o.onFinal(shown);
     if (!this.o.edit || !needsTranslation(text)) return;
     if (!this.edit) { this.o.onEdited(id, ''); return; } // ElevenLabs переводить отказался — сразу запасной
     const w = { id, text };
@@ -161,11 +176,11 @@ class LiveStream {
     if (i < 0) return;
     this.waiting.splice(i, 1); clearTimeout(w.timer);
     const ok = isTranslated(out);
-    this.misses = ok ? 0 : this.misses + 1;
+    if (ok) this.misses = 0; else if (wordsOf(w.text).length >= 3) this.misses++; // «Zoho CRM» без перевода — не отказ
     this.o.onEdited(w.id, ok ? out : '');
     if (!this.waiting.length && this.onEditsDone) this.onEditsDone();
-    // Три фразы подряд без перевода: дальше за него не платим — подключаемся без инструкции.
-    if (this.misses >= 3 && this.edit && !this.done) {
+    // Пять кусков подряд без перевода: дальше за него не платим — подключаемся без инструкции.
+    if (this.misses >= 5 && this.edit && !this.done) {
       this.edit = ''; this.o.onEditOff();
       const old = this.ws;
       if (!this.timer) { if (this.partial) this.flush(this.partial); this.connect(); try { old.terminate(); } catch (_) {} }
@@ -221,7 +236,7 @@ class Listener {
     for (const who of ['them', 'me']) {
       c.streams[who] = new LiveStream({
         apiKey, keyterms, edit: who === 'them' ? INSTRUCTION : '', // переводим только собеседника
-        cut: who === 'them', pause: who === 'them' ? 0.8 : 1.2, // ваши слова не переводятся — и резать их незачем
+        cut: who === 'them', pause: who === 'them' ? 0.5 : 1.2, // ваши слова не переводятся — и резать их незачем
         onPartial: (text) => { if (this.cur === c) this.partial(c, who, text); },
         onFinal: (text) => this.final(c, who, text),
         onEdited: (id, text) => this.translated(c, id, text),
@@ -276,7 +291,7 @@ class Listener {
 
   translated(c, id, text) {
     const src = c.texts.get(id); c.texts.delete(id);
-    const nice = (t) => { const x = tidy(cleanText(t)); return c.cont.has(id) ? continued(x) : x; };
+    const nice = (t) => joinTr(tidy(cleanText(t)), src, c.cont.has(id));
     const put = (x, how) => { if (c.rec && x) c.rec.translate(id, x); this.o.emit({ kind: 'tr', id, text: x, how }); };
     if (text) { put(nice(text), 'eleven'); return; }
     // Запасной переводчик работает по очереди: локальная модель не считает две фразы сразу.
@@ -299,4 +314,4 @@ class Listener {
   }
 }
 
-module.exports = { Listener, LiveStream, buildUrl, shouldCut, isEcho, cleanText, continued };
+module.exports = { joinTr, unDot, Listener, LiveStream, buildUrl, shouldCut, isEcho, cleanText, continued };

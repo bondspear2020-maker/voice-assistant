@@ -288,7 +288,7 @@ function saveContacts(list) {
   return clean;
 }
 // Модули (Настройки → Модули): какие подключены.
-const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'payments', 'dorama', 'career'];
+const MODULE_IDS = ['telegram', 'gmail', 'youtube', 'weather', 'imdb', 'twitch', 'cliq', 'eleven', 'messaging', 'payments', 'dorama', 'career'];
 const modulesOn = () => (Array.isArray(loadSettings().modules) ? loadSettings().modules : []).filter((m) => MODULE_IDS.includes(m));
 // Ящик Gmail как он сохранён — для писем-доработок самому себе (они нужны, даже когда модуль Gmail не подключён).
 const mailAccount = () => {
@@ -1740,7 +1740,7 @@ async function speak(text, { cache = true } = {}) {
   return false;
 }
 
-// ---------- Прослушивание разговора (модуль ElevenLabs, src/stt/listen.js) ----------
+// ---------- Прослушивание и перевод разговора (модуль Messaging, src/stt/listen.js) ----------
 // Звук компьютера (собеседник) и микрофон (вы) -> ElevenLabs Scribe -> текст в чат; под репликой собеседника — перевод.
 let listenNoted = false; // о запасном переводе говорим один раз за прослушивание
 function listenNote(text) { if (listenNoted) return; listenNoted = true; send('agent:event', { type: 'listen', kind: 'note', text }); }
@@ -1759,13 +1759,21 @@ const listener = new Listener({
   onStopped: () => send('listen:state', listener.state())
 });
 const LISTEN_NO_TR = 'ElevenLabs не вернул перевод, а локальной модели нет — показываю только оригинал. Модель ставится в Настройках (⚙) → «Распознавание текста».';
+// Название не спрашиваем: дата и время, переименовать можно в истории.
+const listenTitle = (d = new Date()) => 'Разговор ' + d.toLocaleDateString('ru', { day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+// До 1.125.6 прослушивание было частью ElevenLabs: у кого он подключён, Messaging подключаем сам — один раз.
+function migrateMessaging() {
+  const s = loadSettings(); if (s.msgModule) return;
+  s.msgModule = true; if (Array.isArray(s.modules) && s.modules.includes('eleven') && !s.modules.includes('messaging')) s.modules = [...s.modules, 'messaging'];
+  saveSettings(s);
+}
 async function listenStart(title, { audio = true } = {}) {
-  if (!modulesOn().includes('eleven')) return { ok: false, text: 'Подключите модуль ElevenLabs: Настройки (⚙) → «Модули».' };
+  if (!modulesOn().includes('messaging')) return { ok: false, text: 'Подключите модуль Messaging: Настройки (⚙) → «Модули» → «Шаблоны».' };
   if (!getSecret('elevenKey')) { needSettings('Для прослушивания нужен ключ ElevenLabs. Укажите его в настройках (⚙ → Аккаунты).', 'accounts:eleven'); return { ok: false, text: 'Нужен ключ ElevenLabs.' }; }
   stopSpeaking();
   listenNoted = false;
   try {
-    const st = await listener.start({ title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Без названия', apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms(), audio: audio !== false });
+    const st = await listener.start({ title: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || listenTitle(), apiKey: getSecret('elevenKey'), keyterms: scribeKeyterms(), audio: audio !== false });
     send('listen:state', st);
     return { ok: true, ...st };
   } catch (e) {
@@ -3111,7 +3119,8 @@ function registerIpc() {
     if (was.includes('youtube') !== on.includes('youtube')) restartYouTube();
     if (was.includes('twitch') !== on.includes('twitch')) restartTwitchWatch();
     if (was.includes('cliq') !== on.includes('cliq')) restartCliq();
-    if (!on.includes('eleven')) { stopSpeaking(); listener.stop().catch(() => {}); }
+    if (!on.includes('eleven')) stopSpeaking();
+    if (!on.includes('messaging')) listener.stop().catch(() => {});
     if (was.includes('telegram') !== on.includes('telegram')) {
       if (on.includes('telegram')) restartTgWatch();
       else { tg.stopWatch(); try { await tg.disconnect(); } catch (_) {} }
@@ -3348,6 +3357,7 @@ function init() {
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' || (permission === 'display-capture' && listenCapture.owns(wc)));
 
   migratePendingKey();
+  migrateMessaging();
   vosk.setup();
   initZoho();
   setTimeout(restartCliq, 8000);

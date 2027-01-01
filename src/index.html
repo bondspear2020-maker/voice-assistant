@@ -71,13 +71,6 @@
   .user { align-self:flex-end; background:var(--user); }
   .bot { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
   /* Прослушивание: реплика собеседника — на тусклом жёлтом фоне, ваша — без фона */
-  #listenBar { display:flex; align-items:center; gap:8px; padding:8px 14px; border-bottom:1px solid var(--line); font-size:13px; }
-  #listenBar input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; outline:none; }
-  #listenBar input:focus { border-color:var(--accent); }
-  #listenBar b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-  #listenBar .dot { width:9px; height:9px; border-radius:50%; background:var(--rec); flex:none; animation:piBlink 1.6s ease-in-out infinite; }
-  #listenBar time { color:var(--muted); font-variant-numeric:tabular-nums; }
-  @media (prefers-reduced-motion: reduce) { #listenBar .dot { animation:none; } }
   .lis { align-self:stretch; padding:2px 12px; white-space:pre-wrap; word-wrap:break-word; }
   .lis small { display:block; font-size:11px; color:var(--muted); }
   /* собеседник: бледно-жёлтая карточка с тёмным текстом (полупрозрачный жёлтый на тёмном фоне выглядит коричневым) */
@@ -86,17 +79,24 @@
   /* одна речь — одно сообщение; внутри части: перевод сверху и крупно, под ним оригинал мельче */
   .lis .lpart + .lpart { margin-top:10px; }
   .lis .ltr { font-size:20px; line-height:1.35; font-weight:600; margin:2px 0 4px; }
-  #listenBar label { display:flex; align-items:center; gap:5px; color:var(--muted); white-space:nowrap; margin:0; cursor:pointer; }
-  #listenBar input[type=checkbox] { flex:none; margin:0; }
-  /* История разговоров */
-  #hist { position:absolute !important; inset:0; z-index:9 !important; background:var(--bg); display:flex; flex-direction:column; }
+  #btnListen { display:inline-flex; align-items:center; gap:7px; }
+  #btnListen.hide { display:none; }
+  #btnListen i { width:9px; height:9px; border-radius:50%; background:#4a5060; flex:none; }
+  #btnListen time { font-variant-numeric:tabular-nums; }
+  #btnListen[aria-checked=true] { border-color:var(--rec); }
+  #btnListen[aria-checked=true] i { background:var(--rec); animation:piBlink 1.6s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { #btnListen[aria-checked=true] i { animation:none; } }
+  #settings label.check.big { font-size:15px; font-weight:600; padding:6px 0; }
+  #msgHist { display:flex; flex-direction:column; gap:8px; }
+  .hrow { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:10px 12px; }
+  .hrow span { flex:1; min-width:0; }
+  .hrow small { display:block; color:var(--muted); font-size:12px; }
+  /* Сохранённый разговор (поверх настроек) */
+  #hist { position:absolute !important; inset:0; z-index:11 !important; background:var(--bg); display:flex; flex-direction:column; }
   #hist .hbar { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); }
   #hist .hbar b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
   #hist .hbar input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--accent); border-radius:8px; padding:5px 10px; font:inherit; outline:none; }
   #hist .hbody { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
-  #hist .hrow { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:10px 12px; }
-  #hist .hrow span { flex:1; min-width:0; }
-  #hist .hrow small { display:block; color:var(--muted); font-size:12px; }
   #hist .hsub { padding:6px 14px; font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); }
   #hist .hsub span { flex:1; min-width:120px; }
   #hist .hplay { display:flex; align-items:center; gap:8px; padding:8px 14px; border-top:1px solid var(--line); }
@@ -691,14 +691,12 @@
     <span class="hl"><small id="ver"></small><span id="zohoBadge" class="hide" title="Активный проект Zoho. Клик — открыть настройки"></span><span id="modBadges"></span><span id="pipe" title="Визуализация исполнения: шаги последней команды. Двойной клик — очистить"></span></span>
     <span class="btns">
       <button id="btnFull" title="Чат во весь размер (выход — Esc)" aria-label="Чат во весь размер">⛶</button>
-      <button id="btnListen" class="hide" title="Записать разговор текстом в чат: звук компьютера и ваш микрофон">Прослушивание</button>
-      <button id="btnHist" class="hide" title="Сохранённые разговоры: послушать и прочитать">История</button>
+      <button id="btnListen" class="hide" type="button" role="switch" aria-checked="false"></button>
       <button id="btnTunnel" title="Файлы и команды другого компьютера в домашней сети">Туннель</button>
       <button id="btnReset" title="Очистить диалог">Очистить</button>
       <button id="btnSettings" title="Настройки">⚙</button>
     </span>
   </header>
-  <form id="listenBar" class="hide" autocomplete="off"></form>
   <div id="avatarBar"><img id="avatarImg" alt="" title="Клик — сменить скин"><span id="avatarLabel"></span><canvas id="tree" aria-hidden="true"></canvas></div>
   <div id="log"><div class="hint" id="hint">Напишите или скажите (удерживайте Ctrl+Alt) задачу, например:<br>«открой проводник» или «открой загрузки».</div></div>
   <canvas id="tinsel" aria-hidden="true"></canvas>
@@ -738,6 +736,7 @@
       <button type="button" role="tab" id="tab-twitch" data-tab="twitch" hidden aria-controls="pane-twitch" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg><span class="tl">Twitch</span></button>
       <button type="button" role="tab" id="tab-cliq" data-tab="cliq" hidden aria-controls="pane-cliq" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg><span class="tl">Zoho Cliq</span></button>
       <button type="button" role="tab" id="tab-eleven" data-tab="eleven" hidden aria-controls="pane-eleven" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span class="tl">ElevenLabs</span></button>
+      <button type="button" role="tab" id="tab-msg" data-tab="msg" hidden aria-controls="pane-msg" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h11a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M20 9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v3l-4-3h-3a2 2 0 0 1-2-2"/></svg><span class="tl">Messaging</span></button>
       <button type="button" role="tab" id="tab-pay" data-tab="pay" hidden aria-controls="pane-pay" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg><span class="tl">Оплаты</span></button>
       <button type="button" role="tab" id="tab-dorama" data-tab="dorama" hidden aria-controls="pane-dorama" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.6 2.2 1.6 4.4 0 6.5C10.4 7.4 10.4 5.2 12 3z"/><path d="M12 9.5c2.6-.9 4.7-.2 5.9 1.9-2.4.9-4.4.3-5.9-1.9zM12 9.5c-2.6-.9-4.7-.2-5.9 1.9 2.4.9 4.4.3 5.9-1.9z"/><path d="M12 9.5V21M8 21h8"/></svg><span class="tl">Дорамы</span></button>
       <button type="button" role="tab" id="tab-career" data-tab="career" hidden aria-controls="pane-career" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg><span class="tl">Карьера</span></button>
@@ -1089,14 +1088,26 @@
           <div class="src" data-acc="eleven"></div>
         </div>
         <div class="group">
-          <div class="ghead"><b>Прослушивание</b><span>Разговор текстом в главный чат, с переводом</span></div>
-          <div class="row" style="margin-top:0"><button type="button" class="primary" id="btnListenPane">Начать прослушивание</button></div>
-          <small>Слышно всё, что звучит на компьютере (Zoom, Telegram, браузер), и ваш микрофон. Собеседник — на жёлтом фоне: крупно перевод, под ним мельче оригинал. Пользуйтесь наушниками, иначе микрофон запишет собеседника второй раз.</small>
-          <small>Звук уходит в ElevenLabs и оплачивается по времени, даже когда все молчат: примерно 0,5–0,6 $ за час. Разговоры сохраняются в «Историю» только на этом компьютере (около 115 МБ за час звука). Ключу нужно право «Speech to Text». Предупредите собеседника о записи: во многих странах на запись голоса нужно его согласие.</small>
-        </div>
-        <div class="group">
           <div class="ghead"><b>Модуль</b><span>ElevenLabs подключён как модуль из шаблона</span></div>
           <div class="row" style="margin-top:0"><button type="button" id="btnElevenModOff">Отключить модуль</button></div>
+        </div>
+      </section>
+      <section class="pane" id="pane-msg" role="tabpanel" aria-labelledby="tab-msg" hidden>
+        <div class="group">
+          <label class="check big"><input type="checkbox" role="switch" id="msgOn"> Прослушивание и перевод</label>
+          <small id="msgState" role="status"></small>
+          <label class="check"><input type="checkbox" id="msgAudio" checked> Сохранять звук</label>
+          <small>Слышно всё, что звучит на компьютере (Zoom, Telegram, браузер), и ваш микрофон. Включить и выключить можно и кнопкой в шапке чата. Лучше в наушниках.</small>
+          <small>Пока включено, ElevenLabs берёт оплату по времени, даже если все молчат: примерно 0,5–0,6 $ за час. Ключу нужно право «Speech to Text». Предупредите собеседника о записи: во многих странах нужно его согласие.</small>
+          <div class="src" data-acc="eleven"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>История</b><span>Хранится только на этом компьютере</span></div>
+          <div id="msgHist"></div>
+        </div>
+        <div class="group">
+          <div class="ghead"><b>Модуль</b><span>Messaging подключён как модуль из шаблона</span></div>
+          <div class="row" style="margin-top:0"><button type="button" id="btnMsgModOff">Отключить модуль</button></div>
         </div>
       </section>
       <section class="pane" id="pane-pay" role="tabpanel" aria-labelledby="tab-pay" hidden>
@@ -3861,6 +3872,7 @@ const IMDB_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const TWITCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16v11l-4 4h-4l-3 3H7v-3H4z"/><path d="M11 7v4M15 7v4"/></svg>';
 const CLIQ_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h7M8.5 9h5"/></svg>';
 const ELEVEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+const MSG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h11a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M20 9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v3l-4-3h-3a2 2 0 0 1-2-2"/></svg>';
 const PAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5M9 8h3"/></svg>';
 const DORAMA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1.6 2.2 1.6 4.4 0 6.5C10.4 7.4 10.4 5.2 12 3z"/><path d="M12 9.5c2.6-.9 4.7-.2 5.9 1.9-2.4.9-4.4.3-5.9-1.9zM12 9.5c-2.6-.9-4.7-.2-5.9 1.9 2.4.9 4.4.3 5.9-1.9z"/><path d="M12 9.5V21M8 21h8"/></svg>';
 const CAREER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>';
@@ -3881,6 +3893,8 @@ const MOD_TPL = [
     text: 'Прослушивание чатов Cliq: новые сообщения в окне и голосом, отправка голосом «напиши в клик …». Нужен проект Zoho MCP в «Аккаунтах».' },
   { id: 'eleven', name: 'ElevenLabs', tab: 'eleven', icon: ELEVEN_ICON,
     text: 'Озвучивание ответов голосом ElevenLabs: выбор голоса, громкость, модель. Нужен ключ ElevenLabs в «Аккаунтах».' },
+  { id: 'messaging', name: 'Messaging', tab: 'msg', icon: MSG_ICON,
+    text: 'Прослушивание и перевод разговоров: звонки в Zoom, Telegram, браузере — текстом в чат, с переводом. История со звуком. Нужен ключ ElevenLabs в «Аккаунтах».' },
   { id: 'payments', name: 'Оплаты', tab: 'pay', icon: PAY_ICON,
     text: 'Инвойсы по вашему шаблону Google Документа: даты, сумма, номер — и PDF уходит клиенту письмом. Голосом или из окна.' },
   { id: 'dorama', name: 'Дорамы', tab: 'dorama', icon: DORAMA_ICON,
@@ -3960,6 +3974,7 @@ $('btnCliqModOff').onclick = () => modDisconnect('cliq');
 $('btnElevenModOff').onclick = () => modDisconnect('eleven');
 $('btnPayModOff').onclick = () => modDisconnect('payments');
 $('btnDoramaModOff').onclick = () => modDisconnect('dorama');
+$('btnMsgModOff').onclick = () => modDisconnect('messaging');
 $('btnCareerModOff').onclick = () => modDisconnect('career');
 async function modDisconnect(id) {
   const t = MOD_TPL.find((x) => x.id === id);
@@ -4027,6 +4042,7 @@ function showTab(key, focus = false) {
   if (key === 'modules') modShow(modCur);
   modSubs();
   if (key === 'ai') loadSysVolume();
+  if (key === 'msg') histList();
   if (key === 'versions') renderVersions();
   if (key === 'addons') renderLlm();
   if (key === 'cache') renderCache(); // список всегда свежий, а не на момент открытия настроек
@@ -4543,46 +4559,39 @@ async function termTargets() {
 $('termSel').onchange = async () => { await window.api.tunnel('target', $('termSel').value); $('input').focus(); };
 window.addEventListener('focus', termTargets); setInterval(termTargets, 60000); termTargets();
 $('log').addEventListener('click', async (e) => { if (!e.target.classList.contains('termwin')) return; const r = await window.api.tunnel('window'); if (!r.ok) add('err-msg', r.text); });
-// ---------- Прослушивание (модуль ElevenLabs) ----------
-let listenSt = { active: false }, listenForm = false, listenBusy = false, listenTick = null;
+// ---------- Прослушивание и перевод (модуль Messaging) ----------
+let listenSt = { active: false }, listenBusy = false, listenTick = null, listenErr = '';
 const listenLive = { them: null, me: null };
 const listenDur = (s) => { const p = (n) => String(n).padStart(2, '0'); const h = Math.floor(s / 3600); return (h ? h + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60); };
+// Один переключатель в двух местах: в шапке чата и в настройках модуля. Включён — идёт запись и перевод, выключен — разговор сохранён.
 function listenPaint() {
-  const bar = $('listenBar'), on = listenSt.active;
-  $('btnListen').classList.toggle('hide', !modOn.includes('eleven') && !on);
-  $('btnHist').classList.toggle('hide', !modOn.includes('eleven') && !on);
-  bar.classList.toggle('hide', !on && !listenForm);
-  clearInterval(listenTick); bar.textContent = '';
-  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
-  const btn = (text, cls, type) => { const b = el('button', cls, text); b.type = type || 'button'; return b; };
-  if (on) {
-    const t = el('time'), stop = btn(listenBusy ? 'Дописываю…' : 'Остановить', 'rec');
-    const tick = () => { t.textContent = listenDur(Math.max(0, Math.round((Date.now() - listenSt.startedAt) / 1000))); }; tick(); listenTick = setInterval(tick, 1000);
-    stop.onclick = async () => { if (listenBusy) return; listenBusy = true; stop.textContent = 'Дописываю…'; try { await window.api.listenStop(); } finally { listenBusy = false; listenSt = { active: false }; listenPaint(); } };
-    bar.append(el('span', 'dot'), el('b', '', listenSt.title), t, stop);
-  } else if (listenForm) {
-    const inp = el('input'); inp.placeholder = 'Название, например: Звонок по поводу Zoho'; inp.maxLength = 120; inp.setAttribute('aria-label', 'Название прослушивания');
-    const go = btn('Начать', 'primary', 'submit'), no = btn('Отмена');
-    no.onclick = () => { listenForm = false; listenPaint(); };
-    bar.onsubmit = async (e) => {
-      e.preventDefault(); if (listenBusy || listenSt.active) return;
-      listenBusy = true; go.textContent = 'Запускаю…'; inp.disabled = true;
-      let r; try { try { localStorage.setItem('va.listen.audio', snd.checked ? '1' : '0'); } catch (_) {} r = await window.api.listenStart(inp.value, { audio: snd.checked }); } catch (x) { r = { ok: false, text: x.message }; }
-      listenBusy = false;
-      if (r.ok) { histClose(); listenForm = false; listenSt = r; listenPaint(); } else { add('err-msg', r.text); go.textContent = 'Начать'; inp.disabled = false; inp.focus(); }
-    };
-    const lb = el('label'), snd = el('input'); snd.type = 'checkbox'; try { snd.checked = localStorage.getItem('va.listen.audio') !== '0'; } catch (_) { snd.checked = true; }
-    lb.title = 'Без галочки в «Истории» останется только текст'; lb.append(snd, 'Сохранять звук');
-    bar.append(inp, lb, go, no); inp.focus();
-  }
+  const on = listenSt.active, b = $('btnListen'), sw = $('msgOn'), st = $('msgState');
+  b.classList.toggle('hide', !modOn.includes('messaging') && !on);
+  b.setAttribute('aria-checked', on ? 'true' : 'false'); b.disabled = listenBusy; sw.disabled = listenBusy; sw.checked = listenBusy ? !on : on; $('msgAudio').disabled = on || listenBusy;
+  b.title = on ? 'Выключить прослушивание и перевод. Разговор сохранится в истории' : 'Включить прослушивание и перевод: звук компьютера и ваш микрофон';
+  clearInterval(listenTick); listenTick = null; b.textContent = '';
+  const t = mkEl('time'), word = listenBusy ? (on ? 'Сохраняю…' : 'Включаю…') : 'Прослушивание';
+  const tick = () => { const d = listenDur(Math.max(0, Math.round((Date.now() - listenSt.startedAt) / 1000))); t.textContent = d; st.textContent = 'Включено · ' + d + '. Текст и перевод идут в главный чат.'; };
+  b.append(mkEl('i'), word);
+  if (on && !listenBusy) { b.append(t); tick(); listenTick = setInterval(tick, 1000); } else st.textContent = listenBusy ? word : listenErr ? '✗ ' + listenErr : 'Выключено.';
 }
-const listenOpen = () => { if (listenSt.active) return; listenForm = true; listenPaint(); };
-$('btnListen').onclick = () => { if (listenForm && !listenBusy) { listenForm = false; listenPaint(); } else listenOpen(); };
-$('btnListenPane').onclick = () => { $('settings').classList.remove('open'); listenOpen(); };
+async function listenToggle() {
+  if (listenBusy) return;
+  const on = listenSt.active; listenBusy = true; listenErr = ''; listenPaint();
+  try {
+    if (on) { await window.api.listenStop(); listenSt = { active: false }; }
+    else { const r = await window.api.listenStart('', { audio: $('msgAudio').checked }); if (r.ok) listenSt = r; else { listenErr = r.text; add('err-msg', r.text); } }
+  } catch (x) { listenErr = x.message; add('err-msg', x.message); }
+  listenBusy = false; listenPaint(); if (on) histList();
+}
+$('btnListen').onclick = listenToggle;
+$('msgOn').onchange = listenToggle;
+try { $('msgAudio').checked = localStorage.getItem('va.listen.audio') !== '0'; } catch (_) {}
+$('msgAudio').onchange = () => { try { localStorage.setItem('va.listen.audio', $('msgAudio').checked ? '1' : '0'); } catch (_) {} };
 window.api.onListenState((st) => {
-  const began = st.active && !listenSt.active; listenSt = st; if (st.active) listenForm = false;
-  if (began) { botEl = null; add('tool', '🎧 Прослушивание: ' + st.title); }
-  listenPaint();
+  const began = st.active && !listenSt.active, ended = !st.active && listenSt.active; listenSt = st;
+  if (began) { botEl = null; add('tool', '🎧 Прослушивание и перевод включены'); }
+  listenPaint(); if (ended) histList();
 });
 window.api.listenGet().then((st) => { if (st.active) { listenSt = st; listenPaint(); } });
 // Пока говорит один человек, всё дописывается в одно его сообщение; заговорил другой — новое сообщение под ним.
@@ -4643,7 +4652,7 @@ function onListen(ev) {
   else if (ev.kind === 'stop') {
     for (const who of ['them', 'me']) listenDropLive(who);
     if (ev.reason) add('err-msg', ev.reason);
-    add('tool', `🎧 Прослушивание закончено: ${ev.title} · ${listenDur(ev.seconds)}` + (ev.saved ? ' · сохранено в «Историю»' : '')); saveChat();
+    add('tool', `🎧 Прослушивание выключено: ${ev.title} · ${listenDur(ev.seconds)}` + (ev.saved ? ' · сохранено в истории (модуль Messaging)' : '')); saveChat();
   }
 }
 // История: список разговоров -> разговор с плеером. Реплика подсвечивается по ходу звука, нажатие на неё включает звук с этого места.
@@ -4651,19 +4660,21 @@ let histEl = null;
 function histClose() { if (!histEl) return; const a = histEl.querySelector('audio'); if (a) { a.pause(); a.removeAttribute('src'); a.load(); } histEl.remove(); histEl = null; }
 const histBtn = (text, fn, cls) => { const b = mkEl('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
 const histWhen = (at) => new Date(at).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-function histOpen() { histClose(); histEl = mkEl('div'); histEl.id = 'hist'; histEl.setAttribute('role', 'dialog'); histEl.setAttribute('aria-label', 'История разговоров'); $('app').appendChild(histEl); }
+function histOpen() { histClose(); histEl = mkEl('div'); histEl.id = 'hist'; histEl.setAttribute('role', 'dialog'); histEl.setAttribute('aria-label', 'Сохранённый разговор'); $('app').appendChild(histEl); }
+// Список — в настройках модуля Messaging
 async function histList() {
-  const r = await window.api.listenHistory('list'); histOpen(); const h = histEl;
-  const bar = mkEl('div', 'hbar'), body = mkEl('div', 'hbody'); bar.append(mkEl('b', '', 'История разговоров'), histBtn('Закрыть', histClose)); h.append(bar, body);
-  if (!r.ok) body.append(mkEl('div', 'err-msg', r.text));
-  else if (!r.items.length) body.append(mkEl('div', 'hint', 'Здесь появятся разговоры после «Прослушивания».'));
-  for (const it of r.items || []) {
+  const box = $('msgHist'); let r; try { r = await window.api.listenHistory('list'); } catch (e) { r = { ok: false, text: e.message }; }
+  if (!r) return; box.textContent = '';
+  if (!r.ok) { box.append(mkEl('small', '', '✗ ' + r.text)); return; }
+  if (!r.items.length) box.append(mkEl('small', '', 'Пока пусто. Разговор появится здесь, когда вы выключите прослушивание.'));
+  for (const it of r.items) {
     const b = histBtn('', () => histShow(it.id), 'hrow'), t = mkEl('span', '', it.title); t.append(mkEl('small', '', histWhen(it.startedAt) + (it.audio ? '' : ' · только текст')));
-    b.append(t, mkEl('small', '', listenDur(it.seconds))); body.append(b);
+    b.append(t, mkEl('small', '', listenDur(it.seconds))); box.append(b);
   }
 }
+const histBack = () => { histClose(); histList(); };
 async function histShow(id) {
-  const r = await window.api.listenHistory('get', id); if (!r.ok) { if (histEl) histEl.querySelector('.hbody').prepend(mkEl('div', 'err-msg', r.text)); return; }
+  const r = await window.api.listenHistory('get', id); if (!r.ok) { $('msgHist').prepend(mkEl('small', '', '✗ ' + r.text)); return; }
   histOpen(); const h = histEl, bar = mkEl('div', 'hbar'), sub = mkEl('div', 'hsub'), body = mkEl('div', 'hbody'), name = mkEl('b', '', r.title), info = mkEl('span', '', histWhen(r.startedAt) + ' · ' + listenDur(r.seconds));
   const act = async (op, done) => { const x = await window.api.listenHistory(op, id); if (!x.ok) info.textContent = '✗ ' + x.text; else if (!x.canceled) info.textContent = done; };
   const ren = histBtn('Переименовать', () => {
@@ -4671,8 +4682,8 @@ async function histShow(id) {
     const end = async (save) => { if (ended) return; ended = true; if (save && i.value.trim()) { const x = await window.api.listenHistory('rename', id, i.value); if (x.ok) name.textContent = x.title; else info.textContent = '✗ ' + x.text; } i.replaceWith(name); };
     i.onkeydown = (e) => { if (e.key === 'Enter') end(true); if (e.key === 'Escape') { e.stopPropagation(); end(false); } }; i.onblur = () => end(true);
   });
-  const del = histBtn('Удалить', async () => { if (!confirm(`Удалить разговор «${name.textContent}» вместе со звуком? Вернуть его будет нельзя.`)) return; const a = h.querySelector('audio'); if (a) { a.pause(); a.removeAttribute('src'); a.load(); } const x = await window.api.listenHistory('remove', id); if (x.ok) histList(); else info.textContent = '✗ ' + x.text; });
-  bar.append(histBtn('←', histList), name, ren, histBtn('Закрыть', histClose)); bar.firstChild.setAttribute('aria-label', 'К списку');
+  const del = histBtn('Удалить', async () => { if (!confirm(`Удалить разговор «${name.textContent}» вместе со звуком? Вернуть его будет нельзя.`)) return; const a = h.querySelector('audio'); if (a) { a.pause(); a.removeAttribute('src'); a.load(); } const x = await window.api.listenHistory('remove', id); if (x.ok) histBack(); else info.textContent = '✗ ' + x.text; });
+  bar.append(histBtn('←', histBack), name, ren); bar.firstChild.setAttribute('aria-label', 'Назад к истории'); bar.firstChild.title = 'Назад к истории';
   sub.append(info); if (r.url) sub.append(histBtn('Сохранить звук', () => act('audio', 'Звук сохранён.'))); sub.append(histBtn('Сохранить текст', () => act('text', 'Текст сохранён.')), del);
   h.append(bar, sub, body);
   const parts = []; let msg = null, who = '';
@@ -4691,8 +4702,7 @@ async function histShow(id) {
   a.ontimeupdate = () => { let c = null; for (const x of order) { if (x.t <= a.currentTime + 0.05) c = x; else break; } if (c === on) return; if (on) on.p.classList.remove('on'); on = c; if (c) { c.p.classList.add('on'); if (!a.paused) c.p.scrollIntoView({ block: 'nearest' }); } };
   for (const { t, p } of parts) { const go = () => { a.currentTime = t; a.play().catch(() => {}); }; p.tabIndex = 0; p.setAttribute('role', 'button'); p.title = 'Слушать с ' + listenDur(Math.floor(t)); p.onclick = () => { if (!String(getSelection())) go(); }; p.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
 }
-$('btnHist').onclick = () => { if (histEl) histClose(); else histList(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && histEl && !$('settings').classList.contains('open')) { e.stopPropagation(); histClose(); } }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && histEl && e.target.tagName !== 'INPUT') { e.stopImmediatePropagation(); histBack(); } }, true);
 window.api.onEvent((ev) => {
   if (ev.type === 'pipe') { onPipe(ev); return; }
   if (ev.type === 'listen') { onListen(ev); return; }

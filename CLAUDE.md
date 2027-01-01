@@ -15,6 +15,7 @@
 - Модули: `mail.js` (Gmail), `weather.js` + `weather-fx.js` (погода и живой фон), `watch.js` («Что посмотреть?», IMDb), `devrequests.js` (доработки голосом),
   `avatars.js` + `src/avatar-packs/` (скинпаки), `youtube.js`, `twitch-*.js`, `telegram.js`, `tts.js`, `stt/`,
   `tunnel.js` + `sftp-client.js` («Туннель»: файлы и команды ноутбуков домашней сети через системный OpenSSH),
+  `stt/listen*.js` (модуль Messaging: прослушивание и перевод разговоров, история),
   `terminal.js` (команды терминала прямо в чате), `archive.js` (архивы в туннеле) и др.
 - `tools/avatars/` — генераторы скинпаков (Python: cairosvg, Pillow, numpy, scipy). `tests/` — проверки.
 

@@ -12,10 +12,18 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
     ws.on('message', (m) => { const j = JSON.parse(m); assert.strictEqual(j.sample_rate, 16000); c.bytes += Buffer.from(j.audio_base_64, 'base64').length; if (j.commit) { c.commits++; if (c.onCommit) c.onCommit(); } });
     const bad = gate(q); if (bad) { c.say({ message_type: 'invalid_request', error: bad }); ws.close(); } else c.say({ message_type: 'session_started' });
   });
-  const { Listener, buildUrl } = require(APP + '/src/stt/listen.js'); const T = require(APP + '/src/stt/translate.js');
+  const { Listener, buildUrl, shouldCut, isEcho } = require(APP + '/src/stt/listen.js'); const T = require(APP + '/src/stt/translate.js');
   assert.ok(T.needsTranslation("Let's touch base") && !T.needsTranslation('Давай созвонимся по Zoho') && !T.needsTranslation('5 10') && !T.needsTranslation(''));
   assert.ok(T.isTranslated('Мне нужен доступ к Zoho CRM') && !T.isTranslated('I need access') && !T.isTranslated(''));
   assert.ok(T.INSTRUCTION.length <= 2000); assert.ok(!/transcript_edit/.test(buildUrl({})));
+
+  // где резать речь: конец предложения, запятая, предел; короткое и неустоявшееся не режем
+  assert.ok(!shouldCut('Okay, sure.', 999) && shouldCut('We need to connect the store to Zoho.', 300) && !shouldCut('We need to connect the store to Zoho.', 100) && !shouldCut('We need to connect the store to', 999));
+  assert.ok(shouldCut('When a new order comes in from the store,', 300) && shouldCut('one two three four five six seven eight nine ten eleven twelve thirteen fourteen', 0));
+  // эхо из колонок — пример владельца; своя речь на ту же тему — не эхо
+  const them0 = "It's a prank, bro, because she's not real. And this is a boaster. In fact, this whole room is fake.";
+  assert.ok(isEcho("It's a prank, bro, because she's not real. And this is a boaster. Okay. This whole room is fake.", them0)); assert.ok(!isEcho('I think this room is real, but the prank is fake', them0)); assert.ok(!isEcho('Okay', them0) && isEcho('is fake', them0) && !isEcho('', them0) && !isEcho('Could you repeat that please', ''));
+  assert.strictEqual(T.tidy('Вся комната — фейк: 💬 the expression — «fake» — подделка'), 'Вся комната — фейк. 💬 «fake» — подделка'); assert.strictEqual(T.tidy('Привет. 💬 просто слово'), 'Привет.');
 
   const ev = []; let cap, stops = 0, offs = 0; const asked = [];
   const capture = { start: async (c) => { cap = c; return { micError: capture.mic || '' }; }, stop: async () => { stops++; } };
@@ -42,6 +50,13 @@ const wait = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) retur
   for (const t of ['First phrase here.', 'Second phrase here.', 'Third phrase here.']) { them.say({ message_type: 'committed_transcript', text: t }); them.say({ message_type: 'edited_transcript', text: t, edited_text: t }); }
   await wait(() => asked.length === 3 && offs === 1, 'запасной перевод'); await wait(() => conns.filter((c) => c.ws.readyState === 1 && !c.q.has('transcript_edit')).length === 2, 'без инструкции'); them = conns.at(-1); assert.ok(!them.q.has('transcript_edit'));
   them.say({ message_type: 'committed_transcript', text: 'Fourth phrase here.' }); await wait(() => asked.length === 4, 'сразу запасной');
+  // говорит без пауз: просим закончить фразу; ответа нет дважды — больше не просим
+  const long = 'we have an online store on OpenCart and we want to connect it with Zoho'; const say = () => cap.onChunk('them', Buffer.alloc(320));
+  them.onCommit = () => them.say({ message_type: 'committed_transcript', text: long }); await new Promise((r) => setTimeout(r, 1600)); them.say({ message_type: 'partial_transcript', text: long }); await wait(() => { say(); return of('line').some((l) => l.text === long); }, 'разрез'); assert.strictEqual(them.commits, 1); them.commits = 0;
+  // эхо в микрофоне не показывается, своё — показывается
+  me = conns.filter((c) => c.ws.readyState === 1).find((c) => c !== them); const mine = () => of('line').filter((l) => l.who === 'me').map((l) => l.text); const was = mine().length;
+  me.say({ message_type: 'partial_transcript', text: 'we want to connect it with Zoho' }); me.say({ message_type: 'committed_transcript', text: 'We want to connect it with Zoho' }); me.say({ message_type: 'committed_transcript', text: 'Wait, could you repeat that?' });
+  await wait(() => mine().length === was + 1, 'своя реплика'); assert.strictEqual(mine().at(-1), 'Wait, could you repeat that?'); assert.ok(!of('partial').some((p) => p.who === 'me' && p.text)); assert.strictEqual(of('note').filter((n) => /колонок/.test(n.text)).length, 1);
   // остановка дописывает последнюю фразу
   them.say({ message_type: 'partial_transcript', text: 'Talk to you' }); await wait(() => of('partial').some((p) => p.text === 'Talk to you'), 'последний черновик'); them.onCommit = () => them.say({ message_type: 'committed_transcript', text: 'Talk to you soon.' });
   await L.stop(); assert.ok(of('line').some((l) => l.text === 'Talk to you soon.')); assert.strictEqual(them.commits, 1); assert.strictEqual(ev.filter((e) => e.kind === 'stop').length, 1); assert.ok(!L.active && stops >= 1); assert.strictEqual(await L.stop(), false);

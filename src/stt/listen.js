@@ -4,21 +4,39 @@
 // Каждый голос (собеседник / вы) — отдельное соединение, поэтому видно, кто говорит.
 const WebSocket = require('ws');
 const { ERRORS } = require('./scribe');
-const { INSTRUCTION, needsTranslation, isTranslated } = require('./translate');
+const { INSTRUCTION, needsTranslation, isTranslated, tidy } = require('./translate');
 
 const BASE = () => process.env.VA_STT_WS_URL || 'wss://api.elevenlabs.io';
 const MODEL = 'scribe_v3_live';
 const MODEL_OLD = 'scribe_v2_realtime'; // если v3 для ключа недоступна
 const RATE = 16000;
 const QUEUE_MAX = RATE * 2 * 30; // без связи храним последние 30 секунд звука
-const LONG_MS = 15000; // говорят без паузы дольше — фиксируем сами, чтобы текст не копился
+// Человек говорит без пауз: режем речь сами, чтобы перевод шёл следом, а не после всей тирады.
+const CUT = { sentence: 7, comma: 9, hard: 14, gapMs: 1500, steadyMs: 250, answerMs: 3000 }; // слов до конца предложения / до запятой / в любом случае
+function shouldCut(text, steadyMs) {
+  const n = text.split(/\s+/).filter(Boolean).length;
+  if (n >= CUT.hard) return true;
+  if (steadyMs < CUT.steadyMs) return false; // знак в конце черновика часто временный — ждём, пока устоится
+  return (/[.?!…]["»”']?$/.test(text) && n >= CUT.sentence) || (/[,;:—]$/.test(text) && n >= CUT.comma);
+}
+
+// Эхо: без наушников микрофон слышит собеседника из колонок. Сравниваем пары соседних слов.
+const wordsOf = (t) => String(t).toLowerCase().replace(/[’']/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+function isEcho(mine, heard) {
+  const a = wordsOf(mine), b = wordsOf(heard);
+  if (!a.length || !b.length) return false;
+  if (a.length < 3) return ` ${b.slice(-25).join(' ')} `.includes(` ${a.join(' ')} `);
+  const pairs = new Set(b.slice(1).map((w, i) => b[i] + ' ' + w));
+  let hit = 0; for (let i = 1; i < a.length; i++) if (pairs.has(a[i - 1] + ' ' + a[i])) hit++;
+  return hit / (a.length - 1) >= 0.5;
+}
 const RETRY_MS = [500, 1000, 2000, 4000, 8000];
 // Повторять бесполезно: нужно действие человека.
 const EDIT_WAIT_MS = 7000; // столько ждём перевод от ElevenLabs, потом — запасной
 const FATAL = new Set(['auth_error', 'quota_exceeded', 'unaccepted_terms']);
 
 function buildUrl({ model = MODEL, keyterms = [], edit = '' } = {}) {
-  const p = new URLSearchParams({ model_id: model, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: '0.7' });
+  const p = new URLSearchParams({ model_id: model, audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: '0.6' });
   for (const t of keyterms) p.append('keyterms', t);
   if (edit) p.append('transcript_edit', edit); // +30% к цене распознавания
   return `${BASE()}/v1/speech-to-text/realtime?${p}`;
@@ -34,7 +52,7 @@ class LiveStream {
     this.keyterms = o.keyterms || [];
     this.edit = o.edit || ''; this.waiting = []; this.misses = 0; // фразы, ждущие перевода: { id, text, timer }
     this.queue = []; this.queued = 0;
-    this.partial = ''; this.since = 0;
+    this.partial = ''; this.changedAt = 0; this.cutAt = 0; this.cutting = false; this.cutFails = 0;
     this.tries = 0; this.lost = false; this.done = false; this.started = false;
     this.connect();
   }
@@ -43,16 +61,24 @@ class LiveStream {
     if (this.done) return;
     if (this.started && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(msg(buf));
-      if (this.partial && Date.now() - this.since > LONG_MS) { this.since = Date.now(); this.ws.send(msg(null, true)); }
+      this.maybeCut();
       return;
     }
     this.queue.push(buf); this.queued += buf.length;
     while (this.queued > QUEUE_MAX) this.queued -= this.queue.shift().length;
   }
 
+  // Сервер просьбу закончить фразу может не принять: дважды не ответил — больше не режем, остаются паузы.
+  maybeCut(now = Date.now()) {
+    if (this.cutting) { if (now - this.cutAt > CUT.answerMs) { this.cutting = false; this.cutFails++; } return; }
+    if (this.cutFails >= 2 || !this.partial || now - this.cutAt < CUT.gapMs || !shouldCut(this.partial, now - this.changedAt)) return;
+    this.cutting = true; this.cutAt = now;
+    this.ws.send(msg(null, true));
+  }
+
   connect() {
     const ws = new WebSocket(buildUrl({ model: this.model, keyterms: this.keyterms, edit: this.edit }), { headers: { 'xi-api-key': this.o.apiKey }, handshakeTimeout: 8000 });
-    this.ws = ws; this.started = false;
+    this.ws = ws; this.started = false; this.cutting = false;
     const mine = () => this.ws === ws && !this.done;
     ws.on('unexpected-response', (_q, res) => {
       const c = res.statusCode;
@@ -78,12 +104,14 @@ class LiveStream {
         return;
       case 'partial_transcript': {
         const t = (m.text || '').trim();
-        if (t && !this.partial) this.since = Date.now();
+        if (t !== this.partial) this.changedAt = Date.now();
         this.partial = t;
         if (!this.done) this.o.onPartial(t);
         return;
       }
       case 'committed_transcript':
+        if (this.cutting) { this.cutting = false; this.cutFails = 0; }
+        this.cutAt = Date.now();
         this.flush((m.text || '').trim());
         if (this.onCommit) this.onCommit();
         return;
@@ -110,7 +138,7 @@ class LiveStream {
 
   // Фраза закончена. Незаконченная при обрыве связи тоже не теряется.
   flush(text) {
-    this.partial = ''; this.since = 0;
+    this.partial = '';
     if (!text) { if (!this.done) this.o.onPartial(''); return; }
     const id = this.o.onFinal(text);
     if (!this.o.edit || !needsTranslation(text)) return;
@@ -139,6 +167,7 @@ class LiveStream {
 
   retry(why) {
     if (this.done || this.timer) return;
+    if (this.cutting) { this.cutting = false; this.cutFails++; } // связь закрыли в ответ на нашу просьбу
     const dead = this.ws; this.started = false;
     if (this.partial) this.flush(this.partial);
     if (this.tries >= RETRY_MS.length) { this.fatal('Нет связи с ElevenLabs' + (why ? ': ' + why : '') + '.'); return; }
@@ -180,13 +209,13 @@ class Listener {
 
   async start({ title, apiKey, keyterms = [] }) {
     if (this.cur) throw new Error('Прослушивание уже идёт.');
-    const c = { title, startedAt: Date.now(), streams: {}, texts: new Map(), chain: Promise.resolve() };
+    const c = { title, startedAt: Date.now(), streams: {}, texts: new Map(), chain: Promise.resolve(), heard: [], now: '', themAt: 0 };
     this.cur = c;
     for (const who of ['them', 'me']) {
       c.streams[who] = new LiveStream({
         apiKey, keyterms, edit: who === 'them' ? INSTRUCTION : '', // переводим только собеседника
-        onPartial: (text) => { if (this.cur === c) this.o.emit({ kind: 'partial', who, text }); },
-        onFinal: (text) => { const id = ++this.seq; c.texts.set(id, text); this.o.emit({ kind: 'line', id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) }); return id; },
+        onPartial: (text) => { if (this.cur === c) this.partial(c, who, text); },
+        onFinal: (text) => this.final(c, who, text),
         onEdited: (id, text) => this.translated(c, id, text),
         onEditOff: () => { if (this.o.onEditOff) this.o.onEditOff(); },
         onFatal: (e) => { if (this.cur === c) this.stop(e.message); },
@@ -210,11 +239,30 @@ class Listener {
     return this.state();
   }
 
+  // Что собеседник говорил за последние секунды — с этим сравниваем микрофон.
+  recent(c) { const from = Date.now() - 20000; c.heard = c.heard.filter((h) => h.at > from); return c.heard.map((h) => h.text).join(' ') + ' ' + c.now; }
+
+  partial(c, who, text) {
+    if (who === 'them') { c.now = text; if (text) c.themAt = Date.now(); } else if (text && (wordsOf(text).length < 3 || isEcho(text, this.recent(c)))) return; // похоже на эхо или рано судить
+    this.o.emit({ kind: 'partial', who, text });
+  }
+
+  final(c, who, text) {
+    const id = ++this.seq;
+    const line = () => this.o.emit({ kind: 'line', id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) });
+    if (who === 'them') { c.now = ''; c.themAt = Date.now(); c.heard.push({ text, at: Date.now() }); c.texts.set(id, text); line(); return id; }
+    const drop = () => { if (!isEcho(text, this.recent(c))) return false; this.o.emit({ kind: 'partial', who, text: '' }); if (!c.echo) { c.echo = true; this.o.emit({ kind: 'note', text: 'Микрофон слышит собеседника из колонок: эти повторы убираю. В наушниках будет точнее.' }); } return true; };
+    if (drop()) return id;
+    // Собеседник только что говорил, а его текст мог ещё не дойти: проверяем ещё раз чуть позже.
+    if (Date.now() - c.themAt < 3000 || !c.heard.length) { const p = new Promise((r) => setTimeout(() => { if (!drop()) line(); r(); }, 1200)); (c.holds = c.holds || []).push(p); } else line();
+    return id;
+  }
+
   translated(c, id, text) {
     const src = c.texts.get(id); c.texts.delete(id);
-    if (text) { this.o.emit({ kind: 'tr', id, text, how: 'eleven' }); return; }
+    if (text) { this.o.emit({ kind: 'tr', id, text: tidy(text), how: 'eleven' }); return; }
     // Запасной переводчик работает по очереди: локальная модель не считает две фразы сразу.
-    c.chain = c.chain.then(() => this.o.fallback(src)).then((t) => this.o.emit({ kind: 'tr', id, text: t || '', how: 'local' })).catch(() => this.o.emit({ kind: 'tr', id, text: '', how: 'none' }));
+    c.chain = c.chain.then(() => this.o.fallback(src)).then((t) => this.o.emit({ kind: 'tr', id, text: t ? tidy(t) : '', how: 'local' })).catch(() => this.o.emit({ kind: 'tr', id, text: '', how: 'none' }));
   }
 
   async stop(reason = '') {
@@ -224,6 +272,7 @@ class Listener {
     this.cur = null;
     await this.o.capture.stop().catch(() => {});
     await Promise.all(Object.values(c.streams).map((s) => s.finish()));
+    await Promise.all(c.holds || []);
     if (!c.ready) return true; // ещё не началось: причину вернёт start()
     this.o.emit({ kind: 'stop', title: c.title, seconds: Math.round((Date.now() - c.startedAt) / 1000), reason });
     if (this.o.onStopped) this.o.onStopped();
@@ -231,4 +280,4 @@ class Listener {
   }
 }
 
-module.exports = { Listener, LiveStream, buildUrl };
+module.exports = { Listener, LiveStream, buildUrl, shouldCut, isEcho };

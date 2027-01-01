@@ -80,13 +80,16 @@
   @media (prefers-reduced-motion: reduce) { #listenBar .dot { animation:none; } }
   .lis { align-self:stretch; padding:2px 12px; white-space:pre-wrap; word-wrap:break-word; }
   .lis small { display:block; font-size:11px; color:var(--muted); }
-  .lis.them { background:rgba(230,195,92,.15); border-radius:8px; padding:8px 12px; }
-  .lis.them small { color:#e6c35c; }
-  /* перевод — сверху и крупно, оригинал — под ним и мельче */
+  /* собеседник: бледно-жёлтая карточка с тёмным текстом (полупрозрачный жёлтый на тёмном фоне выглядит коричневым) */
+  .lis.them { background:#efe08a; color:#211c06; border-radius:8px; padding:8px 12px; }
+  .lis.them small { color:#6b5a12; }
+  /* одна речь — одно сообщение; внутри части: перевод сверху и крупно, под ним оригинал мельче */
+  .lis .lpart + .lpart { margin-top:10px; }
   .lis .ltr { font-size:20px; line-height:1.35; font-weight:600; margin:2px 0 4px; }
-  .lis.them .lsrc { font-size:13px; line-height:1.4; color:var(--muted); }
-  .lis.them.notr .lsrc { font-size:inherit; color:var(--text); } /* перевода нет — оригинал обычным размером */
-  .lis .lsl { font-size:12px; color:var(--muted); margin-top:3px; }
+  .lis .ltr:empty, .lis .lsrc:empty { display:none; }
+  .lis.them .lsrc { font-size:13px; line-height:1.4; color:#5a4f1e; }
+  .lis .lsrc .now { opacity:.8; }
+  .lis .lsl { font-size:12px; color:#5a4f1e; margin-top:3px; }
   .tool { align-self:flex-start; font-size:12px; color:var(--muted); font-family:Consolas, monospace; }
   .tool.err { color:#e07a7a; }
   .cost { align-self:flex-start; font-size:11px; color:var(--muted); opacity:.7; margin-top:-6px; }
@@ -4558,35 +4561,63 @@ window.api.onListenState((st) => {
   listenPaint();
 });
 window.api.listenGet().then((st) => { if (st.active) { listenSt = st; listenPaint(); } });
-function listenRow(who, when) {
-  const el = add('lis ' + who, ''); const h = document.createElement('small'); h.textContent = (who === 'them' ? 'Собеседник' : 'Вы') + (when ? ' · ' + when : '');
-  const src = document.createElement('div'); src.className = 'lsrc'; el.append(h, src); return el;
+// Пока говорит один человек, всё дописывается в одно его сообщение; заговорил другой — новое сообщение под ним.
+// Внутри длинной речи — части примерно по 45 слов: иначе свежий перевод уехал бы вверх над длинным оригиналом.
+const LPART_WORDS = 45;
+const mkEl = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; };
+const listenLast = () => { const all = log.querySelectorAll('.lis'); return all[all.length - 1] || null; };
+function listenMsg(who) { // последнее сообщение, если оно того же человека и из этого прослушивания, иначе новое
+  const last = listenLast();
+  if (last && last.classList.contains(who) && last.dataset.run === String(listenSt.startedAt)) return last;
+  const el = add('lis ' + who, ''); el.dataset.run = listenSt.startedAt; el.append(mkEl('small', '', who === 'them' ? 'Собеседник' : 'Вы')); return el;
+}
+function listenPart(msg) {
+  const parts = msg.querySelectorAll('.lpart'), p = parts[parts.length - 1];
+  if (p && p.querySelector('.lsrc').textContent.split(/\s+/).length < LPART_WORDS) return p;
+  const n = mkEl('div', 'lpart'); n.append(mkEl('div', 'ltr'), mkEl('div', 'lsrc')); msg.appendChild(n); return n;
+}
+const listenHead = (msg, when) => { msg.querySelector('small').textContent = (msg.classList.contains('them') ? 'Собеседник' : 'Вы') + ' · ' + when; };
+// Убрать черновик; пустую часть и пустое сообщение — тоже. Если после этого рядом две речи одного человека — соединить.
+function listenDropLive(who) {
+  const sp = listenLive[who]; listenLive[who] = null; if (!sp || !sp.isConnected) return;
+  const part = sp.closest('.lpart'), msg = sp.closest('.lis'); sp.remove();
+  if (!part.querySelector('.lsrc').childNodes.length) part.remove();
+  if (msg.querySelector('.lpart')) return;
+  const prev = msg.previousElementSibling, next = msg.nextElementSibling; msg.remove();
+  if (prev && next && prev.matches('.lis') && next.matches('.lis') && prev.className === next.className && prev.dataset.run === next.dataset.run) { prev.append(...next.querySelectorAll('.lpart')); next.remove(); }
 }
 function onListen(ev) {
   if (ev.kind === 'partial') {
-    let el = listenLive[ev.who];
-    if (!ev.text) { if (el) el.remove(); listenLive[ev.who] = null; return; }
-    if (!el || !el.isConnected) { el = listenLive[ev.who] = listenRow(ev.who, 'говорит сейчас'); el.classList.add('live'); }
-    el.querySelector('.lsrc').textContent = ev.text;
+    let sp = listenLive[ev.who];
+    if (!ev.text) { listenDropLive(ev.who); return; }
+    if (!sp || !sp.isConnected) {
+      const msg = listenMsg(ev.who); sp = listenLive[ev.who] = mkEl('span', 'now'); listenPart(msg).querySelector('.lsrc').append(sp);
+      if (!/\d/.test(msg.querySelector('small').textContent)) listenHead(msg, 'говорит сейчас');
+    }
+    sp.textContent = ev.text + ' ';
   } else if (ev.kind === 'line') {
     botEl = null;
-    let el = listenLive[ev.who]; listenLive[ev.who] = null;
-    if (!el || !el.isConnected) el = listenRow(ev.who);
-    el.classList.remove('live'); el.dataset.lid = ev.id;
-    el.querySelector('small').textContent = (ev.who === 'them' ? 'Собеседник' : 'Вы') + ' · ' + new Date(ev.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
-    el.querySelector('.lsrc').textContent = ev.text;
-    if (ev.who === 'them' && !ev.tr) el.classList.add('notr'); // русская речь: переводить нечего
+    let sp = listenLive[ev.who]; listenLive[ev.who] = null;
+    if (!sp || !sp.isConnected) { sp = mkEl('span'); listenPart(listenMsg(ev.who)).querySelector('.lsrc').append(sp); }
+    const part = sp.closest('.lpart'), msg = sp.closest('.lis');
+    sp.className = ''; sp.textContent = ev.text + ' ';
+    if (!msg.dataset.at) { msg.dataset.at = ev.at; listenHead(msg, new Date(ev.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })); }
+    if (ev.who === 'them') { // место под перевод — сразу, по порядку речи: переводы приходят вразнобой
+      const t = mkEl('span', '', ev.tr ? '… ' : ev.text + ' '); t.dataset.lid = ev.id; part.querySelector('.ltr').append(t);
+      if (!ev.tr) sp.remove(); // русская речь: переводить нечего, показываем один раз
+    }
     saveChat();
   } else if (ev.kind === 'tr') {
-    const all = log.querySelectorAll(`.lis[data-lid="${ev.id}"]`), el = all[all.length - 1]; if (!el) return;
-    if (!ev.text) { el.classList.add('notr'); saveChat(); return; }
-    const [main, ...notes] = ev.text.split('💬').map((x) => x.trim()).filter(Boolean);
-    const t = document.createElement('div'); t.className = 'ltr'; t.textContent = main || ''; el.insertBefore(t, el.querySelector('.lsrc'));
-    for (const n of notes) { const d = document.createElement('div'); d.className = 'lsl'; d.textContent = '💬 ' + n; el.appendChild(d); }
+    const all = log.querySelectorAll(`.ltr [data-lid="${ev.id}"]`), t = all[all.length - 1]; if (!t) return;
+    const [main, ...notes] = ev.text.split('💬').map((x) => x.trim());
+    t.textContent = main ? main + ' ' : '';
+    const part = t.closest('.lpart'), have = [...part.querySelectorAll('.lsl')].map((x) => x.textContent);
+    if (!main && ![...part.querySelectorAll('.ltr span')].some((x) => x.textContent.trim())) part.querySelector('.ltr').textContent = '';
+    for (const n of notes) if (n && !have.includes('💬 ' + n)) part.append(mkEl('div', 'lsl', '💬 ' + n));
     saveChat();
   } else if (ev.kind === 'note') add('tool', ev.text);
   else if (ev.kind === 'stop') {
-    for (const who of ['them', 'me']) { if (listenLive[who]) listenLive[who].remove(); listenLive[who] = null; }
+    for (const who of ['them', 'me']) listenDropLive(who);
     if (ev.reason) add('err-msg', ev.reason);
     add('tool', `🎧 Прослушивание закончено: ${ev.title} · ${listenDur(ev.seconds)}`); saveChat();
   }

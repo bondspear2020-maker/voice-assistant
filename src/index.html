@@ -82,9 +82,11 @@
   .lis small { display:block; font-size:11px; color:var(--muted); }
   .lis.them { background:rgba(230,195,92,.15); border-radius:8px; padding:8px 12px; }
   .lis.them small { color:#e6c35c; }
-  .lis .ltr { font-weight:600; margin-top:2px; }
+  /* перевод — сверху и крупно, оригинал — под ним и мельче */
+  .lis .ltr { font-size:20px; line-height:1.35; font-weight:600; margin:2px 0 4px; }
+  .lis.them .lsrc { font-size:13px; line-height:1.4; color:var(--muted); }
+  .lis.them.notr .lsrc { font-size:inherit; color:var(--text); } /* перевода нет — оригинал обычным размером */
   .lis .lsl { font-size:12px; color:var(--muted); margin-top:3px; }
-  .lis.live .lsrc { opacity:.75; }
   .tool { align-self:flex-start; font-size:12px; color:var(--muted); font-family:Consolas, monospace; }
   .tool.err { color:#e07a7a; }
   .cost { align-self:flex-start; font-size:11px; color:var(--muted); opacity:.7; margin-top:-6px; }
@@ -1065,7 +1067,7 @@
         <div class="group">
           <div class="ghead"><b>Прослушивание</b><span>Разговор текстом в главный чат, с переводом</span></div>
           <div class="row" style="margin-top:0"><button type="button" class="primary" id="btnListenPane">Начать прослушивание</button></div>
-          <small>Слышно всё, что звучит на компьютере (Zoom, Telegram, браузер), и ваш микрофон. Собеседник — на жёлтом фоне: оригинал, под ним перевод. Пользуйтесь наушниками, иначе микрофон запишет собеседника второй раз.</small>
+          <small>Слышно всё, что звучит на компьютере (Zoom, Telegram, браузер), и ваш микрофон. Собеседник — на жёлтом фоне: крупно перевод, под ним мельче оригинал. Пользуйтесь наушниками, иначе микрофон запишет собеседника второй раз.</small>
           <small>Звук уходит в ElevenLabs и оплачивается по времени, даже когда все молчат: примерно 0,5–0,6 $ за час. Ключу нужно право «Speech to Text». Предупредите собеседника, что разговор записывается текстом.</small>
         </div>
         <div class="group">
@@ -4572,12 +4574,14 @@ function onListen(ev) {
     if (!el || !el.isConnected) el = listenRow(ev.who);
     el.classList.remove('live'); el.dataset.lid = ev.id;
     el.querySelector('small').textContent = (ev.who === 'them' ? 'Собеседник' : 'Вы') + ' · ' + new Date(ev.at).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
-    el.querySelector('.lsrc').textContent = ev.text; saveChat();
+    el.querySelector('.lsrc').textContent = ev.text;
+    if (ev.who === 'them' && !ev.tr) el.classList.add('notr'); // русская речь: переводить нечего
+    saveChat();
   } else if (ev.kind === 'tr') {
-    if (!ev.text) return;
     const all = log.querySelectorAll(`.lis[data-lid="${ev.id}"]`), el = all[all.length - 1]; if (!el) return;
+    if (!ev.text) { el.classList.add('notr'); saveChat(); return; }
     const [main, ...notes] = ev.text.split('💬').map((x) => x.trim()).filter(Boolean);
-    const t = document.createElement('div'); t.className = 'ltr'; t.textContent = main || ''; el.appendChild(t);
+    const t = document.createElement('div'); t.className = 'ltr'; t.textContent = main || ''; el.insertBefore(t, el.querySelector('.lsrc'));
     for (const n of notes) { const d = document.createElement('div'); d.className = 'lsl'; d.textContent = '💬 ' + n; el.appendChild(d); }
     saveChat();
   } else if (ev.kind === 'note') add('tool', ev.text);

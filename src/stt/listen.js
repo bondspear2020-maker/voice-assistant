@@ -186,7 +186,7 @@ class Listener {
       c.streams[who] = new LiveStream({
         apiKey, keyterms, edit: who === 'them' ? INSTRUCTION : '', // переводим только собеседника
         onPartial: (text) => { if (this.cur === c) this.o.emit({ kind: 'partial', who, text }); },
-        onFinal: (text) => { const id = ++this.seq; c.texts.set(id, text); this.o.emit({ kind: 'line', id, who, text, at: Date.now() }); return id; },
+        onFinal: (text) => { const id = ++this.seq; c.texts.set(id, text); this.o.emit({ kind: 'line', id, who, text, at: Date.now(), tr: who === 'them' && needsTranslation(text) }); return id; },
         onEdited: (id, text) => this.translated(c, id, text),
         onEditOff: () => { if (this.o.onEditOff) this.o.onEditOff(); },
         onFatal: (e) => { if (this.cur === c) this.stop(e.message); },
